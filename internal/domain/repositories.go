@@ -1,0 +1,39 @@
+package domain
+
+import "context"
+
+type ProductRepository interface {
+	List(ctx context.Context, query string, includeInactive bool) ([]Product, error)
+	GetByID(ctx context.Context, id string) (*Product, error)
+	GetBySKU(ctx context.Context, sku string) (*Product, error)
+	Create(ctx context.Context, p *Product) (*Product, error)
+	Update(ctx context.Context, p *Product) (*Product, error)
+	Archive(ctx context.Context, id string) error
+	AdjustStock(ctx context.Context, id string, delta int) (*Product, error)
+}
+
+type OrderRepository interface {
+	List(ctx context.Context, query, status string, limit, offset int) ([]Order, int, error)
+	GetByID(ctx context.Context, id string) (*Order, error)
+	ListByCustomer(ctx context.Context, customerID string) ([]Order, error)
+	PlaceOrder(ctx context.Context, cmd PlaceOrderCommand) (*Order, error)
+	UpdateStatus(ctx context.Context, id string, status OrderStatus) (*Order, error)
+}
+
+type CustomerRepository interface {
+	List(ctx context.Context, query string) ([]Customer, error)
+	GetByID(ctx context.Context, id string) (*Customer, error)
+	Create(ctx context.Context, c *Customer) (*Customer, error)
+	Update(ctx context.Context, c *Customer) (*Customer, error)
+}
+
+type AnalyticsRepository interface {
+	Overview(ctx context.Context, lowStockThreshold int) (*Overview, error)
+	RevenueSeries(ctx context.Context, days int) ([]RevenuePoint, error)
+	LowStock(ctx context.Context, threshold int) ([]Product, error)
+}
+
+type SettingsRepository interface {
+	Get(ctx context.Context) (*Settings, error)
+	Save(ctx context.Context, s *Settings) (*Settings, error)
+}

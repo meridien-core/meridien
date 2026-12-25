@@ -1,0 +1,78 @@
+import type {
+  CreateProductInput,
+  Customer,
+  CustomerInput,
+  DatabaseInfo,
+  Order,
+  OrderPage,
+  Overview,
+  PlaceOrderInput,
+  Product,
+  RevenuePoint,
+  Settings,
+  UpdateCustomerInput,
+  UpdateProductInput,
+} from './types'
+
+export function isBackendAvailable(): boolean {
+  return typeof window !== 'undefined' && typeof window.go?.main?.App === 'object'
+}
+
+function normalizeError(err: unknown): string {
+  if (err instanceof Error) return err.message
+  if (typeof err === 'string') return err
+  if (err && typeof err === 'object' && 'message' in err) {
+    return String((err as { message: unknown }).message)
+  }
+  return 'Something went wrong'
+}
+
+async function call<T>(method: string, ...args: unknown[]): Promise<T> {
+  const app = window.go?.main?.App
+  const fn = app?.[method]
+  if (!app || typeof fn !== 'function') {
+    throw new Error(
+      'The Meridien ERP backend is not available. Run the app with `wails dev` or launch a built desktop binary.',
+    )
+  }
+  try {
+    return (await fn(...args)) as T
+  } catch (err) {
+    throw new Error(normalizeError(err))
+  }
+}
+
+export const api = {
+  listProducts: (query = '', includeInactive = false) =>
+    call<Product[]>('ListProducts', query, includeInactive),
+  getProduct: (id: string) => call<Product>('GetProduct', id),
+  createProduct: (input: CreateProductInput) => call<Product>('CreateProduct', input),
+  updateProduct: (input: UpdateProductInput) => call<Product>('UpdateProduct', input),
+  archiveProduct: (id: string) => call<void>('ArchiveProduct', id),
+  adjustStock: (id: string, delta: number) => call<Product>('AdjustStock', id, delta),
+
+  listOrders: (query = '', status = '', limit = 50, offset = 0) =>
+    call<OrderPage>('ListOrders', query, status, limit, offset),
+  getOrder: (id: string) => call<Order>('GetOrder', id),
+  placeOrder: (input: PlaceOrderInput) => call<Order>('PlaceOrder', input),
+  updateOrderStatus: (id: string, status: string) =>
+    call<Order>('UpdateOrderStatus', id, status),
+  listOrdersByCustomer: (customerId: string) =>
+    call<Order[]>('ListOrdersByCustomer', customerId),
+
+  listCustomers: (query = '') => call<Customer[]>('ListCustomers', query),
+  createCustomer: (input: CustomerInput) => call<Customer>('CreateCustomer', input),
+  updateCustomer: (input: UpdateCustomerInput) =>
+    call<Customer>('UpdateCustomer', input),
+
+  getOverview: () => call<Overview>('GetOverview'),
+  getRevenueSeries: (days: number) => call<RevenuePoint[]>('GetRevenueSeries', days),
+  getLowStock: (threshold = 0) => call<Product[]>('GetLowStock', threshold),
+
+  getSettings: () => call<Settings>('GetSettings'),
+  saveSettings: (input: Settings) => call<Settings>('SaveSettings', input),
+  getDatabaseInfo: () => call<DatabaseInfo>('GetDatabaseInfo'),
+  backupDatabase: () => call<string>('BackupDatabase'),
+  exportOrdersCsv: () => call<string>('ExportOrdersCSV'),
+  getAppVersion: () => call<string>('GetAppVersion'),
+}

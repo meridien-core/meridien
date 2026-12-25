@@ -1,0 +1,464 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"path/filepath"
+	"time"
+
+	"github.com/meridien-engine/meridien-desktop/internal/analytics"
+	"github.com/meridien-engine/meridien-desktop/internal/customer"
+	"github.com/meridien-engine/meridien-desktop/internal/domain"
+	"github.com/meridien-engine/meridien-desktop/internal/dto"
+	"github.com/meridien-engine/meridien-desktop/internal/erp"
+	"github.com/meridien-engine/meridien-desktop/internal/export"
+	"github.com/meridien-engine/meridien-desktop/internal/store"
+	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
+)
+
+const appVersion = "0.1.0"
+
+// App is the Wails-bound facade. Every exported method is callable from the
+// frontend via window.go.main.App.<Method>.
+type App struct {
+	ctx       context.Context
+	store     *store.Store
+	erp       *erp.Service
+	customers *customer.Service
+	analytics *analytics.Service
+	settings  domain.SettingsRepository
+}
+
+// NewApp opens the local SQLite database and wires the service layer.
+func NewApp() (*App, error) {
+	dbPath, err := defaultDBPath()
+	if err != nil {
+		return nil, err
+	}
+	st, err := store.Open(dbPath)
+	if err != nil {
+		return nil, fmt.Errorf("open database: %w", err)
+	}
+
+	productRepo := store.NewProductRepository(st)
+	orderRepo := store.NewOrderRepository(st)
+	customerRepo := store.NewCustomerRepository(st)
+	analyticsRepo := store.NewAnalyticsRepository(st)
+	settingsRepo := store.NewSettingsRepository(st)
+
+	return &App{
+		store:     st,
+		erp:       erp.NewService(productRepo, orderRepo),
+		customers: customer.NewService(customerRepo),
+		analytics: analytics.NewService(analyticsRepo),
+		settings:  settingsRepo,
+	}, nil
+}
+
+func defaultDBPath() (string, error) {
+	if path := os.Getenv("MERIDIEN_DB_PATH"); path != "" {
+		return path, nil
+	}
+	dir, err := os.UserConfigDir()
+	if err != nil {
+		return "", fmt.Errorf("resolve user config directory: %w", err)
+	}
+	return filepath.Join(dir, "MeridienERP", "meridien.sqlite"), nil
+}
+
+func (a *App) Startup(ctx context.Context) {
+	a.ctx = ctx
+}
+
+func (a *App) Shutdown(ctx context.Context) {
+	if a.store != nil {
+		_ = a.store.Close()
+	}
+}
+
+func (a *App) requireCtx() (context.Context, error) {
+	if a.ctx == nil {
+		return nil, errors.New("application is not ready")
+	}
+	return a.ctx, nil
+}
+
+// ─── Products ────────────────────────────────────────────────────────────────
+
+func (a *App) ListProducts(query string, includeInactive bool) ([]dto.ProductDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, err
+	}
+	products, err := a.erp.ListProducts(ctx, query, includeInactive)
+	if err != nil {
+		return nil, err
+	}
+	return dto.ProductsFromDomain(products), nil
+}
+
+func (a *App) GetProduct(id string) (dto.ProductDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ProductDTO{}, err
+	}
+	p, err := a.erp.GetProduct(ctx, id)
+	if err != nil {
+		return dto.ProductDTO{}, err
+	}
+	return dto.ProductFromDomain(*p), nil
+}
+
+func (a *App) CreateProduct(input dto.CreateProductInput) (dto.ProductDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ProductDTO{}, err
+	}
+	p, err := a.erp.CreateProduct(ctx, &domain.Product{
+		SKU:         input.SKU,
+		Name:        input.Name,
+		Description: input.Description,
+		PriceCents:  input.PriceCents,
+		StockQty:    input.StockQty,
+		IsActive:    input.IsActive,
+	})
+	if err != nil {
+		return dto.ProductDTO{}, err
+	}
+	return dto.ProductFromDomain(*p), nil
+}
+
+func (a *App) UpdateProduct(input dto.UpdateProductInput) (dto.ProductDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ProductDTO{}, err
+	}
+	p, err := a.erp.UpdateProduct(ctx, &domain.Product{
+		ID:          input.ID,
+		SKU:         input.SKU,
+		Name:        input.Name,
+		Description: input.Description,
+		PriceCents:  input.PriceCents,
+		IsActive:    input.IsActive,
+	})
+	if err != nil {
+		return dto.ProductDTO{}, err
+	}
+	return dto.ProductFromDomain(*p), nil
+}
+
+func (a *App) ArchiveProduct(id string) error {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return err
+	}
+	return a.erp.ArchiveProduct(ctx, id)
+}
+
+func (a *App) AdjustStock(id string, delta int) (dto.ProductDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ProductDTO{}, err
+	}
+	p, err := a.erp.AdjustStock(ctx, id, delta)
+	if err != nil {
+		return dto.ProductDTO{}, err
+	}
+	return dto.ProductFromDomain(*p), nil
+}
+
+// ─── Orders ──────────────────────────────────────────────────────────────────
+
+func (a *App) ListOrders(query, status string, limit, offset int) (dto.OrderPageDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderPageDTO{}, err
+	}
+	orders, total, err := a.erp.ListOrders(ctx, query, status, limit, offset)
+	if err != nil {
+		return dto.OrderPageDTO{}, err
+	}
+	return dto.OrderPageDTO{Orders: dto.OrdersFromDomain(orders), Total: total}, nil
+}
+
+func (a *App) GetOrder(id string) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	order, err := a.erp.GetOrder(ctx, id)
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+func (a *App) PlaceOrder(input dto.PlaceOrderInput) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	lines := make([]domain.OrderLine, 0, len(input.Lines))
+	for _, line := range input.Lines {
+		lines = append(lines, domain.OrderLine{SKU: line.SKU, Quantity: line.Quantity})
+	}
+	order, err := a.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: input.CustomerID,
+		Notes:      input.Notes,
+		Lines:      lines,
+	})
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+func (a *App) UpdateOrderStatus(id, status string) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	order, err := a.erp.UpdateOrderStatus(ctx, id, domain.OrderStatus(status))
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+func (a *App) ListOrdersByCustomer(customerID string) ([]dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, err
+	}
+	orders, err := a.erp.ListOrdersByCustomer(ctx, customerID)
+	if err != nil {
+		return nil, err
+	}
+	return dto.OrdersFromDomain(orders), nil
+}
+
+// ─── Customers ───────────────────────────────────────────────────────────────
+
+func (a *App) ListCustomers(query string) ([]dto.CustomerDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, err
+	}
+	customers, err := a.customers.List(ctx, query)
+	if err != nil {
+		return nil, err
+	}
+	return dto.CustomersFromDomain(customers), nil
+}
+
+func (a *App) CreateCustomer(input dto.CustomerInput) (dto.CustomerDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.CustomerDTO{}, err
+	}
+	c, err := a.customers.Create(ctx, &domain.Customer{
+		Name:  input.Name,
+		Phone: input.Phone,
+		Email: input.Email,
+		Notes: input.Notes,
+	})
+	if err != nil {
+		return dto.CustomerDTO{}, err
+	}
+	return dto.CustomerFromDomain(*c), nil
+}
+
+func (a *App) UpdateCustomer(input dto.UpdateCustomerInput) (dto.CustomerDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.CustomerDTO{}, err
+	}
+	c, err := a.customers.Update(ctx, &domain.Customer{
+		ID:    input.ID,
+		Name:  input.Name,
+		Phone: input.Phone,
+		Email: input.Email,
+		Notes: input.Notes,
+	})
+	if err != nil {
+		return dto.CustomerDTO{}, err
+	}
+	return dto.CustomerFromDomain(*c), nil
+}
+
+// ─── Dashboard ───────────────────────────────────────────────────────────────
+
+func (a *App) GetOverview() (dto.OverviewDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OverviewDTO{}, err
+	}
+	settings, err := a.settings.Get(ctx)
+	if err != nil {
+		return dto.OverviewDTO{}, err
+	}
+	overview, err := a.analytics.Overview(ctx, settings.LowStockThreshold)
+	if err != nil {
+		return dto.OverviewDTO{}, err
+	}
+	return dto.OverviewFromDomain(*overview), nil
+}
+
+func (a *App) GetRevenueSeries(days int) ([]dto.RevenuePointDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, err
+	}
+	series, err := a.analytics.RevenueSeries(ctx, days)
+	if err != nil {
+		return nil, err
+	}
+	out := make([]dto.RevenuePointDTO, 0, len(series))
+	for _, p := range series {
+		out = append(out, dto.RevenuePointDTO{
+			Date:         p.Date,
+			RevenueCents: p.RevenueCents,
+			OrderCount:   p.OrderCount,
+		})
+	}
+	return out, nil
+}
+
+func (a *App) GetLowStock(threshold int) ([]dto.ProductDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, err
+	}
+	if threshold <= 0 {
+		settings, err := a.settings.Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		threshold = settings.LowStockThreshold
+	}
+	products, err := a.analytics.LowStock(ctx, threshold)
+	if err != nil {
+		return nil, err
+	}
+	return dto.ProductsFromDomain(products), nil
+}
+
+// ─── Settings & data ─────────────────────────────────────────────────────────
+
+func (a *App) GetSettings() (dto.SettingsDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.SettingsDTO{}, err
+	}
+	settings, err := a.settings.Get(ctx)
+	if err != nil {
+		return dto.SettingsDTO{}, err
+	}
+	return dto.SettingsFromDomain(*settings), nil
+}
+
+func (a *App) SaveSettings(input dto.SettingsInput) (dto.SettingsDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.SettingsDTO{}, err
+	}
+	settings, err := a.settings.Save(ctx, &domain.Settings{
+		BusinessName:      input.BusinessName,
+		Currency:          input.Currency,
+		LowStockThreshold: input.LowStockThreshold,
+	})
+	if err != nil {
+		return dto.SettingsDTO{}, err
+	}
+	return dto.SettingsFromDomain(*settings), nil
+}
+
+func (a *App) GetDatabaseInfo() (dto.DatabaseInfoDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.DatabaseInfoDTO{}, err
+	}
+	_ = ctx
+	size, err := a.store.SizeBytes()
+	if err != nil {
+		return dto.DatabaseInfoDTO{}, err
+	}
+	return dto.DatabaseInfoDTO{Path: a.store.Path(), SizeBytes: size}, nil
+}
+
+func (a *App) BackupDatabase() (string, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return "", err
+	}
+	dest, err := wailsruntime.SaveFileDialog(ctx, wailsruntime.SaveDialogOptions{
+		Title:           "Backup Meridien ERP database",
+		DefaultFilename: fmt.Sprintf("meridien-backup-%s.sqlite", time.Now().Format("20060102-150405")),
+		Filters: []wailsruntime.FileFilter{
+			{DisplayName: "SQLite database (*.sqlite)", Pattern: "*.sqlite"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if dest == "" {
+		return "", nil // user cancelled
+	}
+	if err := a.store.BackupTo(ctx, dest); err != nil {
+		return "", err
+	}
+	return dest, nil
+}
+
+func (a *App) ExportOrdersCSV() (string, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return "", err
+	}
+	settings, err := a.settings.Get(ctx)
+	if err != nil {
+		return "", err
+	}
+
+	all := make([]domain.Order, 0)
+	for offset := 0; ; {
+		page, total, err := a.erp.ListOrders(ctx, "", "", 200, offset)
+		if err != nil {
+			return "", err
+		}
+		all = append(all, page...)
+		offset += len(page)
+		if len(page) < 200 || len(all) >= total {
+			break
+		}
+	}
+
+	data, err := export.OrdersCSV(all, settings.Currency)
+	if err != nil {
+		return "", err
+	}
+
+	dest, err := wailsruntime.SaveFileDialog(ctx, wailsruntime.SaveDialogOptions{
+		Title:           "Export orders to CSV",
+		DefaultFilename: fmt.Sprintf("meridien-orders-%s.csv", time.Now().Format("20060102-150405")),
+		Filters: []wailsruntime.FileFilter{
+			{DisplayName: "CSV file (*.csv)", Pattern: "*.csv"},
+		},
+	})
+	if err != nil {
+		return "", err
+	}
+	if dest == "" {
+		return "", nil // user cancelled
+	}
+	if err := os.WriteFile(dest, data, 0o644); err != nil {
+		return "", fmt.Errorf("write CSV export: %w", err)
+	}
+	return dest, nil
+}
+
+func (a *App) GetAppVersion() string {
+	return appVersion
+}

@@ -1,0 +1,17 @@
+import type { QueryClient } from '@tanstack/react-query'
+
+export function invalidateCatalog(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: ['products'] })
+  void queryClient.invalidateQueries({ queryKey: ['overview'] })
+  void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
+}
+
+export function invalidateOrderData(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({ queryKey: ['orders'] })
+  void queryClient.invalidateQueries({ queryKey: ['order'] })
+  void queryClient.invalidateQueries({ queryKey: ['overview'] })
+  void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
+  void queryClient.invalidateQueries({ queryKey: ['products'] })
+  void queryClient.invalidateQueries({ queryKey: ['revenue'] })
+  void queryClient.invalidateQueries({ queryKey: ['customer-orders'] })
+}

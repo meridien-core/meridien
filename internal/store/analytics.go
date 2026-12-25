@@ -1,0 +1,127 @@
+package store
+
+import (
+	"context"
+	"fmt"
+	"time"
+
+	"github.com/meridien-engine/meridien-desktop/internal/domain"
+)
+
+type AnalyticsRepository struct {
+	store *Store
+}
+
+func NewAnalyticsRepository(s *Store) *AnalyticsRepository {
+	return &AnalyticsRepository{store: s}
+}
+
+func (r *AnalyticsRepository) Overview(ctx context.Context, lowStockThreshold int) (*domain.Overview, error) {
+	var o domain.Overview
+
+	err := r.store.db.QueryRowContext(ctx, `
+		SELECT
+			COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_cents ELSE 0 END), 0),
+			COUNT(*),
+			COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0)
+		FROM orders`,
+	).Scan(
+		&o.TotalRevenueCents, &o.TotalOrders, &o.PendingOrders,
+		&o.CompletedOrders, &o.CancelledOrders,
+	)
+	if err != nil {
+		return nil, fmt.Errorf("overview order metrics: %w", err)
+	}
+
+	if err := r.store.db.QueryRowContext(ctx,
+		`SELECT COUNT(*) FROM products WHERE deleted_at IS NULL AND is_active = 1`,
+	).Scan(&o.TotalProducts); err != nil {
+		return nil, fmt.Errorf("overview products count: %w", err)
+	}
+	if err := r.store.db.QueryRowContext(ctx, `SELECT COUNT(*) FROM customers`).Scan(&o.TotalCustomers); err != nil {
+		return nil, fmt.Errorf("overview customers count: %w", err)
+	}
+	if err := r.store.db.QueryRowContext(ctx, `
+		SELECT COUNT(*) FROM products
+		WHERE deleted_at IS NULL AND is_active = 1 AND stock_qty <= ?`,
+		lowStockThreshold,
+	).Scan(&o.LowStockCount); err != nil {
+		return nil, fmt.Errorf("overview low stock count: %w", err)
+	}
+
+	o.LowStockThreshold = lowStockThreshold
+	return &o, nil
+}
+
+func (r *AnalyticsRepository) RevenueSeries(ctx context.Context, days int) ([]domain.RevenuePoint, error) {
+	now := time.Now().UTC()
+	start := now.AddDate(0, 0, -(days - 1))
+	modifier := fmt.Sprintf("-%d days", days-1)
+
+	rows, err := r.store.db.QueryContext(ctx, `
+		SELECT date(created_at) AS day, COALESCE(SUM(total_cents), 0), COUNT(*)
+		FROM orders
+		WHERE status != 'cancelled' AND date(created_at) >= date('now', ?)
+		GROUP BY date(created_at)
+		ORDER BY day ASC`, modifier)
+	if err != nil {
+		return nil, fmt.Errorf("revenue series: %w", err)
+	}
+	defer rows.Close()
+
+	type bucket struct {
+		revenue int64
+		count   int
+	}
+	buckets := make(map[string]bucket)
+	for rows.Next() {
+		var day string
+		var b bucket
+		if err := rows.Scan(&day, &b.revenue, &b.count); err != nil {
+			return nil, fmt.Errorf("scan revenue bucket: %w", err)
+		}
+		buckets[day] = b
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate revenue series: %w", err)
+	}
+
+	series := make([]domain.RevenuePoint, 0, days)
+	for i := 0; i < days; i++ {
+		day := start.AddDate(0, 0, i).Format("2006-01-02")
+		b := buckets[day]
+		series = append(series, domain.RevenuePoint{
+			Date:         day,
+			RevenueCents: b.revenue,
+			OrderCount:   b.count,
+		})
+	}
+	return series, nil
+}
+
+func (r *AnalyticsRepository) LowStock(ctx context.Context, threshold int) ([]domain.Product, error) {
+	rows, err := r.store.db.QueryContext(ctx, `
+		SELECT `+productColumns+`
+		FROM products
+		WHERE deleted_at IS NULL AND is_active = 1 AND stock_qty <= ?
+		ORDER BY stock_qty ASC, name COLLATE NOCASE ASC`, threshold)
+	if err != nil {
+		return nil, fmt.Errorf("list low stock products: %w", err)
+	}
+	defer rows.Close()
+
+	products := make([]domain.Product, 0)
+	for rows.Next() {
+		p, err := scanProduct(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan low stock product: %w", err)
+		}
+		products = append(products, *p)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate low stock products: %w", err)
+	}
+	return products, nil
+}

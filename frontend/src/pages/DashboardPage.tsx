@@ -1,0 +1,398 @@
+import { useQuery } from '@tanstack/react-query'
+import {
+  AlertTriangle,
+  ArrowRight,
+  CheckCircle2,
+  PackagePlus,
+  ShoppingBag,
+  Users,
+  Wallet,
+  type LucideIcon,
+} from 'lucide-react'
+import { useState } from 'react'
+import {
+  Area,
+  AreaChart,
+  CartesianGrid,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+  type TooltipContentProps,
+} from 'recharts'
+import { ErrorState, LoadingState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
+import { Badge } from '../components/ui/badge'
+import { Button } from '../components/ui/button'
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
+import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
+import { api } from '../lib/api'
+import type { PageKey, RevenuePoint } from '../lib/types'
+import { useSettingsQuery } from '../lib/use-settings'
+import {
+  cn,
+  formatDateTime,
+  formatDayLabel,
+  formatMoney,
+  formatMoneyCompact,
+  shortId,
+} from '../lib/utils'
+
+type Range = 7 | 30
+
+const statTones = {
+  primary: 'bg-primary/10 text-primary',
+  success: 'bg-success/10 text-success',
+  warning: 'bg-warning/10 text-warning',
+  neutral: 'bg-muted text-muted-foreground',
+}
+
+function StatCard({
+  title,
+  value,
+  hint,
+  icon: Icon,
+  tone = 'primary',
+}: {
+  title: string
+  value: string
+  hint: string
+  icon: LucideIcon
+  tone?: keyof typeof statTones
+}) {
+  return (
+    <Card>
+      <CardContent className="flex items-start justify-between gap-4 p-5">
+        <div className="min-w-0">
+          <p className="text-sm font-medium text-muted-foreground">{title}</p>
+          <p className="mt-2 truncate text-2xl font-semibold tracking-tight text-foreground">{value}</p>
+          <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>
+        </div>
+        <div className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', statTones[tone])}>
+          <Icon className="h-5 w-5" />
+        </div>
+      </CardContent>
+    </Card>
+  )
+}
+
+function RevenueTooltip({
+  active,
+  payload,
+  currency,
+}: TooltipContentProps & { currency: string }) {
+  if (!active || !payload || payload.length === 0) return null
+  const point = payload[0]?.payload as (RevenuePoint & { label: string }) | undefined
+  if (!point) return null
+  return (
+    <div className="rounded-lg border border-border bg-popover px-3 py-2 text-popover-foreground shadow-xl">
+      <p className="text-xs font-medium text-muted-foreground">{point.label}</p>
+      <p className="mt-1 text-sm font-semibold">{formatMoney(point.revenueCents, currency)}</p>
+      <p className="text-xs text-muted-foreground">
+        {point.orderCount} {point.orderCount === 1 ? 'order' : 'orders'}
+      </p>
+    </div>
+  )
+}
+
+export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageKey) => void }) {
+  const [range, setRange] = useState<Range>(7)
+  const { data: settings } = useSettingsQuery()
+  const currency = settings?.currency ?? 'USD'
+
+  const overviewQuery = useQuery({
+    queryKey: ['overview'],
+    queryFn: () => api.getOverview(),
+  })
+  const revenueQuery = useQuery({
+    queryKey: ['revenue', range],
+    queryFn: () => api.getRevenueSeries(range),
+  })
+  const lowStockQuery = useQuery({
+    queryKey: ['low-stock'],
+    queryFn: () => api.getLowStock(0),
+  })
+  const recentQuery = useQuery({
+    queryKey: ['orders', 'recent'],
+    queryFn: () => api.listOrders('', '', 5, 0),
+  })
+
+  const overview = overviewQuery.data
+  const lowStock = lowStockQuery.data ?? []
+  const recent = recentQuery.data?.orders ?? []
+  const chartData = (revenueQuery.data ?? []).map((point) => ({
+    ...point,
+    label: formatDayLabel(point.date),
+  }))
+
+  return (
+    <div>
+      <PageHeader
+        title="Dashboard"
+        description="A live snapshot of sales, orders and inventory health for your business."
+      />
+
+      {overview && overview.totalProducts === 0 && (
+        <Card className="mb-6 border-primary/25 bg-primary/[0.04]">
+          <CardContent className="flex flex-col items-start justify-between gap-4 p-5 sm:flex-row sm:items-center">
+            <div className="flex items-start gap-3">
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <PackagePlus className="h-5 w-5" />
+              </div>
+              <div>
+                <p className="text-sm font-semibold">Set up your catalog</p>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  Add your first product to start taking orders. Everything is stored locally on this computer.
+                </p>
+              </div>
+            </div>
+            <Button onClick={() => onNavigate('products')}>
+              Add a product
+              <ArrowRight className="h-4 w-4" />
+            </Button>
+          </CardContent>
+        </Card>
+      )}
+
+      {overviewQuery.isLoading ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <Skeleton key={i} className="h-[116px]" />
+          ))}
+        </div>
+      ) : overviewQuery.isError ? (
+        <Card>
+          <ErrorState
+            message={(overviewQuery.error as Error).message}
+            onRetry={() => void overviewQuery.refetch()}
+          />
+        </Card>
+      ) : overview ? (
+        <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+          <StatCard
+            title="Total revenue"
+            value={formatMoney(overview.totalRevenueCents, currency)}
+            hint="From all non-cancelled orders"
+            icon={Wallet}
+            tone="primary"
+          />
+          <StatCard
+            title="Orders"
+            value={String(overview.totalOrders)}
+            hint={`${overview.pendingOrders} pending · ${overview.completedOrders} completed`}
+            icon={ShoppingBag}
+            tone="success"
+          />
+          <StatCard
+            title="Customers"
+            value={String(overview.totalCustomers)}
+            hint={`${overview.totalProducts} active products in catalog`}
+            icon={Users}
+            tone="neutral"
+          />
+          <StatCard
+            title="Low stock"
+            value={String(overview.lowStockCount)}
+            hint={`At or below ${overview.lowStockThreshold} units`}
+            icon={AlertTriangle}
+            tone={overview.lowStockCount > 0 ? 'warning' : 'success'}
+          />
+        </div>
+      ) : null}
+
+      <div className="mt-6 grid gap-6 xl:grid-cols-3">
+        <Card className="xl:col-span-2">
+          <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
+            <div>
+              <CardTitle>Revenue</CardTitle>
+              <CardDescription>Daily sales from non-cancelled orders.</CardDescription>
+            </div>
+            <div className="flex rounded-lg border border-border bg-muted/60 p-0.5">
+              {([7, 30] as const).map((value) => (
+                <button
+                  key={value}
+                  type="button"
+                  onClick={() => setRange(value)}
+                  className={cn(
+                    'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                    range === value
+                      ? 'bg-card text-foreground shadow-sm'
+                      : 'text-muted-foreground hover:text-foreground',
+                  )}
+                >
+                  {value} days
+                </button>
+              ))}
+            </div>
+          </CardHeader>
+          <CardContent>
+            {revenueQuery.isLoading ? (
+              <Skeleton className="h-[280px] w-full" />
+            ) : revenueQuery.isError ? (
+              <ErrorState
+                message={(revenueQuery.error as Error).message}
+                onRetry={() => void revenueQuery.refetch()}
+              />
+            ) : (
+              <div className="h-[280px] w-full">
+                <ResponsiveContainer width="100%" height="100%">
+                  <AreaChart data={chartData} margin={{ top: 10, right: 6, left: 0, bottom: 0 }}>
+                    <defs>
+                      <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.28} />
+                        <stop offset="95%" stopColor="var(--primary)" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
+                    <XAxis
+                      dataKey="label"
+                      tickLine={false}
+                      axisLine={false}
+                      tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+                      minTickGap={24}
+                    />
+                    <YAxis
+                      tickLine={false}
+                      axisLine={false}
+                      width={64}
+                      tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
+                      tickFormatter={(value: number) => formatMoneyCompact(value, currency)}
+                    />
+                    <Tooltip content={(props) => <RevenueTooltip {...props} currency={currency} />} />
+                    <Area
+                      type="monotone"
+                      dataKey="revenueCents"
+                      stroke="var(--primary)"
+                      strokeWidth={2.5}
+                      fill="url(#revenueGradient)"
+                      dot={false}
+                      activeDot={{ r: 5 }}
+                    />
+                  </AreaChart>
+                </ResponsiveContainer>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+            <div>
+              <CardTitle>Low stock</CardTitle>
+              <CardDescription>
+                At or below {overview?.lowStockThreshold ?? 5} units.
+              </CardDescription>
+            </div>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate('products')}>
+              Manage
+              <ArrowRight className="h-3.5 w-3.5" />
+            </Button>
+          </CardHeader>
+          <CardContent>
+            {lowStockQuery.isLoading ? (
+              <div className="space-y-3">
+                {Array.from({ length: 3 }).map((_, i) => (
+                  <Skeleton key={i} className="h-12 w-full" />
+                ))}
+              </div>
+            ) : lowStockQuery.isError ? (
+              <ErrorState
+                message={(lowStockQuery.error as Error).message}
+                onRetry={() => void lowStockQuery.refetch()}
+              />
+            ) : lowStock.length === 0 ? (
+              <div className="flex flex-col items-center justify-center py-10 text-center">
+                <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-success/10 text-success">
+                  <CheckCircle2 className="h-5 w-5" />
+                </div>
+                <p className="text-sm font-medium">Inventory looks healthy</p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  Every active product is above the low-stock threshold.
+                </p>
+              </div>
+            ) : (
+              <ul className="space-y-2">
+                {lowStock.slice(0, 6).map((product) => (
+                  <li
+                    key={product.id}
+                    className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5"
+                  >
+                    <div className="min-w-0">
+                      <p className="truncate text-sm font-medium">{product.name}</p>
+                      <p className="font-mono text-[11px] text-muted-foreground">{product.sku}</p>
+                    </div>
+                    <Badge variant={product.stockQty === 0 ? 'destructive' : 'warning'}>
+                      {product.stockQty} left
+                    </Badge>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </CardContent>
+        </Card>
+      </div>
+
+      <Card className="mt-6">
+        <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
+          <div>
+            <CardTitle>Recent orders</CardTitle>
+            <CardDescription>The latest orders placed in your business.</CardDescription>
+          </div>
+          <Button variant="ghost" size="sm" onClick={() => onNavigate('orders')}>
+            View all
+            <ArrowRight className="h-3.5 w-3.5" />
+          </Button>
+        </CardHeader>
+        <CardContent className="p-0">
+          {recentQuery.isLoading ? (
+            <LoadingState label="Loading orders…" />
+          ) : recentQuery.isError ? (
+            <ErrorState
+              message={(recentQuery.error as Error).message}
+              onRetry={() => void recentQuery.refetch()}
+            />
+          ) : recent.length === 0 ? (
+            <div className="flex flex-col items-center justify-center py-12 text-center">
+              <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                <ShoppingBag className="h-5 w-5" />
+              </div>
+              <p className="text-sm font-medium">No orders yet</p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Create an order from the Orders page to see it here.
+              </p>
+              <Button variant="outline" size="sm" className="mt-4" onClick={() => onNavigate('orders')}>
+                Go to orders
+              </Button>
+            </div>
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>Order</TableHead>
+                  <TableHead>Customer</TableHead>
+                  <TableHead>Date</TableHead>
+                  <TableHead>Status</TableHead>
+                  <TableHead className="text-right">Total</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {recent.map((order) => (
+                  <TableRow key={order.id}>
+                    <TableCell className="font-mono text-xs font-semibold">{shortId(order.id)}</TableCell>
+                    <TableCell>{order.customerName || <span className="text-muted-foreground">Walk-in</span>}</TableCell>
+                    <TableCell className="text-muted-foreground">{formatDateTime(order.createdAt)}</TableCell>
+                    <TableCell>
+                      <StatusBadge status={order.status} />
+                    </TableCell>
+                    <TableCell className="text-right font-medium">
+                      {formatMoney(order.totalCents, currency)}
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )}
+        </CardContent>
+      </Card>
+    </div>
+  )
+}

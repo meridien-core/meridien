@@ -235,7 +235,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                 onRetry={() => void revenueQuery.refetch()}
               />
             ) : (
-              <div className="h-[280px] w-full">
+              <div dir="ltr" className="h-[280px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={chartData} margin={{ top: 10, right: 6, left: 0, bottom: 0 }}>
                     <defs>

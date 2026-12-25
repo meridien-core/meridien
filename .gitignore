@@ -1,6 +1,8 @@
 # Dependencies and build output
 node_modules/
 frontend/dist/
+frontend/wailsjs/
+frontend/package.json.md5
 build/bin/
 
 # Local databases and backups

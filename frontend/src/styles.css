@@ -182,22 +182,28 @@
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 
+.dialog-content,
+.alert-content {
+  transform: translate(-50%, -50%);
+  transform-origin: center;
+}
+
 .dialog-overlay[data-state="open"],
 .alert-overlay[data-state="open"] {
-  animation: overlay-in 150ms ease-out;
+  animation: overlay-in 150ms ease-out both;
 }
 .dialog-overlay[data-state="closed"],
 .alert-overlay[data-state="closed"] {
-  animation: overlay-out 120ms ease-in;
+  animation: overlay-out 120ms ease-in both;
 }
 
 .dialog-content[data-state="open"],
 .alert-content[data-state="open"] {
-  animation: content-in 180ms cubic-bezier(0.16, 1, 0.3, 1);
+  animation: content-in 180ms cubic-bezier(0.16, 1, 0.3, 1) both;
 }
 .dialog-content[data-state="closed"],
 .alert-content[data-state="closed"] {
-  animation: content-out 130ms ease-in;
+  animation: content-out 130ms ease-in both;
 }
 
 .toast-item {

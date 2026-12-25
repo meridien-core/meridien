@@ -14,7 +14,10 @@ import {
   DialogTitle,
 } from '../ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { useToast } from '../ui/toast'
+
+const WALK_IN = '__walkin__'
 
 export function OrderDetailDialog({
   orderId,
@@ -32,6 +35,29 @@ export function OrderDetailDialog({
   const orderQuery = useQuery({
     queryKey: ['order', orderId],
     queryFn: () => api.getOrder(orderId),
+  })
+  const customersQuery = useQuery({
+    queryKey: ['customers', ''],
+    queryFn: () => api.listCustomers(''),
+  })
+
+  const customerMutation = useMutation({
+    mutationFn: (nextCustomerId: string) =>
+      api.updateOrderCustomer(orderId, nextCustomerId === WALK_IN ? '' : nextCustomerId),
+    onSuccess: (updated) => {
+      invalidateOrderData(queryClient)
+      void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
+      toast({
+        title: 'Customer updated',
+        description: updated.customerId
+          ? `Order #${shortId(updated.id)} is now linked to ${updated.customerName}.`
+          : `Order #${shortId(updated.id)} is now a walk-in order.`,
+        variant: 'success',
+      })
+    },
+    onError: (error) => {
+      toast({ title: 'Could not update customer', description: (error as Error).message, variant: 'error' })
+    },
   })
 
   const mutation = useMutation({
@@ -77,12 +103,37 @@ export function OrderDetailDialog({
         ) : order ? (
           <div className="space-y-5">
             <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2">
-              <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Customer
-                </p>
-                <p className="mt-1 text-sm font-medium">
-                  {order.customerName || <span className="text-muted-foreground">Walk-in customer</span>}
+              <div className="sm:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    Customer
+                  </p>
+                  {customerMutation.isPending && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
+                  )}
+                </div>
+                <Select
+                  value={order.customerId || WALK_IN}
+                  onValueChange={(value) => customerMutation.mutate(value)}
+                  disabled={customerMutation.isPending}
+                >
+                  <SelectTrigger
+                    className="mt-1.5 h-8 bg-card"
+                    aria-label="Order customer"
+                  >
+                    <SelectValue placeholder="Walk-in customer" />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value={WALK_IN}>Walk-in customer</SelectItem>
+                    {(customersQuery.data ?? []).map((customer) => (
+                      <SelectItem key={customer.id} value={customer.id}>
+                        {customer.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                <p className="mt-1 text-[11px] text-muted-foreground">
+                  Assigning a customer updates this order’s history without changing its items or total.
                 </p>
               </div>
               <div>

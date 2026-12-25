@@ -198,7 +198,7 @@ function CustomerOrdersDialog({
           ) : orders.length === 0 ? (
             <div className="py-8 text-center text-sm text-muted-foreground">
               <ShoppingBag className="mx-auto mb-2 h-5 w-5" />
-              This customer has not placed any orders yet.
+              This customer has no linked orders yet. Walk-in orders can be assigned to a customer from the Orders page.
             </div>
           ) : (
             <div className="overflow-hidden rounded-lg border border-border">
@@ -353,6 +353,7 @@ export default function CustomersPage() {
               <TableRow className="hover:bg-transparent">
                 <TableHead>Customer</TableHead>
                 <TableHead>Contact</TableHead>
+                <TableHead>Orders</TableHead>
                 <TableHead>Notes</TableHead>
                 <TableHead>Added</TableHead>
                 <TableHead className="text-right">Actions</TableHead>
@@ -390,6 +391,18 @@ export default function CustomersPage() {
                       )}
                       {!customer.email && !customer.phone && <span>—</span>}
                     </div>
+                  </TableCell>
+                  <TableCell>
+                    <Button
+                      variant={customer.orderCount > 0 ? 'secondary' : 'ghost'}
+                      size="sm"
+                      onClick={() => setViewing(customer)}
+                      title="View order history"
+                      aria-label={`View ${customer.orderCount} order${customer.orderCount === 1 ? '' : 's'} for ${customer.name}`}
+                    >
+                      <ShoppingBag className="h-3.5 w-3.5" />
+                      {customer.orderCount}
+                    </Button>
                   </TableCell>
                   <TableCell>
                     <p className="line-clamp-2 max-w-[260px] text-xs text-muted-foreground">

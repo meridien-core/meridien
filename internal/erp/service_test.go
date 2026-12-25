@@ -61,6 +61,9 @@ func (s *stubOrderRepo) UpdateStatus(_ context.Context, _ string, status domain.
 	s.status = &status
 	return &domain.Order{ID: "order-1", Status: status}, nil
 }
+func (s *stubOrderRepo) SetCustomer(_ context.Context, orderID, customerID string) (*domain.Order, error) {
+	return &domain.Order{ID: orderID, CustomerID: customerID}, nil
+}
 
 func TestPlaceOrderMergesLinesAndValidates(t *testing.T) {
 	ctx := context.Background()
@@ -153,5 +156,12 @@ func TestProductAndOrderValidation(t *testing.T) {
 	}
 	if _, err := svc.GetOrder(ctx, " "); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("blank order id: expected ErrNotFound, got %v", err)
+	}
+	if _, err := svc.UpdateOrderCustomer(ctx, " ", "cust-1"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("blank order id for customer update: expected ErrNotFound, got %v", err)
+	}
+	relinked, err := svc.UpdateOrderCustomer(ctx, " o1 ", " cust-1 ")
+	if err != nil || relinked.ID != "o1" || relinked.CustomerID != "cust-1" {
+		t.Fatalf("update order customer: %+v, %v", relinked, err)
 	}
 }

@@ -20,7 +20,8 @@ func NewCustomerRepository(s *Store) *CustomerRepository {
 	return &CustomerRepository{store: s}
 }
 
-const customerColumns = `id, name, phone, email, notes, created_at, updated_at`
+const customerColumns = `c.id, c.name, c.phone, c.email, c.notes, c.created_at, c.updated_at,
+	(SELECT COUNT(*) FROM orders o WHERE o.customer_id = c.id) AS order_count`
 
 func scanCustomer(row rowScanner) (*domain.Customer, error) {
 	var (
@@ -28,7 +29,7 @@ func scanCustomer(row rowScanner) (*domain.Customer, error) {
 		createdRaw string
 		updatedRaw string
 	)
-	if err := row.Scan(&c.ID, &c.Name, &c.Phone, &c.Email, &c.Notes, &createdRaw, &updatedRaw); err != nil {
+	if err := row.Scan(&c.ID, &c.Name, &c.Phone, &c.Email, &c.Notes, &createdRaw, &updatedRaw, &c.OrderCount); err != nil {
 		return nil, err
 	}
 	c.CreatedAt = parseTime(createdRaw)
@@ -37,14 +38,14 @@ func scanCustomer(row rowScanner) (*domain.Customer, error) {
 }
 
 func (r *CustomerRepository) List(ctx context.Context, query string) ([]domain.Customer, error) {
-	sqlQuery := `SELECT ` + customerColumns + ` FROM customers`
+	sqlQuery := `SELECT ` + customerColumns + ` FROM customers c`
 	args := make([]any, 0, 3)
 	if query != "" {
-		sqlQuery += ` WHERE lower(name) LIKE ? OR lower(email) LIKE ? OR lower(phone) LIKE ?`
+		sqlQuery += ` WHERE lower(c.name) LIKE ? OR lower(c.email) LIKE ? OR lower(c.phone) LIKE ?`
 		like := "%" + strings.ToLower(query) + "%"
 		args = append(args, like, like, like)
 	}
-	sqlQuery += ` ORDER BY name COLLATE NOCASE ASC`
+	sqlQuery += ` ORDER BY c.name COLLATE NOCASE ASC`
 
 	rows, err := r.store.db.QueryContext(ctx, sqlQuery, args...)
 	if err != nil {
@@ -67,7 +68,7 @@ func (r *CustomerRepository) List(ctx context.Context, query string) ([]domain.C
 }
 
 func (r *CustomerRepository) GetByID(ctx context.Context, id string) (*domain.Customer, error) {
-	row := r.store.db.QueryRowContext(ctx, `SELECT `+customerColumns+` FROM customers WHERE id = ?`, id)
+	row := r.store.db.QueryRowContext(ctx, `SELECT `+customerColumns+` FROM customers c WHERE c.id = ?`, id)
 	c, err := scanCustomer(row)
 	if err != nil {
 		if errors.Is(err, sql.ErrNoRows) {
@@ -114,7 +115,7 @@ func (r *CustomerRepository) Update(ctx context.Context, c *domain.Customer) (*d
 			return fmt.Errorf("update customer: %w", err)
 		}
 
-		row := tx.QueryRowContext(ctx, `SELECT `+customerColumns+` FROM customers WHERE id = ?`, c.ID)
+		row := tx.QueryRowContext(ctx, `SELECT `+customerColumns+` FROM customers c WHERE c.id = ?`, c.ID)
 		updated, err = scanCustomer(row)
 		return err
 	})

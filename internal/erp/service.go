@@ -193,6 +193,15 @@ func validStatus(status domain.OrderStatus) bool {
 	}
 }
 
+// UpdateOrderCustomer attaches an order to a customer, or detaches it to make
+// it a walk-in order. Useful for correcting misattributed orders after checkout.
+func (s *Service) UpdateOrderCustomer(ctx context.Context, id, customerID string) (*domain.Order, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, domain.ErrNotFound
+	}
+	return s.orders.SetCustomer(ctx, strings.TrimSpace(id), strings.TrimSpace(customerID))
+}
+
 // UpdateOrderStatus delegates to the transaction that validates transitions
 // and restores stock exactly once when a pending order is cancelled.
 func (s *Service) UpdateOrderStatus(ctx context.Context, id string, status domain.OrderStatus) (*domain.Order, error) {

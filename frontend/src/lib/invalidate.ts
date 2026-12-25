@@ -14,4 +14,5 @@ export function invalidateOrderData(queryClient: QueryClient) {
   void queryClient.invalidateQueries({ queryKey: ['products'] })
   void queryClient.invalidateQueries({ queryKey: ['revenue'] })
   void queryClient.invalidateQueries({ queryKey: ['customer-orders'] })
+  void queryClient.invalidateQueries({ queryKey: ['customers'] })
 }

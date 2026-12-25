@@ -18,6 +18,7 @@ type OrderRepository interface {
 	ListByCustomer(ctx context.Context, customerID string) ([]Order, error)
 	PlaceOrder(ctx context.Context, cmd PlaceOrderCommand) (*Order, error)
 	UpdateStatus(ctx context.Context, id string, status OrderStatus) (*Order, error)
+	SetCustomer(ctx context.Context, orderID, customerID string) (*Order, error)
 }
 
 type CustomerRepository interface {

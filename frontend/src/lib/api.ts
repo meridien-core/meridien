@@ -57,6 +57,8 @@ export const api = {
   placeOrder: (input: PlaceOrderInput) => call<Order>('PlaceOrder', input),
   updateOrderStatus: (id: string, status: string) =>
     call<Order>('UpdateOrderStatus', id, status),
+  updateOrderCustomer: (id: string, customerId: string) =>
+    call<Order>('UpdateOrderCustomer', id, customerId),
   listOrdersByCustomer: (customerId: string) =>
     call<Order[]>('ListOrdersByCustomer', customerId),
 

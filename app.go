@@ -227,6 +227,18 @@ func (a *App) UpdateOrderStatus(id, status string) (dto.OrderDTO, error) {
 	return dto.OrderFromDomain(*order), nil
 }
 
+func (a *App) UpdateOrderCustomer(id, customerID string) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	order, err := a.erp.UpdateOrderCustomer(ctx, id, customerID)
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
 func (a *App) ListOrdersByCustomer(customerID string) ([]dto.OrderDTO, error) {
 	ctx, err := a.requireCtx()
 	if err != nil {

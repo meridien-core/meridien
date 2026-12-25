@@ -298,6 +298,43 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 	return created, nil
 }
 
+// SetCustomer links an order to a customer, or clears the link for a walk-in
+// order. It is intentionally allowed after placement so walk-in orders can be
+// attributed later; order item snapshots and totals are untouched.
+func (r *OrderRepository) SetCustomer(ctx context.Context, orderID, customerID string) (*domain.Order, error) {
+	var updated *domain.Order
+	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
+		if _, err := getOrderByID(ctx, tx, orderID, false); err != nil {
+			return err
+		}
+		customerID = strings.TrimSpace(customerID)
+		if customerID != "" {
+			var exists int
+			err := tx.QueryRowContext(ctx, `SELECT 1 FROM customers WHERE id = ?`, customerID).Scan(&exists)
+			if errors.Is(err, sql.ErrNoRows) {
+				return fmt.Errorf("%w: customer %q does not exist", domain.ErrCustomerNotFound, customerID)
+			}
+			if err != nil {
+				return fmt.Errorf("check customer: %w", err)
+			}
+		}
+		nowRaw := formatTime(time.Now().UTC())
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE orders SET customer_id = ?, updated_at = ? WHERE id = ?`,
+			nullableString(customerID), nowRaw, orderID,
+		); err != nil {
+			return fmt.Errorf("update order customer: %w", err)
+		}
+		var err error
+		updated, err = getOrderByID(ctx, tx, orderID, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
 // UpdateStatus transitions an order. Only pending -> completed and
 // pending -> cancelled are allowed. Cancelling a pending order restores stock
 // once; repeated requests for the same status are idempotent no-ops.

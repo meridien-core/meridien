@@ -427,6 +427,70 @@ func TestSettingsAnalyticsAndExport(t *testing.T) {
 	}
 }
 
+func TestOrderCustomerLinkingAndCounts(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.createProduct(t, "LINK-1", "Linkable", 900, 10)
+	cust := f.createCustomer(t, "Katherine Johnson")
+
+	order, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines: []domain.OrderLine{{SKU: "LINK-1", Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("place walk-in order: %v", err)
+	}
+	if order.CustomerID != "" || order.CustomerName != "" {
+		t.Fatalf("expected walk-in order, got %+v", order)
+	}
+
+	customers, err := f.customerSvc.List(ctx, "")
+	if err != nil || len(customers) != 1 || customers[0].OrderCount != 0 {
+		t.Fatalf("expected customer order count 0, got %+v, %v", customers, err)
+	}
+
+	// Link the existing walk-in order to the customer after checkout.
+	linked, err := f.erp.UpdateOrderCustomer(ctx, order.ID, cust.ID)
+	if err != nil {
+		t.Fatalf("link order to customer: %v", err)
+	}
+	if linked.CustomerID != cust.ID || linked.CustomerName != "Katherine Johnson" {
+		t.Fatalf("order not linked: %+v", linked)
+	}
+	if linked.TotalCents != 900 || len(linked.Items) != 1 {
+		t.Fatalf("linking must preserve order snapshot: %+v", linked)
+	}
+
+	byCustomer, err := f.erp.ListOrdersByCustomer(ctx, cust.ID)
+	if err != nil || len(byCustomer) != 1 || byCustomer[0].ID != order.ID {
+		t.Fatalf("expected linked order under customer, got %+v, %v", byCustomer, err)
+	}
+	customers, err = f.customerSvc.List(ctx, "")
+	if err != nil || customers[0].OrderCount != 1 {
+		t.Fatalf("expected customer order count 1, got %+v, %v", customers, err)
+	}
+	reloaded, err := f.customerSvc.Get(ctx, cust.ID)
+	if err != nil || reloaded.OrderCount != 1 {
+		t.Fatalf("expected Get customer order count 1, got %+v, %v", reloaded, err)
+	}
+
+	// Detaching makes it a walk-in order again.
+	detached, err := f.erp.UpdateOrderCustomer(ctx, order.ID, "")
+	if err != nil || detached.CustomerID != "" || detached.CustomerName != "" {
+		t.Fatalf("detach order: %+v, %v", detached, err)
+	}
+	byCustomer, _ = f.erp.ListOrdersByCustomer(ctx, cust.ID)
+	if len(byCustomer) != 0 {
+		t.Fatalf("detached order still listed under customer: %+v", byCustomer)
+	}
+
+	if _, err := f.erp.UpdateOrderCustomer(ctx, order.ID, "missing-customer"); !errors.Is(err, domain.ErrCustomerNotFound) {
+		t.Fatalf("expected ErrCustomerNotFound, got %v", err)
+	}
+	if _, err := f.erp.UpdateOrderCustomer(ctx, "missing-order", cust.ID); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("expected ErrNotFound, got %v", err)
+	}
+}
+
 func TestBackupToProducesUsableDatabase(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)

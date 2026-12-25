@@ -76,6 +76,7 @@ export interface Customer {
   phone: string
   email: string
   notes: string
+  orderCount: number
   createdAt: string
   updatedAt: string
 }

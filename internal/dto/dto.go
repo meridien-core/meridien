@@ -150,24 +150,26 @@ type PlaceOrderInput struct {
 // ─── Customers ───────────────────────────────────────────────────────────────
 
 type CustomerDTO struct {
-	ID        string `json:"id"`
-	Name      string `json:"name"`
-	Phone     string `json:"phone"`
-	Email     string `json:"email"`
-	Notes     string `json:"notes"`
-	CreatedAt string `json:"createdAt"`
-	UpdatedAt string `json:"updatedAt"`
+	ID         string `json:"id"`
+	Name       string `json:"name"`
+	Phone      string `json:"phone"`
+	Email      string `json:"email"`
+	Notes      string `json:"notes"`
+	OrderCount int    `json:"orderCount"`
+	CreatedAt  string `json:"createdAt"`
+	UpdatedAt  string `json:"updatedAt"`
 }
 
 func CustomerFromDomain(c domain.Customer) CustomerDTO {
 	return CustomerDTO{
-		ID:        c.ID,
-		Name:      c.Name,
-		Phone:     c.Phone,
-		Email:     c.Email,
-		Notes:     c.Notes,
-		CreatedAt: formatTime(c.CreatedAt),
-		UpdatedAt: formatTime(c.UpdatedAt),
+		ID:         c.ID,
+		Name:       c.Name,
+		Phone:      c.Phone,
+		Email:      c.Email,
+		Notes:      c.Notes,
+		OrderCount: c.OrderCount,
+		CreatedAt:  formatTime(c.CreatedAt),
+		UpdatedAt:  formatTime(c.UpdatedAt),
 	}
 }
 

@@ -69,15 +69,17 @@ type OrderLine struct {
 	Quantity int
 }
 
-// Customer is a lightweight local customer record.
+// Customer is a lightweight local customer record. OrderCount is derived from
+// the orders table and is never persisted on the customer row itself.
 type Customer struct {
-	ID        string
-	Name      string
-	Phone     string
-	Email     string
-	Notes     string
-	CreatedAt time.Time
-	UpdatedAt time.Time
+	ID         string
+	Name       string
+	Phone      string
+	Email      string
+	Notes      string
+	OrderCount int
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // Overview aggregates the headline metrics shown on the dashboard.

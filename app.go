@@ -45,13 +45,14 @@ func NewApp() (*App, error) {
 	productRepo := store.NewProductRepository(st)
 	orderRepo := store.NewOrderRepository(st)
 	customerRepo := store.NewCustomerRepository(st)
+	addressFieldRepo := store.NewAddressFieldRepository(st)
 	analyticsRepo := store.NewAnalyticsRepository(st)
 	settingsRepo := store.NewSettingsRepository(st)
 
 	return &App{
 		store:     st,
 		erp:       erp.NewService(productRepo, orderRepo),
-		customers: customer.NewService(customerRepo),
+		customers: customer.NewService(customerRepo, addressFieldRepo),
 		analytics: analytics.NewService(analyticsRepo),
 		settings:  settingsRepo,
 	}, nil
@@ -271,10 +272,13 @@ func (a *App) CreateCustomer(input dto.CustomerInput) (dto.CustomerDTO, error) {
 		return dto.CustomerDTO{}, err
 	}
 	c, err := a.customers.Create(ctx, &domain.Customer{
-		Name:  input.Name,
-		Phone: input.Phone,
-		Email: input.Email,
-		Notes: input.Notes,
+		Type:      domain.CustomerType(input.Type),
+		Name:      input.Name,
+		Phone:     input.Phone,
+		Phone2:    input.Phone2,
+		Email:     input.Email,
+		Notes:     input.Notes,
+		Addresses: dto.AddressesFromInput(input.Addresses),
 	})
 	if err != nil {
 		return dto.CustomerDTO{}, err
@@ -288,16 +292,86 @@ func (a *App) UpdateCustomer(input dto.UpdateCustomerInput) (dto.CustomerDTO, er
 		return dto.CustomerDTO{}, err
 	}
 	c, err := a.customers.Update(ctx, &domain.Customer{
-		ID:    input.ID,
-		Name:  input.Name,
-		Phone: input.Phone,
-		Email: input.Email,
-		Notes: input.Notes,
+		ID:        input.ID,
+		Type:      domain.CustomerType(input.Type),
+		Name:      input.Name,
+		Phone:     input.Phone,
+		Phone2:    input.Phone2,
+		Email:     input.Email,
+		Notes:     input.Notes,
+		Addresses: dto.AddressesFromInput(input.Addresses),
 	})
 	if err != nil {
 		return dto.CustomerDTO{}, err
 	}
 	return dto.CustomerFromDomain(*c), nil
+}
+
+// ─── Address fields ──────────────────────────────────────────────────────────
+
+func (a *App) ListAddressFields() ([]dto.AddressFieldDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, err
+	}
+	fields, err := a.customers.ListAddressFields(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return dto.AddressFieldsFromDomain(fields), nil
+}
+
+func (a *App) CreateAddressField(input dto.AddressFieldInput) (dto.AddressFieldDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.AddressFieldDTO{}, err
+	}
+	f, err := a.customers.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name:      input.Name,
+		FieldType: domain.AddressFieldType(input.FieldType),
+		Required:  input.Required,
+		Enabled:   input.Enabled,
+		Options:   input.Options,
+	})
+	if err != nil {
+		return dto.AddressFieldDTO{}, err
+	}
+	return dto.AddressFieldFromDomain(*f), nil
+}
+
+func (a *App) UpdateAddressField(input dto.UpdateAddressFieldInput) (dto.AddressFieldDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.AddressFieldDTO{}, err
+	}
+	f, err := a.customers.UpdateAddressField(ctx, &domain.AddressFieldDefinition{
+		ID:        input.ID,
+		Name:      input.Name,
+		FieldType: domain.AddressFieldType(input.FieldType),
+		Required:  input.Required,
+		Enabled:   input.Enabled,
+		Options:   input.Options,
+	})
+	if err != nil {
+		return dto.AddressFieldDTO{}, err
+	}
+	return dto.AddressFieldFromDomain(*f), nil
+}
+
+func (a *App) RemoveAddressField(id string) (bool, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return false, err
+	}
+	return a.customers.RemoveAddressField(ctx, id)
+}
+
+func (a *App) ReorderAddressFields(ids []string) error {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return err
+	}
+	return a.customers.ReorderAddressFields(ctx, ids)
 }
 
 // ─── Dashboard ───────────────────────────────────────────────────────────────

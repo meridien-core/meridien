@@ -69,14 +69,66 @@ type OrderLine struct {
 	Quantity int
 }
 
-// Customer is a lightweight local customer record. OrderCount is derived from
-// the orders table and is never persisted on the customer row itself.
+// CustomerType distinguishes people from businesses for display and filtering.
+type CustomerType string
+
+const (
+	CustomerTypeIndividual CustomerType = "individual"
+	CustomerTypeBusiness   CustomerType = "business"
+)
+
+// AddressFieldType is the input kind for a user-defined address field.
+type AddressFieldType string
+
+const (
+	AddressFieldText     AddressFieldType = "text"
+	AddressFieldTextarea AddressFieldType = "textarea"
+	AddressFieldNumber   AddressFieldType = "number"
+	AddressFieldDropdown AddressFieldType = "dropdown"
+	AddressFieldCheckbox AddressFieldType = "checkbox"
+)
+
+// AddressFieldDefinition describes a user-managed custom address attribute.
+// Definitions are global (shared by every address) and ordered by SortOrder.
+type AddressFieldDefinition struct {
+	ID        string
+	Name      string
+	FieldType AddressFieldType
+	Required  bool
+	Enabled   bool
+	SortOrder int
+	Options   []string
+	CreatedAt time.Time
+	UpdatedAt time.Time
+}
+
+// CustomerAddress is one of a customer's delivery/billing addresses. Line1 is
+// the required address line; Line2 doubles as the landmark/extra line.
+// Attributes maps an AddressFieldDefinition ID to its stored value.
+type CustomerAddress struct {
+	ID         string
+	CustomerID string
+	Label      string
+	Line1      string
+	Line2      string
+	IsDefault  bool
+	SortOrder  int
+	Attributes map[string]string
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
+}
+
+// Customer is a local customer record with zero or more addresses. OrderCount
+// is derived from the orders table and is never persisted on the row itself.
 type Customer struct {
 	ID         string
+	Type       CustomerType
 	Name       string
 	Phone      string
+	Phone2     string
 	Email      string
 	Notes      string
+	Addresses  []CustomerAddress
 	OrderCount int
 	CreatedAt  time.Time
 	UpdatedAt  time.Time

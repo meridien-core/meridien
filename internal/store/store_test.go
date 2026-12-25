@@ -20,6 +20,7 @@ type fixture struct {
 	products     *store.ProductRepository
 	orders       *store.OrderRepository
 	customers    *store.CustomerRepository
+	fields       *store.AddressFieldRepository
 	settings     *store.SettingsRepository
 	analytics    *store.AnalyticsRepository
 	erp          *erp.Service
@@ -42,11 +43,12 @@ func newFixture(t *testing.T) *fixture {
 		products:  store.NewProductRepository(st),
 		orders:    store.NewOrderRepository(st),
 		customers: store.NewCustomerRepository(st),
+		fields:    store.NewAddressFieldRepository(st),
 		settings:  store.NewSettingsRepository(st),
 		analytics: store.NewAnalyticsRepository(st),
 	}
 	f.erp = erp.NewService(f.products, f.orders)
-	f.customerSvc = customer.NewService(f.customers)
+	f.customerSvc = customer.NewService(f.customers, f.fields)
 	f.analyticsSvc = analytics.NewService(f.analytics)
 	return f
 }
@@ -527,4 +529,255 @@ func contains(haystack, needle string) bool {
 		}
 	}
 	return false
+}
+
+func findField(t *testing.T, fields []domain.AddressFieldDefinition, name string) domain.AddressFieldDefinition {
+	t.Helper()
+	for _, f := range fields {
+		if f.Name == name {
+			return f
+		}
+	}
+	t.Fatalf("field %q not found", name)
+	return domain.AddressFieldDefinition{}
+}
+
+func TestCustomerAddressesAndPluggableFields(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+
+	// Seeded global fields are present by default.
+	fields, err := f.fields.List(ctx)
+	if err != nil {
+		t.Fatalf("list seeded fields: %v", err)
+	}
+	if len(fields) != 3 {
+		t.Fatalf("expected 3 seeded address fields, got %d", len(fields))
+	}
+	city := findField(t, fields, "City")
+
+	zone, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "  Zone ", FieldType: domain.AddressFieldDropdown, Required: true, Enabled: true,
+		Options: []string{" North ", "South", ""},
+	})
+	if err != nil {
+		t.Fatalf("create address field: %v", err)
+	}
+	if zone.Name != "Zone" || len(zone.Options) != 2 || zone.Options[0] != "North" || zone.Options[1] != "South" {
+		t.Fatalf("field not normalized: %+v", zone)
+	}
+
+	// Customers may have zero addresses, and blank type defaults to individual.
+	zero, err := f.customerSvc.Create(ctx, &domain.Customer{Name: "Zero Address", Phone2: " 222 "})
+	if err != nil {
+		t.Fatalf("create zero-address customer: %v", err)
+	}
+	if zero.Type != domain.CustomerTypeIndividual || len(zero.Addresses) != 0 || zero.Phone2 != "222" {
+		t.Fatalf("unexpected zero-address customer: %+v", zero)
+	}
+
+	// Required custom fields and line 1 are enforced per address.
+	_, err = f.customerSvc.Create(ctx, &domain.Customer{
+		Type: domain.CustomerTypeBusiness, Name: "Acme",
+		Addresses: []domain.CustomerAddress{
+			{Line1: "1 Main St", Attributes: map[string]string{zone.ID: "North"}},
+			{Line1: "2 Second St"},
+		},
+	})
+	if !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("expected ErrInvalidAddress for missing required field, got %v", err)
+	}
+	_, err = f.customerSvc.Create(ctx, &domain.Customer{
+		Name: "No Line One", Addresses: []domain.CustomerAddress{{Line2: "Landmark"}},
+	})
+	if !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("expected ErrInvalidAddress for blank line 1, got %v", err)
+	}
+
+	// Multiple addresses with a single default; first becomes default when none marked.
+	created, err := f.customerSvc.Create(ctx, &domain.Customer{
+		Type: domain.CustomerTypeBusiness, Name: " Acme ", Phone: "111", Phone2: " 222 ",
+		Addresses: []domain.CustomerAddress{
+			{
+				Label: " Shop ", Line1: " 1 Main St ", Line2: " Near park ", IsDefault: true,
+				Attributes: map[string]string{city.ID: " Cairo ", zone.ID: "North"},
+			},
+			{Line1: "2 Second St", IsDefault: true, Attributes: map[string]string{zone.ID: "South"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create customer with addresses: %v", err)
+	}
+	if created.Type != domain.CustomerTypeBusiness || created.Phone2 != "222" || len(created.Addresses) != 2 {
+		t.Fatalf("unexpected customer: %+v", created)
+	}
+	if !created.Addresses[0].IsDefault || created.Addresses[1].IsDefault {
+		t.Fatalf("expected only first address default: %+v", created.Addresses)
+	}
+	if created.Addresses[0].Label != "Shop" || created.Addresses[0].Line1 != "1 Main St" ||
+		created.Addresses[0].Attributes[city.ID] != "Cairo" {
+		t.Fatalf("address not trimmed/persisted: %+v", created.Addresses[0])
+	}
+
+	// Reorder fields and hide a field with values instead of deleting it.
+	if err := f.customerSvc.ReorderAddressFields(ctx, []string{zone.ID, city.ID, fields[1].ID, fields[2].ID}); err != nil {
+		t.Fatalf("reorder fields: %v", err)
+	}
+	fields, _ = f.fields.List(ctx)
+	if fields[0].ID != zone.ID || fields[1].ID != city.ID {
+		t.Fatalf("fields not reordered: %+v", fields)
+	}
+
+	if _, err := f.customerSvc.UpdateAddressField(ctx, &domain.AddressFieldDefinition{
+		ID: zone.ID, Name: "Zone", FieldType: domain.AddressFieldText, Enabled: true,
+	}); !errors.Is(err, domain.ErrInvalidAddressField) {
+		t.Fatalf("expected type change with values to fail, got %v", err)
+	}
+
+	deleted, err := f.customerSvc.RemoveAddressField(ctx, zone.ID)
+	if err != nil || deleted {
+		t.Fatalf("remove used field: deleted=%v err=%v", deleted, err)
+	}
+	fields, _ = f.fields.List(ctx)
+	hidden := findField(t, fields, "Zone")
+	if hidden.Enabled || !hidden.Required {
+		t.Fatalf("expected used field hidden with config intact: %+v", hidden)
+	}
+	if has, _ := f.fields.HasValues(ctx, zone.ID); !has {
+		t.Fatal("hidden field values were not preserved")
+	}
+
+	// Removing a field with no values deletes it outright.
+	unused, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "Unused", FieldType: domain.AddressFieldText, Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create unused field: %v", err)
+	}
+	deleted, err = f.customerSvc.RemoveAddressField(ctx, unused.ID)
+	if err != nil || !deleted {
+		t.Fatalf("remove unused field: deleted=%v err=%v", deleted, err)
+	}
+
+	// Update addresses: change default, edit lines, clear an attribute, add one.
+	firstID := created.Addresses[0].ID
+	secondID := created.Addresses[1].ID
+	updated, err := f.customerSvc.Update(ctx, &domain.Customer{
+		ID: created.ID, Type: domain.CustomerTypeBusiness, Name: "Acme Ltd",
+		Addresses: []domain.CustomerAddress{
+			{
+				ID: firstID, Label: "Shop", Line1: "1 Main St", Line2: "Near park",
+				Attributes: map[string]string{city.ID: "", zone.ID: "North"},
+			},
+			{
+				ID: secondID, Label: "Warehouse", Line1: "2 Second St", IsDefault: true,
+				Attributes: map[string]string{city.ID: "Giza", zone.ID: "South"},
+			},
+			{
+				Label: "Office", Line1: "3 Third St",
+				Attributes: map[string]string{zone.ID: "North"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("update customer addresses: %v", err)
+	}
+	if len(updated.Addresses) != 3 {
+		t.Fatalf("expected 3 addresses after update, got %d", len(updated.Addresses))
+	}
+	if updated.Addresses[0].IsDefault || !updated.Addresses[1].IsDefault || updated.Addresses[2].IsDefault {
+		t.Fatalf("expected second address default only: %+v", updated.Addresses)
+	}
+	if _, ok := updated.Addresses[0].Attributes[city.ID]; ok {
+		t.Fatalf("cleared city attribute was not removed: %+v", updated.Addresses[0].Attributes)
+	}
+	if updated.Addresses[1].Attributes[city.ID] != "Giza" || updated.Addresses[1].Label != "Warehouse" {
+		t.Fatalf("second address not updated: %+v", updated.Addresses[1])
+	}
+
+	// Search matches landmark and attribute values.
+	byLandmark, err := f.customerSvc.List(ctx, "near park")
+	if err != nil || len(byLandmark) != 1 || byLandmark[0].ID != created.ID {
+		t.Fatalf("search by landmark: %+v, %v", byLandmark, err)
+	}
+	byAttr, err := f.customerSvc.List(ctx, "giza")
+	if err != nil || len(byAttr) != 1 || byAttr[0].ID != created.ID {
+		t.Fatalf("search by attribute: %+v, %v", byAttr, err)
+	}
+
+	// Removing the only default by omitting it reassigns default to the first remaining address.
+	trimmed, err := f.customerSvc.Update(ctx, &domain.Customer{
+		ID: created.ID, Type: domain.CustomerTypeBusiness, Name: "Acme Ltd",
+		Addresses: []domain.CustomerAddress{
+			{ID: firstID, Line1: "1 Main St", Attributes: map[string]string{zone.ID: "North"}},
+		},
+	})
+	if err != nil {
+		t.Fatalf("remove all but one address: %v", err)
+	}
+	if len(trimmed.Addresses) != 1 || !trimmed.Addresses[0].IsDefault {
+		t.Fatalf("expected remaining address to become default: %+v", trimmed.Addresses)
+	}
+}
+
+func TestAddressFieldValidation(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+
+	if _, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "  ", FieldType: domain.AddressFieldText,
+	}); !errors.Is(err, domain.ErrInvalidAddressField) {
+		t.Fatalf("blank field name: %v", err)
+	}
+	if _, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "Bad", FieldType: "color",
+	}); !errors.Is(err, domain.ErrInvalidAddressField) {
+		t.Fatalf("invalid field type: %v", err)
+	}
+	if _, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "Choices", FieldType: domain.AddressFieldDropdown,
+	}); !errors.Is(err, domain.ErrInvalidAddressField) {
+		t.Fatalf("dropdown without options: %v", err)
+	}
+	if err := f.customerSvc.ReorderAddressFields(ctx, []string{"a", "a"}); !errors.Is(err, domain.ErrInvalidAddressField) {
+		t.Fatalf("duplicate reorder ids: %v", err)
+	}
+
+	fields, _ := f.fields.List(ctx)
+	city := findField(t, fields, "City")
+
+	// Bad typed values are rejected.
+	for _, attrs := range []map[string]string{
+		{"missing-field": "x"},
+	} {
+		if _, err := f.customerSvc.Create(ctx, &domain.Customer{
+			Name: "Bad Attr", Addresses: []domain.CustomerAddress{{Line1: "A", Attributes: attrs}},
+		}); !errors.Is(err, domain.ErrInvalidAddress) {
+			t.Fatalf("unknown attribute field: %v", err)
+		}
+	}
+
+	numField, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "Floor", FieldType: domain.AddressFieldNumber, Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create number field: %v", err)
+	}
+	if _, err := f.customerSvc.Create(ctx, &domain.Customer{
+		Name: "Bad Number", Addresses: []domain.CustomerAddress{{
+			Line1: "A", Attributes: map[string]string{numField.ID: "abc"},
+		}},
+	}); !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("invalid number value: %v", err)
+	}
+
+	// Removing a custom field with no values does not remove core fields; city values validate.
+	g, err := f.customerSvc.Create(ctx, &domain.Customer{
+		Name: "Valid", Addresses: []domain.CustomerAddress{{
+			Line1: "A", Attributes: map[string]string{city.ID: "Cairo", numField.ID: "2"},
+		}},
+	})
+	if err != nil || len(g.Addresses) != 1 || !g.Addresses[0].IsDefault {
+		t.Fatalf("valid attributes rejected: %+v, %v", g, err)
+	}
 }

@@ -149,24 +149,64 @@ type PlaceOrderInput struct {
 
 // ─── Customers ───────────────────────────────────────────────────────────────
 
+type AddressDTO struct {
+	ID         string            `json:"id"`
+	CustomerID string            `json:"customerId"`
+	Label      string            `json:"label"`
+	Line1      string            `json:"line1"`
+	Line2      string            `json:"line2"`
+	IsDefault  bool              `json:"isDefault"`
+	Attributes map[string]string `json:"attributes"`
+	CreatedAt  string            `json:"createdAt"`
+	UpdatedAt  string            `json:"updatedAt"`
+}
+
+func AddressFromDomain(a domain.CustomerAddress) AddressDTO {
+	attrs := make(map[string]string, len(a.Attributes))
+	for k, v := range a.Attributes {
+		attrs[k] = v
+	}
+	return AddressDTO{
+		ID:         a.ID,
+		CustomerID: a.CustomerID,
+		Label:      a.Label,
+		Line1:      a.Line1,
+		Line2:      a.Line2,
+		IsDefault:  a.IsDefault,
+		Attributes: attrs,
+		CreatedAt:  formatTime(a.CreatedAt),
+		UpdatedAt:  formatTime(a.UpdatedAt),
+	}
+}
+
 type CustomerDTO struct {
-	ID         string `json:"id"`
-	Name       string `json:"name"`
-	Phone      string `json:"phone"`
-	Email      string `json:"email"`
-	Notes      string `json:"notes"`
-	OrderCount int    `json:"orderCount"`
-	CreatedAt  string `json:"createdAt"`
-	UpdatedAt  string `json:"updatedAt"`
+	ID         string       `json:"id"`
+	Type       string       `json:"type"`
+	Name       string       `json:"name"`
+	Phone      string       `json:"phone"`
+	Phone2     string       `json:"phone2"`
+	Email      string       `json:"email"`
+	Notes      string       `json:"notes"`
+	Addresses  []AddressDTO `json:"addresses"`
+	OrderCount int          `json:"orderCount"`
+	CreatedAt  string       `json:"createdAt"`
+	UpdatedAt  string       `json:"updatedAt"`
 }
 
 func CustomerFromDomain(c domain.Customer) CustomerDTO {
+	addresses := make([]AddressDTO, 0, len(c.Addresses))
+	for _, a := range c.Addresses {
+		addresses = append(addresses, AddressFromDomain(a))
+	}
 	return CustomerDTO{
 		ID:         c.ID,
+		Type:       string(c.Type),
 		Name:       c.Name,
 		Phone:      c.Phone,
+		Phone2:     c.Phone2,
 		Email:      c.Email,
 		Notes:      c.Notes,
+		Addresses:  addresses,
 		OrderCount: c.OrderCount,
 		CreatedAt:  formatTime(c.CreatedAt),
 		UpdatedAt:  formatTime(c.UpdatedAt),
@@ -181,19 +221,108 @@ func CustomersFromDomain(customers []domain.Customer) []CustomerDTO {
 	return out
 }
 
+type AddressInput struct {
+	ID         string            `json:"id"`
+	Label      string            `json:"label"`
+	Line1      string            `json:"line1"`
+	Line2      string            `json:"line2"`
+	IsDefault  bool              `json:"isDefault"`
+	Attributes map[string]string `json:"attributes"`
+}
+
+func AddressesFromInput(inputs []AddressInput) []domain.CustomerAddress {
+	out := make([]domain.CustomerAddress, 0, len(inputs))
+	for _, in := range inputs {
+		attrs := make(map[string]string, len(in.Attributes))
+		for k, v := range in.Attributes {
+			attrs[k] = v
+		}
+		out = append(out, domain.CustomerAddress{
+			ID:         in.ID,
+			Label:      in.Label,
+			Line1:      in.Line1,
+			Line2:      in.Line2,
+			IsDefault:  in.IsDefault,
+			Attributes: attrs,
+		})
+	}
+	return out
+}
+
 type CustomerInput struct {
-	Name  string `json:"name"`
-	Phone string `json:"phone"`
-	Email string `json:"email"`
-	Notes string `json:"notes"`
+	Type      string         `json:"type"`
+	Name      string         `json:"name"`
+	Phone     string         `json:"phone"`
+	Phone2    string         `json:"phone2"`
+	Email     string         `json:"email"`
+	Notes     string         `json:"notes"`
+	Addresses []AddressInput `json:"addresses"`
 }
 
 type UpdateCustomerInput struct {
-	ID    string `json:"id"`
-	Name  string `json:"name"`
-	Phone string `json:"phone"`
-	Email string `json:"email"`
-	Notes string `json:"notes"`
+	ID        string         `json:"id"`
+	Type      string         `json:"type"`
+	Name      string         `json:"name"`
+	Phone     string         `json:"phone"`
+	Phone2    string         `json:"phone2"`
+	Email     string         `json:"email"`
+	Notes     string         `json:"notes"`
+	Addresses []AddressInput `json:"addresses"`
+}
+
+// ─── Address fields ──────────────────────────────────────────────────────────
+
+type AddressFieldDTO struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	FieldType string   `json:"fieldType"`
+	Required  bool     `json:"required"`
+	Enabled   bool     `json:"enabled"`
+	SortOrder int      `json:"sortOrder"`
+	Options   []string `json:"options"`
+	CreatedAt string   `json:"createdAt"`
+	UpdatedAt string   `json:"updatedAt"`
+}
+
+func AddressFieldFromDomain(f domain.AddressFieldDefinition) AddressFieldDTO {
+	options := make([]string, len(f.Options))
+	copy(options, f.Options)
+	return AddressFieldDTO{
+		ID:        f.ID,
+		Name:      f.Name,
+		FieldType: string(f.FieldType),
+		Required:  f.Required,
+		Enabled:   f.Enabled,
+		SortOrder: f.SortOrder,
+		Options:   options,
+		CreatedAt: formatTime(f.CreatedAt),
+		UpdatedAt: formatTime(f.UpdatedAt),
+	}
+}
+
+func AddressFieldsFromDomain(fields []domain.AddressFieldDefinition) []AddressFieldDTO {
+	out := make([]AddressFieldDTO, 0, len(fields))
+	for _, f := range fields {
+		out = append(out, AddressFieldFromDomain(f))
+	}
+	return out
+}
+
+type AddressFieldInput struct {
+	Name      string   `json:"name"`
+	FieldType string   `json:"fieldType"`
+	Required  bool     `json:"required"`
+	Enabled   bool     `json:"enabled"`
+	Options   []string `json:"options"`
+}
+
+type UpdateAddressFieldInput struct {
+	ID        string   `json:"id"`
+	Name      string   `json:"name"`
+	FieldType string   `json:"fieldType"`
+	Required  bool     `json:"required"`
+	Enabled   bool     `json:"enabled"`
+	Options   []string `json:"options"`
 }
 
 // ─── Dashboard & settings ────────────────────────────────────────────────────

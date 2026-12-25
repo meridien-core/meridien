@@ -10,6 +10,9 @@ import type {
   Product,
   RevenuePoint,
   Settings,
+  AddressFieldDefinition,
+  AddressFieldInput,
+  UpdateAddressFieldInput,
   UpdateCustomerInput,
   UpdateProductInput,
 } from './types'
@@ -66,6 +69,14 @@ export const api = {
   createCustomer: (input: CustomerInput) => call<Customer>('CreateCustomer', input),
   updateCustomer: (input: UpdateCustomerInput) =>
     call<Customer>('UpdateCustomer', input),
+
+  listAddressFields: () => call<AddressFieldDefinition[]>('ListAddressFields'),
+  createAddressField: (input: AddressFieldInput) =>
+    call<AddressFieldDefinition>('CreateAddressField', input),
+  updateAddressField: (input: UpdateAddressFieldInput) =>
+    call<AddressFieldDefinition>('UpdateAddressField', input),
+  removeAddressField: (id: string) => call<boolean>('RemoveAddressField', id),
+  reorderAddressFields: (ids: string[]) => call<void>('ReorderAddressFields', ids),
 
   getOverview: () => call<Overview>('GetOverview'),
   getRevenueSeries: (days: number) => call<RevenuePoint[]>('GetRevenueSeries', days),

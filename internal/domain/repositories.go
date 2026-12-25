@@ -28,6 +28,16 @@ type CustomerRepository interface {
 	Update(ctx context.Context, c *Customer) (*Customer, error)
 }
 
+type AddressFieldRepository interface {
+	List(ctx context.Context) ([]AddressFieldDefinition, error)
+	GetByID(ctx context.Context, id string) (*AddressFieldDefinition, error)
+	Create(ctx context.Context, f *AddressFieldDefinition) (*AddressFieldDefinition, error)
+	Update(ctx context.Context, f *AddressFieldDefinition) (*AddressFieldDefinition, error)
+	Remove(ctx context.Context, id string) (deleted bool, err error)
+	HasValues(ctx context.Context, id string) (bool, error)
+	Reorder(ctx context.Context, ids []string) error
+}
+
 type AnalyticsRepository interface {
 	Overview(ctx context.Context, lowStockThreshold int) (*Overview, error)
 	RevenueSeries(ctx context.Context, days int) ([]RevenuePoint, error)

@@ -70,25 +70,80 @@ export interface PlaceOrderInput {
   lines: OrderLineInput[]
 }
 
+export type CustomerType = 'individual' | 'business'
+
+export type AddressFieldType = 'text' | 'textarea' | 'number' | 'dropdown' | 'checkbox'
+
+export interface CustomerAddress {
+  id: string
+  customerId: string
+  label: string
+  line1: string
+  line2: string
+  isDefault: boolean
+  attributes: Record<string, string>
+  createdAt: string
+  updatedAt: string
+}
+
 export interface Customer {
   id: string
+  type: CustomerType
   name: string
   phone: string
+  phone2: string
   email: string
   notes: string
+  addresses: CustomerAddress[]
   orderCount: number
   createdAt: string
   updatedAt: string
 }
 
+export interface AddressInput {
+  id?: string
+  label: string
+  line1: string
+  line2: string
+  isDefault: boolean
+  attributes: Record<string, string>
+}
+
 export interface CustomerInput {
+  type: CustomerType
   name: string
   phone: string
+  phone2: string
   email: string
   notes: string
+  addresses: AddressInput[]
 }
 
 export interface UpdateCustomerInput extends CustomerInput {
+  id: string
+}
+
+export interface AddressFieldDefinition {
+  id: string
+  name: string
+  fieldType: AddressFieldType
+  required: boolean
+  enabled: boolean
+  sortOrder: number
+  options: string[]
+  createdAt: string
+  updatedAt: string
+}
+
+export interface AddressFieldInput {
+  name: string
+  fieldType: AddressFieldType
+  required: boolean
+  enabled: boolean
+  options: string[]
+}
+
+export interface UpdateAddressFieldInput extends AddressFieldInput {
   id: string
 }
 

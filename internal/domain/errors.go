@@ -25,6 +25,12 @@ var (
 	// ErrInvalidCustomer is returned for invalid customer input.
 	ErrInvalidCustomer = errors.New("invalid customer")
 
+	// ErrInvalidAddress is returned for invalid customer address input.
+	ErrInvalidAddress = errors.New("invalid address")
+
+	// ErrInvalidAddressField is returned for invalid custom address field input.
+	ErrInvalidAddressField = errors.New("invalid address field")
+
 	// ErrCustomerNotFound is returned when an order references a missing customer.
 	ErrCustomerNotFound = errors.New("customer not found")
 

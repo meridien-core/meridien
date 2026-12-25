@@ -27,10 +27,44 @@ func (s *stubRepo) Update(_ context.Context, c *domain.Customer) (*domain.Custom
 	return c, nil
 }
 
+type stubFields struct {
+	defs     []domain.AddressFieldDefinition
+	removed  bool
+	reorder  []string
+	hasValue bool
+}
+
+func (s *stubFields) List(_ context.Context) ([]domain.AddressFieldDefinition, error) {
+	return s.defs, nil
+}
+func (s *stubFields) GetByID(_ context.Context, id string) (*domain.AddressFieldDefinition, error) {
+	for i := range s.defs {
+		if s.defs[i].ID == id {
+			return &s.defs[i], nil
+		}
+	}
+	return nil, domain.ErrNotFound
+}
+func (s *stubFields) Create(_ context.Context, f *domain.AddressFieldDefinition) (*domain.AddressFieldDefinition, error) {
+	s.defs = append(s.defs, *f)
+	return f, nil
+}
+func (s *stubFields) Update(_ context.Context, f *domain.AddressFieldDefinition) (*domain.AddressFieldDefinition, error) {
+	return f, nil
+}
+func (s *stubFields) Remove(_ context.Context, _ string) (bool, error) { return s.removed, nil }
+func (s *stubFields) HasValues(_ context.Context, _ string) (bool, error) {
+	return s.hasValue, nil
+}
+func (s *stubFields) Reorder(_ context.Context, ids []string) error {
+	s.reorder = ids
+	return nil
+}
+
 func TestCustomerValidationAndTrimming(t *testing.T) {
 	ctx := context.Background()
 	repo := &stubRepo{}
-	svc := customer.NewService(repo)
+	svc := customer.NewService(repo, &stubFields{})
 
 	if _, err := svc.Create(ctx, nil); !errors.Is(err, domain.ErrInvalidCustomer) {
 		t.Fatalf("nil customer: expected ErrInvalidCustomer, got %v", err)

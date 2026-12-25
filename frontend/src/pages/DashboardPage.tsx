@@ -26,6 +26,7 @@ import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { api } from '../lib/api'
+import { useDirection } from '../lib/direction'
 import type { PageKey, RevenuePoint } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import {
@@ -98,6 +99,8 @@ function RevenueTooltip({
 
 export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageKey) => void }) {
   const [range, setRange] = useState<Range>(7)
+  const { direction } = useDirection()
+  const isRtl = direction === 'rtl'
   const { data: settings } = useSettingsQuery()
   const currency = settings?.currency ?? 'USD'
 
@@ -235,9 +238,16 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                 onRetry={() => void revenueQuery.refetch()}
               />
             ) : (
-              <div dir="ltr" className="h-[280px] w-full">
+              <div className="h-[280px] w-full">
                 <ResponsiveContainer width="100%" height="100%">
-                  <AreaChart data={chartData} margin={{ top: 10, right: 6, left: 0, bottom: 0 }}>
+                  <AreaChart
+                    data={chartData}
+                    margin={
+                      isRtl
+                        ? { top: 10, right: 0, left: 6, bottom: 0 }
+                        : { top: 10, right: 6, left: 0, bottom: 0 }
+                    }
+                  >
                     <defs>
                       <linearGradient id="revenueGradient" x1="0" y1="0" x2="0" y2="1">
                         <stop offset="5%" stopColor="var(--primary)" stopOpacity={0.28} />
@@ -247,12 +257,14 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--border)" />
                     <XAxis
                       dataKey="label"
+                      reversed={isRtl}
                       tickLine={false}
                       axisLine={false}
                       tick={{ fontSize: 12, fill: 'var(--muted-foreground)' }}
                       minTickGap={24}
                     />
                     <YAxis
+                      orientation={isRtl ? 'right' : 'left'}
                       tickLine={false}
                       axisLine={false}
                       width={64}

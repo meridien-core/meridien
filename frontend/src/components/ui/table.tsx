@@ -40,7 +40,7 @@ export const TableHead = forwardRef<HTMLTableCellElement, ThHTMLAttributes<HTMLT
     <th
       ref={ref}
       className={cn(
-        'h-11 px-4 text-left align-middle text-xs font-semibold uppercase tracking-wider text-muted-foreground',
+        'h-11 px-4 font-mono text-[0.66rem] font-semibold uppercase tracking-[0.09em] text-muted-foreground',
         className,
       )}
       {...props}

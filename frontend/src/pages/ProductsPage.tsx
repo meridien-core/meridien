@@ -333,14 +333,14 @@ function AdjustStockDialog({
           )}
           <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-4 py-3">
             <div>
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">Current stock</p>
-              <p className="mt-0.5 text-2xl font-semibold">{product.stockQty}</p>
+              <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Current stock</p>
+              <p className="mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em]">{product.stockQty}</p>
             </div>
             <div className="text-right">
-              <p className="text-xs font-medium uppercase tracking-wide text-muted-foreground">New stock</p>
+              <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">New stock</p>
               <p
                 className={cn(
-                  'mt-0.5 text-2xl font-semibold',
+                  'mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em]',
                   validNumber && projected < 0 ? 'text-destructive' : 'text-primary',
                 )}
               >

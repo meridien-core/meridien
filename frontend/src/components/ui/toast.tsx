@@ -52,7 +52,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={item.id}
             className={cn(
-              'toast-item pointer-events-auto flex items-start gap-3 rounded-xl border bg-popover p-4 text-popover-foreground shadow-xl',
+              'toast-item pointer-events-auto flex items-start gap-3 rounded-[16px] border border-border bg-popover p-4 text-popover-foreground shadow-[var(--shadow)]',
               item.variant === 'success' && 'border-success/30',
               item.variant === 'error' && 'border-destructive/30',
             )}

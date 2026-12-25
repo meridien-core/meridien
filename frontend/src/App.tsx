@@ -67,11 +67,11 @@ function useTheme() {
 function BackendUnavailable() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-6 py-12 text-foreground">
-      <div className="w-full max-w-lg rounded-2xl border border-border bg-card p-8 text-center shadow-sm">
-        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+      <div className="w-full max-w-lg rounded-[18px] border border-border bg-card p-8 text-center shadow-[var(--shadow-soft)]">
+        <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[10px] bg-foreground text-background">
           <Compass className="h-6 w-6" />
         </div>
-        <h1 className="mt-5 text-xl font-semibold tracking-tight">Meridien ERP desktop backend is not connected</h1>
+        <h1 className="mt-5 text-[1.5rem] font-semibold tracking-[-0.035em]">Meridien ERP desktop backend is not connected</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           This screen needs the local Go backend provided by Wails. Launch the desktop app with{' '}
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">wails dev</code> or run a built
@@ -101,18 +101,22 @@ function Sidebar({
   version?: string
 }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
-      <div className="flex items-center gap-3 px-5 pb-4 pt-6">
-        <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground shadow-sm">
-          <Compass className="h-5 w-5" />
+    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar/95 text-sidebar-foreground backdrop-blur lg:flex">
+      <div className="flex items-center gap-3 px-5 pb-5 pt-6">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-foreground text-background">
+          <Compass className="h-[18px] w-[18px]" />
         </div>
-        <div>
-          <p className="text-sm font-semibold leading-tight tracking-tight text-foreground">Meridien ERP</p>
-          <p className="text-[11px] text-muted-foreground">Local business workspace</p>
+        <div className="min-w-0">
+          <p className="font-display text-[1.05rem] font-semibold leading-tight tracking-[-0.03em] text-foreground">Meridien ERP</p>
+          <p className="mt-0.5 truncate font-mono text-[0.58rem] font-medium uppercase tracking-[0.1em] text-muted-foreground">
+            Local workspace
+          </p>
         </div>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-3" aria-label="Main navigation">
+      <div className="mx-5 mb-3 h-px bg-border" />
+
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-1" aria-label="Main navigation">
         {NAV_ITEMS.map((item) => {
           const active = page === item.key
           const Icon = item.icon
@@ -123,18 +127,21 @@ function Sidebar({
               onClick={() => onNavigate(item.key)}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'group flex w-full items-center gap-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors',
+                'group relative flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-left text-sm transition-colors',
                 active
                   ? 'bg-primary/10 font-semibold text-primary'
                   : 'font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
               )}
             >
+              {active && (
+                <span className="absolute left-0 top-1/2 h-1.5 w-1.5 -translate-x-1.5 -translate-y-1/2 rounded-full bg-primary" />
+              )}
               <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
               <span className="min-w-0 flex-1">
                 <span className="block leading-tight">{item.label}</span>
                 <span
                   className={cn(
-                    'mt-0.5 block truncate text-[11px] font-normal',
+                    'mt-0.5 block truncate font-mono text-[0.58rem] font-medium uppercase tracking-[0.08em]',
                     active ? 'text-primary/75' : 'text-muted-foreground',
                   )}
                 >
@@ -150,16 +157,16 @@ function Sidebar({
         <button
           type="button"
           onClick={onToggleTheme}
-          className="flex w-full items-center justify-between rounded-lg px-3 py-2 text-sm font-medium text-sidebar-foreground transition-colors hover:bg-sidebar-accent hover:text-sidebar-accent-foreground"
+          className="flex h-10 w-full items-center justify-between rounded-full border border-border px-4 text-sm font-medium text-sidebar-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
         >
           <span className="flex items-center gap-2.5">
             {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
             {theme === 'dark' ? 'Dark theme' : 'Light theme'}
           </span>
-          <span className="text-[11px] font-normal text-muted-foreground">Switch</span>
+          <span className="font-mono text-[0.58rem] font-medium uppercase tracking-[0.08em] text-muted-foreground">Switch</span>
         </button>
-        <p className="px-3 pb-1 pt-2 text-[11px] text-muted-foreground">
-          {version ? `Meridien ERP v${version}` : 'Meridien ERP'} · data stays on this device
+        <p className="px-3 pb-1 pt-3 font-mono text-[0.58rem] leading-relaxed tracking-[0.04em] text-muted-foreground">
+          {version ? `MERIDIEN ERP v${version}` : 'MERIDIEN ERP'} · DATA STAYS ON THIS DEVICE
         </p>
       </div>
     </aside>
@@ -207,18 +214,18 @@ export default function App() {
       />
 
       <div className="flex min-h-screen flex-col lg:pl-64">
-        <header className="sticky top-0 z-30 border-b border-border bg-background/85 backdrop-blur lg:hidden">
+        <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur lg:hidden">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-primary text-primary-foreground">
+              <div className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-foreground text-background">
                 <Compass className="h-4 w-4" />
               </div>
-              <span className="text-sm font-semibold tracking-tight">Meridien ERP</span>
+              <span className="font-display text-[1rem] font-semibold tracking-[-0.03em]">Meridien ERP</span>
             </div>
             <button
               type="button"
               onClick={toggle}
-              className="rounded-lg border border-border p-2 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+              className="rounded-full border border-border p-2 text-muted-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
               aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
             >
               {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
@@ -237,7 +244,7 @@ export default function App() {
                   type="button"
                   onClick={() => navigate(item.key)}
                   className={cn(
-                    'inline-flex shrink-0 items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors',
+                    'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors',
                     active
                       ? 'bg-primary/10 text-primary'
                       : 'text-muted-foreground hover:bg-accent hover:text-foreground',

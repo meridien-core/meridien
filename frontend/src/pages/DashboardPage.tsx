@@ -60,16 +60,18 @@ function StatCard({
   tone?: keyof typeof statTones
 }) {
   return (
-    <Card>
-      <CardContent className="flex items-start justify-between gap-4 p-5">
-        <div className="min-w-0">
-          <p className="text-sm font-medium text-muted-foreground">{title}</p>
-          <p className="mt-2 truncate text-2xl font-semibold tracking-tight text-foreground">{value}</p>
-          <p className="mt-1.5 text-xs text-muted-foreground">{hint}</p>
+    <Card className="group">
+      <CardContent className="p-5">
+        <div className="flex items-start justify-between gap-3">
+          <p className="mono-label">{title}</p>
+          <div className={cn('flex h-8 w-8 shrink-0 items-center justify-center rounded-full', statTones[tone])}>
+            <Icon className="h-4 w-4" />
+          </div>
         </div>
-        <div className={cn('flex h-10 w-10 shrink-0 items-center justify-center rounded-xl', statTones[tone])}>
-          <Icon className="h-5 w-5" />
-        </div>
+        <p className="mt-4 truncate font-display text-[2.15rem] font-semibold leading-none tracking-[-0.05em] text-foreground">
+          {value}
+        </p>
+        <p className="mt-2.5 text-xs text-muted-foreground">{hint}</p>
       </CardContent>
     </Card>
   )
@@ -84,9 +86,9 @@ function RevenueTooltip({
   const point = payload[0]?.payload as (RevenuePoint & { label: string }) | undefined
   if (!point) return null
   return (
-    <div className="rounded-lg border border-border bg-popover px-3 py-2 text-popover-foreground shadow-xl">
-      <p className="text-xs font-medium text-muted-foreground">{point.label}</p>
-      <p className="mt-1 text-sm font-semibold">{formatMoney(point.revenueCents, currency)}</p>
+    <div className="rounded-[12px] border border-border bg-popover px-3 py-2 text-popover-foreground shadow-[var(--shadow)]">
+      <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{point.label}</p>
+      <p className="mt-1 font-display text-[1.05rem] font-semibold tracking-[-0.02em]">{formatMoney(point.revenueCents, currency)}</p>
       <p className="text-xs text-muted-foreground">
         {point.orderCount} {point.orderCount === 1 ? 'order' : 'orders'}
       </p>
@@ -206,14 +208,14 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
               <CardTitle>Revenue</CardTitle>
               <CardDescription>Daily sales from non-cancelled orders.</CardDescription>
             </div>
-            <div className="flex rounded-lg border border-border bg-muted/60 p-0.5">
+            <div className="flex rounded-full border border-border bg-muted/60 p-0.5">
               {([7, 30] as const).map((value) => (
                 <button
                   key={value}
                   type="button"
                   onClick={() => setRange(value)}
                   className={cn(
-                    'rounded-md px-2.5 py-1 text-xs font-medium transition-colors',
+                    'rounded-full px-3 py-1 font-mono text-[0.66rem] font-semibold uppercase tracking-[0.06em] transition-colors',
                     range === value
                       ? 'bg-card text-foreground shadow-sm'
                       : 'text-muted-foreground hover:text-foreground',

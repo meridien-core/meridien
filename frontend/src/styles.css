@@ -2,67 +2,108 @@
 
 @custom-variant dark (&:where(.dark, .dark *));
 
+/* ---------- Fonts ---------- */
+@font-face {
+  font-family: "Bricolage Grotesque";
+  font-style: normal;
+  font-weight: 200 800;
+  font-stretch: 100%;
+  font-display: swap;
+  src: url("./fonts/bricolage-grotesque-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "Geist";
+  font-style: normal;
+  font-weight: 300 700;
+  font-display: swap;
+  src: url("./fonts/geist-latin.woff2") format("woff2");
+}
+@font-face {
+  font-family: "JetBrains Mono";
+  font-style: normal;
+  font-weight: 400 700;
+  font-display: swap;
+  src: url("./fonts/jetbrains-mono-latin.woff2") format("woff2");
+}
+
+/* ---------- Tokens (Muhammad Ali portfolio palette) ---------- */
 :root {
-  --background: #f5f6f8;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-foreground: #0f172a;
-  --popover: #ffffff;
-  --popover-foreground: #0f172a;
-  --primary: #0f766e;
-  --primary-foreground: #ffffff;
-  --secondary: #eef2f6;
-  --secondary-foreground: #1e293b;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --accent: #e2e8f0;
-  --accent-foreground: #0f172a;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --success: #15803d;
+  color-scheme: light;
+  --background: #f2eee6;
+  --foreground: #121316;
+  --card: #f8f4ed;
+  --card-foreground: #121316;
+  --popover: #fbf8f2;
+  --popover-foreground: #121316;
+  --primary: #b83a16;
+  --primary-foreground: #fffaf6;
+  --secondary: #eae4d9;
+  --secondary-foreground: #33363b;
+  --muted: #eae4d9;
+  --muted-foreground: #5e6269;
+  --accent: #eae4d9;
+  --accent-foreground: #121316;
+  --destructive: #b3261e;
+  --destructive-foreground: #fffaf6;
+  --success: #177f6b;
   --success-foreground: #ffffff;
-  --warning: #b45309;
+  --warning: #a15c07;
   --warning-foreground: #ffffff;
-  --border: #e2e8f0;
-  --input: #d8e0ea;
-  --ring: #0f766e;
-  --sidebar: #ffffff;
-  --sidebar-foreground: #334155;
-  --sidebar-border: #e2e8f0;
-  --sidebar-accent: #f1f5f9;
-  --sidebar-accent-foreground: #0f172a;
-  --radius: 0.75rem;
+  --border: rgba(18, 19, 22, 0.13);
+  --input: rgba(18, 19, 22, 0.2);
+  --ring: #b83a16;
+  --sidebar: #fbf8f2;
+  --sidebar-foreground: #33363b;
+  --sidebar-border: rgba(18, 19, 22, 0.13);
+  --sidebar-accent: #eae4d9;
+  --sidebar-accent-foreground: #121316;
+  --ink-2: #33363b;
+  --faint: #8b8e94;
+  --line-strong: rgba(18, 19, 22, 0.26);
+  --accent-soft: rgba(184, 58, 22, 0.1);
+  --grid-dot: rgba(18, 19, 22, 0.075);
+  --shadow: 0 1px 0 rgba(18, 19, 22, 0.03), 0 28px 60px -34px rgba(18, 19, 22, 0.3);
+  --shadow-soft: 0 18px 40px -28px rgba(18, 19, 22, 0.35);
+  --radius: 1rem;
 }
 
 .dark {
-  --background: #0b1120;
-  --foreground: #e2e8f0;
-  --card: #111827;
-  --card-foreground: #e2e8f0;
-  --popover: #111827;
-  --popover-foreground: #e2e8f0;
-  --primary: #2dd4bf;
-  --primary-foreground: #062a27;
-  --secondary: #1e293b;
-  --secondary-foreground: #e2e8f0;
-  --muted: #1e293b;
-  --muted-foreground: #94a3b8;
-  --accent: #1e293b;
-  --accent-foreground: #e2e8f0;
-  --destructive: #f87171;
-  --destructive-foreground: #450a0a;
-  --success: #4ade80;
-  --success-foreground: #052e16;
-  --warning: #fbbf24;
-  --warning-foreground: #451a03;
-  --border: #1f2a3c;
-  --input: #27364a;
-  --ring: #2dd4bf;
-  --sidebar: #0f172a;
-  --sidebar-foreground: #cbd5e1;
-  --sidebar-border: #1f2a3c;
-  --sidebar-accent: #1e293b;
-  --sidebar-accent-foreground: #f1f5f9;
+  color-scheme: dark;
+  --background: #0c0d0f;
+  --foreground: #f1ede5;
+  --card: #121417;
+  --card-foreground: #f1ede5;
+  --popover: #121417;
+  --popover-foreground: #f1ede5;
+  --primary: #ff7a4d;
+  --primary-foreground: #1b0a04;
+  --secondary: #16181c;
+  --secondary-foreground: #cbc7bf;
+  --muted: #16181c;
+  --muted-foreground: #9a9da4;
+  --accent: #1c1f24;
+  --accent-foreground: #f1ede5;
+  --destructive: #ff7b72;
+  --destructive-foreground: #1b0a04;
+  --success: #63d3b6;
+  --success-foreground: #04231c;
+  --warning: #e7b565;
+  --warning-foreground: #2a1703;
+  --border: rgba(241, 237, 229, 0.12);
+  --input: rgba(241, 237, 229, 0.2);
+  --ring: #ff7a4d;
+  --sidebar: #121417;
+  --sidebar-foreground: #cbc7bf;
+  --sidebar-border: rgba(241, 237, 229, 0.12);
+  --sidebar-accent: #1c1f24;
+  --sidebar-accent-foreground: #f1ede5;
+  --ink-2: #cbc7bf;
+  --faint: #6c7077;
+  --line-strong: rgba(241, 237, 229, 0.26);
+  --accent-soft: rgba(255, 122, 77, 0.12);
+  --grid-dot: rgba(241, 237, 229, 0.06);
+  --shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 30px 70px -36px rgba(0, 0, 0, 0.8);
+  --shadow-soft: 0 24px 50px -30px rgba(0, 0, 0, 0.85);
 }
 
 @theme inline {
@@ -94,12 +135,13 @@
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent: var(--sidebar-accent);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
+  --radius-sm: calc(var(--radius) - 6px);
+  --radius-md: calc(var(--radius) - 3px);
   --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
-  --font-sans: ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
-  --font-mono: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, "Liberation Mono", monospace;
+  --radius-xl: calc(var(--radius) + 6px);
+  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --font-display: "Bricolage Grotesque", "Trebuchet MS", sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
 @layer base {
@@ -109,6 +151,8 @@
 
   html {
     color-scheme: light;
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
   html.dark {
@@ -121,8 +165,37 @@
     background-color: var(--background);
     color: var(--foreground);
     font-family: var(--font-sans);
+    font-size: 0.95rem;
+    line-height: 1.55;
+    font-feature-settings: "kern" 1, "liga" 1, "calt" 1;
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
+  }
+
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image: radial-gradient(var(--grid-dot) 1px, transparent 1px);
+    background-size: 28px 28px;
+    mask-image: linear-gradient(to bottom, rgba(0, 0, 0, 0.9), transparent 60%);
+  }
+
+  h1,
+  h2,
+  h3,
+  .display {
+    font-family: var(--font-display);
+    font-weight: 650;
+    letter-spacing: -0.035em;
+    line-height: 1.02;
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
   }
 
   button:not(:disabled),
@@ -131,10 +204,49 @@
   }
 
   ::selection {
-    background: color-mix(in srgb, var(--primary) 25%, transparent);
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+
+  :focus-visible {
+    outline-color: var(--ring);
   }
 }
 
+/* ---------- Utilities ---------- */
+.kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.65rem;
+  font-family: var(--font-mono);
+  font-size: 0.68rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--primary);
+}
+.kicker::before {
+  content: "";
+  width: 1.5rem;
+  height: 1px;
+  background: currentColor;
+  opacity: 0.7;
+}
+
+.mono-label {
+  font-family: var(--font-mono);
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.09em;
+  text-transform: uppercase;
+  color: var(--muted-foreground);
+}
+
+.surface-card {
+  box-shadow: var(--shadow-soft);
+}
+
+/* ---------- Scrollbars ---------- */
 ::-webkit-scrollbar {
   width: 10px;
   height: 10px;
@@ -157,6 +269,7 @@
   background-clip: content-box;
 }
 
+/* ---------- Motion ---------- */
 @keyframes overlay-in {
   from { opacity: 0; }
   to { opacity: 1; }
@@ -213,4 +326,14 @@
 .recharts-wrapper:focus,
 .recharts-surface:focus {
   outline: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

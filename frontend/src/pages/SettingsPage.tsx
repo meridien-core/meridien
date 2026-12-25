@@ -218,10 +218,10 @@ function DataCard() {
         ) : dbQuery.data ? (
           <div className="rounded-lg border border-border bg-muted/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.09em] text-muted-foreground">
                 Database file
               </p>
-              <span className="rounded-full bg-card px-2 py-0.5 text-[11px] font-medium text-muted-foreground shadow-sm">
+              <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[0.62rem] font-medium text-muted-foreground">
                 {formatBytes(dbQuery.data.sizeBytes)}
               </span>
             </div>

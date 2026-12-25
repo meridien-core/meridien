@@ -57,6 +57,19 @@ Everything is stored locally in one SQLite file on your computer.
 
 Run `wails doctor` to verify your environment.
 
+On Debian/Ubuntu you can install the missing Linux packages and the Wails CLI
+automatically:
+
+```bash
+chmod +x scripts/install-prerequisites.sh
+./scripts/install-prerequisites.sh
+# or only report what is missing:
+./scripts/install-prerequisites.sh --check
+```
+
+If WebKit2GTK 4.1 is detected, the script prints the matching `-tags webkit2_41`
+commands to run.
+
 ### Development
 
 ```bash

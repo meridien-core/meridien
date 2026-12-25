@@ -10,12 +10,15 @@ import (
 )
 
 type stubProductRepo struct {
-	created      *domain.Product
-	updated      *domain.Product
-	adjustedID   string
-	adjustedDiff int
-	gotID        string
-	listN        int
+	created        *domain.Product
+	updated        *domain.Product
+	adjustedID     string
+	adjustedDiff   int
+	adjustedReason string
+	adjustedNote   string
+	movements      []domain.StockMovement
+	gotID          string
+	listN          int
 }
 
 func (s *stubProductRepo) List(_ context.Context, _ string, _ bool) ([]domain.Product, error) {
@@ -34,15 +37,21 @@ func (s *stubProductRepo) Update(_ context.Context, p *domain.Product) (*domain.
 	return p, nil
 }
 func (s *stubProductRepo) Archive(_ context.Context, _ string) error { return nil }
-func (s *stubProductRepo) AdjustVariantStock(_ context.Context, variantID string, delta int) (*domain.Product, error) {
+func (s *stubProductRepo) AdjustVariantStock(_ context.Context, variantID string, delta int, reason, note string) (*domain.Product, error) {
 	s.adjustedID = variantID
 	s.adjustedDiff = delta
+	s.adjustedReason = reason
+	s.adjustedNote = note
 	return &domain.Product{ID: "p1"}, nil
+}
+func (s *stubProductRepo) ListStockMovements(_ context.Context, _ string, _ int) ([]domain.StockMovement, error) {
+	return s.movements, nil
 }
 
 type stubOrderRepo struct {
 	placed *domain.PlaceOrderCommand
 	status *domain.OrderStatus
+	items  []domain.OrderItemUpdate
 }
 
 func (s *stubOrderRepo) List(_ context.Context, _, _ string, _, _ int) ([]domain.Order, int, error) {
@@ -57,6 +66,10 @@ func (s *stubOrderRepo) ListByCustomer(_ context.Context, _ string) ([]domain.Or
 func (s *stubOrderRepo) PlaceOrder(_ context.Context, cmd domain.PlaceOrderCommand) (*domain.Order, error) {
 	s.placed = &cmd
 	return &domain.Order{ID: "order-1", TotalCents: 100}, nil
+}
+func (s *stubOrderRepo) UpdateItems(_ context.Context, id string, items []domain.OrderItemUpdate) (*domain.Order, error) {
+	s.items = items
+	return &domain.Order{ID: id, Items: nil}, nil
 }
 func (s *stubOrderRepo) UpdateStatus(_ context.Context, _ string, status domain.OrderStatus) (*domain.Order, error) {
 	s.status = &status
@@ -175,10 +188,15 @@ func TestProductAndOrderValidation(t *testing.T) {
 	if _, err := svc.GetProduct(ctx, " "); !errors.Is(err, domain.ErrInvalidProduct) {
 		t.Fatalf("blank product id: expected ErrInvalidProduct, got %v", err)
 	}
-	if _, err := svc.AdjustVariantStock(ctx, " v1 ", 3); err != nil || products.adjustedID != "v1" || products.adjustedDiff != 3 {
-		t.Fatalf("adjust variant stock: %q %d, %v", products.adjustedID, products.adjustedDiff, err)
+	if _, err := svc.AdjustVariantStock(ctx, " v1 ", 3, " Restock ", " box "); err != nil ||
+		products.adjustedID != "v1" || products.adjustedDiff != 3 ||
+		products.adjustedReason != "Restock" || products.adjustedNote != "box" {
+		t.Fatalf("adjust variant stock: %q %d %q %q, %v", products.adjustedID, products.adjustedDiff, products.adjustedReason, products.adjustedNote, err)
 	}
-	if _, err := svc.AdjustVariantStock(ctx, " ", 3); !errors.Is(err, domain.ErrNotFound) {
+	if _, err := svc.AdjustVariantStock(ctx, " v1 ", 3, "", ""); err != nil || products.adjustedReason != "Manual adjustment" {
+		t.Fatalf("default adjustment reason: %q, %v", products.adjustedReason, err)
+	}
+	if _, err := svc.AdjustVariantStock(ctx, " ", 3, "Restock", ""); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("blank variant id: expected ErrNotFound, got %v", err)
 	}
 	if err := svc.ArchiveProduct(ctx, " "); !errors.Is(err, domain.ErrNotFound) {
@@ -209,6 +227,39 @@ func TestProductAndOrderValidation(t *testing.T) {
 
 func variant(name string, opts map[string]string) domain.ProductVariant {
 	return domain.ProductVariant{SKU: name, Options: opts, PriceCents: 100, StockQty: 1, IsActive: true}
+}
+
+func TestUpdateOrderItemsValidation(t *testing.T) {
+	ctx := context.Background()
+	products := &stubProductRepo{}
+	orders := &stubOrderRepo{}
+	svc := erp.NewService(products, orders)
+
+	if _, err := svc.UpdateOrderItems(ctx, " ", []domain.OrderItemUpdate{{SKU: "A", Quantity: 1}}); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("blank order id: expected ErrNotFound, got %v", err)
+	}
+	if _, err := svc.UpdateOrderItems(ctx, "o1", nil); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("empty items: expected ErrInvalidOrder, got %v", err)
+	}
+	if _, err := svc.UpdateOrderItems(ctx, "o1", []domain.OrderItemUpdate{{ItemID: "i1", Quantity: 10}}); err != nil {
+		t.Fatalf("update existing quantity: %v", err)
+	}
+	if len(orders.items) != 1 || orders.items[0].ItemID != "i1" || orders.items[0].Quantity != 10 {
+		t.Fatalf("unexpected delegated update: %+v", orders.items)
+	}
+	if _, err := svc.UpdateOrderItems(ctx, "o1", []domain.OrderItemUpdate{{SKU: " A ", Quantity: 2}}); err != nil ||
+		orders.items[0].SKU != "A" {
+		t.Fatalf("add line normalization: %+v, %v", orders.items, err)
+	}
+	if _, err := svc.UpdateOrderItems(ctx, "o1", []domain.OrderItemUpdate{{ItemID: "i1", Quantity: 0}}); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("zero quantity: expected ErrInvalidOrder, got %v", err)
+	}
+	if _, err := svc.UpdateOrderItems(ctx, "o1", []domain.OrderItemUpdate{{ItemID: "i1", Quantity: 1}, {ItemID: " i1 ", Quantity: 2}}); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("duplicate item id: expected ErrInvalidOrder, got %v", err)
+	}
+	if _, err := svc.UpdateOrderItems(ctx, "o1", []domain.OrderItemUpdate{{Quantity: 1}}); !errors.Is(err, domain.ErrInvalidSKU) {
+		t.Fatalf("missing SKU for new line: expected ErrInvalidSKU, got %v", err)
+	}
 }
 
 func TestStructuredVariantGenerationAndValidation(t *testing.T) {

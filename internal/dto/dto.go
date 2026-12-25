@@ -332,6 +332,12 @@ type PlaceOrderInput struct {
 	DeliveryFeeCents int64              `json:"deliveryFeeCents"`
 }
 
+type OrderItemInput struct {
+	ItemID   string `json:"itemId"`
+	SKU      string `json:"sku"`
+	Quantity int    `json:"quantity"`
+}
+
 // ─── Customers ───────────────────────────────────────────────────────────────
 
 type AddressDTO struct {
@@ -519,6 +525,50 @@ type LowStockItemDTO struct {
 	VariantLabel string `json:"variantLabel"`
 	SKU          string `json:"sku"`
 	StockQty     int    `json:"stockQty"`
+}
+
+type StockMovementDTO struct {
+	ID            string `json:"id"`
+	VariantID     string `json:"variantId"`
+	ProductID     string `json:"productId"`
+	ProductName   string `json:"productName"`
+	VariantLabel  string `json:"variantLabel"`
+	SKU           string `json:"sku"`
+	PreviousStock int    `json:"previousStock"`
+	Delta         int    `json:"delta"`
+	NewStock      int    `json:"newStock"`
+	Source        string `json:"source"`
+	Reason        string `json:"reason"`
+	Note          string `json:"note"`
+	OrderID       string `json:"orderId"`
+	CreatedAt     string `json:"createdAt"`
+}
+
+func StockMovementFromDomain(m domain.StockMovement) StockMovementDTO {
+	return StockMovementDTO{
+		ID:            m.ID,
+		VariantID:     m.VariantID,
+		ProductID:     m.ProductID,
+		ProductName:   m.ProductName,
+		VariantLabel:  m.VariantLabel,
+		SKU:           m.SKU,
+		PreviousStock: m.PreviousStock,
+		Delta:         m.Delta,
+		NewStock:      m.NewStock,
+		Source:        m.Source,
+		Reason:        m.Reason,
+		Note:          m.Note,
+		OrderID:       m.OrderID,
+		CreatedAt:     formatTime(m.CreatedAt),
+	}
+}
+
+func StockMovementsFromDomain(movements []domain.StockMovement) []StockMovementDTO {
+	out := make([]StockMovementDTO, 0, len(movements))
+	for _, movement := range movements {
+		out = append(out, StockMovementFromDomain(movement))
+	}
+	return out
 }
 
 func LowStockItemsFromDomain(items []domain.LowStockItem) []LowStockItemDTO {

@@ -365,6 +365,15 @@ func (r *ProductRepository) Create(ctx context.Context, p *domain.Product) (*dom
 			if err := insertVariantTx(ctx, tx, v, now); err != nil {
 				return err
 			}
+			if err := recordStockMovementTx(ctx, tx, domain.StockMovement{
+				VariantID: v.ID, ProductID: p.ID, ProductName: p.Name,
+				VariantLabel: v.Label, SKU: v.SKU,
+				PreviousStock: 0, Delta: v.StockQty, NewStock: v.StockQty,
+				Source: domain.StockSourceOpening, Reason: "Opening stock",
+				CreatedAt: now,
+			}); err != nil {
+				return err
+			}
 		}
 
 		created, err = getProductByID(ctx, tx, p.ID)
@@ -442,23 +451,31 @@ func (r *ProductRepository) Update(ctx context.Context, p *domain.Product) (*dom
 				if err := ensureVariantSKUAvailable(ctx, tx, v.SKU, v.ID); err != nil {
 					return err
 				}
-				// Existing variant stock is preserved; stock moves only through
-				// explicit adjustments/orders.
 				old := existingByID[v.ID]
-				v.StockQty = old.StockQty
 				v.CreatedAt = old.CreatedAt
 				if _, err := tx.ExecContext(ctx, `
 					UPDATE product_variants
 					SET label = ?, options_json = ?, sku = ?, price_cents = ?,
-						is_active = ?, sort_order = ?, updated_at = ?
+						stock_qty = ?, is_active = ?, sort_order = ?, updated_at = ?
 					WHERE id = ? AND product_id = ? AND deleted_at IS NULL`,
-					v.Label, optionsRaw, v.SKU, v.PriceCents, boolToInt(v.IsActive),
-					v.SortOrder, nowRaw, v.ID, p.ID,
+					v.Label, optionsRaw, v.SKU, v.PriceCents, v.StockQty,
+					boolToInt(v.IsActive), v.SortOrder, nowRaw, v.ID, p.ID,
 				); err != nil {
 					if isUniqueErr(err) {
 						return fmt.Errorf("%w: SKU %q already exists", domain.ErrDuplicateSKU, v.SKU)
 					}
 					return fmt.Errorf("update product variant: %w", err)
+				}
+				if v.StockQty != old.StockQty {
+					if err := recordStockMovementTx(ctx, tx, domain.StockMovement{
+						VariantID: v.ID, ProductID: p.ID, ProductName: p.Name,
+						VariantLabel: v.Label, SKU: v.SKU,
+						PreviousStock: old.StockQty, Delta: v.StockQty - old.StockQty,
+						NewStock: v.StockQty, Source: domain.StockSourceProductEdit,
+						Reason: "Stock edited in product", CreatedAt: now,
+					}); err != nil {
+						return err
+					}
 				}
 				continue
 			}
@@ -466,6 +483,15 @@ func (r *ProductRepository) Update(ctx context.Context, p *domain.Product) (*dom
 				return err
 			}
 			if err := insertVariantTx(ctx, tx, v, now); err != nil {
+				return err
+			}
+			if err := recordStockMovementTx(ctx, tx, domain.StockMovement{
+				VariantID: v.ID, ProductID: p.ID, ProductName: p.Name,
+				VariantLabel: v.Label, SKU: v.SKU,
+				PreviousStock: 0, Delta: v.StockQty, NewStock: v.StockQty,
+				Source: domain.StockSourceOpening, Reason: "Opening stock",
+				CreatedAt: now,
+			}); err != nil {
 				return err
 			}
 		}
@@ -523,21 +549,23 @@ func (r *ProductRepository) Archive(ctx context.Context, id string) error {
 	})
 }
 
-func (r *ProductRepository) AdjustVariantStock(ctx context.Context, variantID string, delta int) (*domain.Product, error) {
+func (r *ProductRepository) AdjustVariantStock(ctx context.Context, variantID string, delta int, reason, note string) (*domain.Product, error) {
 	var updated *domain.Product
 	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
 		var (
-			productID string
-			sku       string
-			stock     int
+			productID   string
+			productName string
+			label       string
+			sku         string
+			stock       int
 		)
 		err := tx.QueryRowContext(ctx, `
-			SELECT v.product_id, v.sku, v.stock_qty
+			SELECT v.product_id, p.name, v.label, v.sku, v.stock_qty
 			FROM product_variants v
 			JOIN products p ON p.id = v.product_id
 			WHERE v.id = ? AND v.deleted_at IS NULL AND p.deleted_at IS NULL`,
 			variantID,
-		).Scan(&productID, &sku, &stock)
+		).Scan(&productID, &productName, &label, &sku, &stock)
 		if errors.Is(err, sql.ErrNoRows) {
 			return domain.ErrNotFound
 		}
@@ -547,7 +575,8 @@ func (r *ProductRepository) AdjustVariantStock(ctx context.Context, variantID st
 		if stock+delta < 0 {
 			return fmt.Errorf("%w: stock for %q cannot go below zero", domain.ErrInsufficientStock, sku)
 		}
-		nowRaw := formatTime(time.Now().UTC())
+		now := time.Now().UTC()
+		nowRaw := formatTime(now)
 		res, err := tx.ExecContext(ctx, `
 			UPDATE product_variants
 			SET stock_qty = stock_qty + ?, updated_at = ?
@@ -563,6 +592,17 @@ func (r *ProductRepository) AdjustVariantStock(ctx context.Context, variantID st
 		}
 		if affected == 0 {
 			return fmt.Errorf("%w: stock for %q cannot go below zero", domain.ErrInsufficientStock, sku)
+		}
+		if delta != 0 {
+			if err := recordStockMovementTx(ctx, tx, domain.StockMovement{
+				VariantID: variantID, ProductID: productID, ProductName: productName,
+				VariantLabel: label, SKU: sku,
+				PreviousStock: stock, Delta: delta, NewStock: stock + delta,
+				Source: domain.StockSourceManual, Reason: reason, Note: note,
+				CreatedAt: now,
+			}); err != nil {
+				return err
+			}
 		}
 		if _, err := tx.ExecContext(ctx,
 			`UPDATE products SET updated_at = ? WHERE id = ?`, nowRaw, productID,

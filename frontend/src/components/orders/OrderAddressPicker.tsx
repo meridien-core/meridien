@@ -292,8 +292,9 @@ export function OrderAddressPicker({
             </div>
           )}
           <p className="text-[11px] text-muted-foreground">
-            This address is saved as a snapshot on the order only. To reuse it later, add it on the
-            customer’s profile.
+            {customer
+              ? 'This address is saved to the customer’s profile (if not already there) and snapshotted on this order.'
+              : 'This address is saved as a snapshot on this walk-in order only. Select a customer to add it to their profile.'}
           </p>
         </div>
       )}

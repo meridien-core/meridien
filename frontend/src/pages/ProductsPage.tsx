@@ -16,6 +16,7 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
+  History,
   Layers,
   Loader2,
   PackagePlus,
@@ -31,6 +32,7 @@ import {
   EmptyState,
   ErrorState,
   Field,
+  LoadingState,
   PageHeader,
   Skeleton,
   StockBadge,
@@ -57,13 +59,14 @@ import {
   DialogTitle,
 } from '../components/ui/dialog'
 import { Input, Textarea } from '../components/ui/input'
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { useToast } from '../components/ui/toast'
 import { api } from '../lib/api'
 import { useDebouncedValue } from '../lib/hooks'
 import type { Product, ProductOptionInput, ProductVariant, ProductVariantInput } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
-import { centsToInput, cn, formatMoney, parseMoneyToCents } from '../lib/utils'
+import { centsToInput, cn, formatDateTime, formatMoney, parseMoneyToCents, shortId } from '../lib/utils'
 
 function SortButton({
   label,
@@ -113,7 +116,6 @@ interface VariantDraft {
   sku: string
   price: string
   stock: string
-  stockLocked: boolean
   isActive: boolean
   skuTouched: boolean
   priceTouched: boolean
@@ -216,7 +218,6 @@ function initialVariantDrafts(product: Product | null): Record<string, VariantDr
         sku: variant.sku,
         price: centsToInput(variant.priceCents),
         stock: String(variant.stockQty),
-        stockLocked: true,
         isActive: true,
         skuTouched: true,
         priceTouched: true,
@@ -233,7 +234,6 @@ function initialVariantDrafts(product: Product | null): Record<string, VariantDr
       sku: variant.sku,
       price: centsToInput(variant.priceCents),
       stock: String(variant.stockQty),
-      stockLocked: true,
       isActive: variant.isActive,
       skuTouched: true,
       priceTouched: true,
@@ -296,7 +296,6 @@ function ProductFormDialog({
         sku: '',
         price: '',
         stock: '0',
-        stockLocked: false,
         isActive: true,
         skuTouched: true,
         priceTouched: true,
@@ -320,7 +319,6 @@ function ProductFormDialog({
       sku: autoSku,
       price: basePrice,
       stock: '0',
-      stockLocked: false,
       isActive: true,
       skuTouched: false,
       priceTouched: false,
@@ -372,13 +370,13 @@ function ProductFormDialog({
         if (priceCents === null) {
           throw new Error('Enter a valid price with up to 2 decimal places.')
         }
-        let stockQty = Number(draft.stock)
-        if (!draft.stockLocked) {
-          if (draft.stock.trim() === '' || !Number.isInteger(stockQty) || stockQty < 0) {
-            throw new Error('Opening stock must be a whole number of zero or more.')
-          }
-        } else {
-          stockQty = Number.isFinite(stockQty) ? stockQty : 0
+        const stockQty = Number(draft.stock)
+        if (draft.stock.trim() === '' || !Number.isInteger(stockQty) || stockQty < 0) {
+          throw new Error(
+            product
+              ? 'Stock must be a whole number of zero or more.'
+              : 'Opening stock must be a whole number of zero or more.',
+          )
         }
         variantsInput.push({
           id: draft.id,
@@ -407,13 +405,11 @@ function ProductFormDialog({
           if (priceCents === null) {
             throw new Error(`Enter a valid price for ${combo.label}.`)
           }
-          let stockQty = Number(draft.stock)
-          if (!draft.stockLocked) {
-            if (draft.stock.trim() === '' || !Number.isInteger(stockQty) || stockQty < 0) {
-              throw new Error(`Opening stock for ${combo.label} must be a whole number of zero or more.`)
-            }
-          } else {
-            stockQty = Number.isFinite(stockQty) ? stockQty : 0
+          const stockQty = Number(draft.stock)
+          if (draft.stock.trim() === '' || !Number.isInteger(stockQty) || stockQty < 0) {
+            throw new Error(
+              `${product ? 'Stock' : 'Opening stock'} for ${combo.label} must be a whole number of zero or more.`,
+            )
           }
           variantsInput.push({
             id: draft.id,
@@ -440,6 +436,7 @@ function ProductFormDialog({
       void queryClient.invalidateQueries({ queryKey: ['products'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
+      void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
       toast({
         title: product ? 'Product updated' : 'Product added',
         description:
@@ -469,7 +466,7 @@ function ProductFormDialog({
           <DialogTitle>{product ? 'Edit product' : 'Add product'}</DialogTitle>
           <DialogDescription>
             {product
-              ? 'Update catalog details, options and variants. Stock moves through Adjust stock and orders.'
+              ? 'Update catalog details, options, variants and stock. Stock changes are logged in the stock history.'
               : 'Create a simple product, or define up to three options and let variants generate automatically.'}
           </DialogDescription>
         </DialogHeader>
@@ -659,23 +656,19 @@ function ProductFormDialog({
                     inputMode="decimal"
                   />
                 </Field>
-                {!isEditing ? (
-                  <Field label="Opening stock" htmlFor="product-stock" hint="Whole units available now.">
-                    <Input
-                      id="product-stock"
-                      value={simple.stock}
-                      onChange={(e) => patchSimpleDraft({ stock: e.target.value })}
-                      inputMode="numeric"
-                      placeholder="0"
-                    />
-                  </Field>
-                ) : (
-                  <Field label="Stock" hint="Change stock with Adjust stock.">
-                    <div className="flex h-9 items-center rounded-[12px] border border-border bg-muted/40 px-3 text-sm">
-                      {simple.stock} in stock
-                    </div>
-                  </Field>
-                )}
+                <Field
+                  label={isEditing ? 'Stock' : 'Opening stock'}
+                  htmlFor="product-stock"
+                  hint={isEditing ? 'New absolute quantity. Changes are logged in stock history.' : 'Whole units available now.'}
+                >
+                  <Input
+                    id="product-stock"
+                    value={simple.stock}
+                    onChange={(e) => patchSimpleDraft({ stock: e.target.value })}
+                    inputMode="numeric"
+                    placeholder="0"
+                  />
+                </Field>
               </div>
             </section>
           ) : (
@@ -684,8 +677,8 @@ function ProductFormDialog({
                 <p className="text-sm font-medium">Variants</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
                   {combinations.length} combination{combinations.length === 1 ? '' : 's'} generated.
-                  Editing SKUs and prices is per variant. Removing a combination keeps it on past
-                  orders and archives sold variants.
+                  Editing SKUs, prices and stock is per variant. Stock changes are logged. Removing a
+                  combination keeps it on past orders and archives sold variants.
                 </p>
               </div>
 
@@ -776,19 +769,13 @@ function ProductFormDialog({
                               inputMode="decimal"
                               className="h-8"
                             />
-                            {draft.stockLocked ? (
-                              <span className="text-xs text-muted-foreground">
-                                {draft.stock} in stock
-                              </span>
-                            ) : (
-                              <Input
-                                value={draft.stock}
-                                onChange={(e) => patchComboDraft(combo, { stock: e.target.value })}
-                                aria-label={`Opening stock for ${combo.label}`}
-                                inputMode="numeric"
-                                className="h-8"
-                              />
-                            )}
+                            <Input
+                              value={draft.stock}
+                              onChange={(e) => patchComboDraft(combo, { stock: e.target.value })}
+                              aria-label={`${isEditing ? 'Stock' : 'Opening stock'} for ${combo.label}`}
+                              inputMode="numeric"
+                              className="h-8"
+                            />
                             <label className="flex items-center justify-center">
                               <input
                                 type="checkbox"
@@ -854,6 +841,8 @@ function ProductFormDialog({
   )
 }
 
+const STOCK_REASONS = ['Restock', 'Damaged / lost', 'Correction', 'Other']
+
 function AdjustStockDialog({
   product,
   variant,
@@ -866,6 +855,8 @@ function AdjustStockDialog({
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const [delta, setDelta] = useState('')
+  const [reason, setReason] = useState('Restock')
+  const [note, setNote] = useState('')
   const [localError, setLocalError] = useState('')
 
   const parsed = Number(delta)
@@ -881,17 +872,18 @@ function AdjustStockDialog({
       if (variant.stockQty + value < 0) {
         throw new Error(`Stock cannot go below zero. Current stock is ${variant.stockQty}.`)
       }
-      return api.adjustVariantStock(variant.id, value)
+      return api.adjustVariantStock(variant.id, value, reason, note.trim())
     },
     onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['products'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
+      void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
       toast({
         title: 'Stock adjusted',
         description: `${product.name}${variant.label ? ` · ${variant.label}` : ''} now has ${
           variant.stockQty + Number(delta)
-        } units in stock.`,
+        } units in stock. Logged as “${reason}”.`,
         variant: 'success',
       })
       onOpenChange(false)
@@ -970,6 +962,29 @@ function AdjustStockDialog({
               </Button>
             ))}
           </div>
+          <Field label="Reason">
+            <Select value={reason} onValueChange={setReason}>
+              <SelectTrigger aria-label="Stock adjustment reason">
+                <SelectValue />
+              </SelectTrigger>
+              <SelectContent>
+                {STOCK_REASONS.map((entry) => (
+                  <SelectItem key={entry} value={entry}>
+                    {entry}
+                  </SelectItem>
+                ))}
+              </SelectContent>
+            </Select>
+          </Field>
+          <Field label="Note" htmlFor="stock-note" hint="Optional details saved in stock history.">
+            <Input
+              id="stock-note"
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              placeholder="e.g. Supplier delivery #104"
+              maxLength={500}
+            />
+          </Field>
         </div>
         <DialogFooter>
           <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
@@ -994,6 +1009,98 @@ function AdjustStockDialog({
             Apply change
           </Button>
         </DialogFooter>
+      </DialogContent>
+    </Dialog>
+  )
+}
+
+function StockHistoryDialog({
+  variantId,
+  title,
+  onOpenChange,
+}: {
+  variantId: string
+  title: string
+  onOpenChange: (open: boolean) => void
+}) {
+  const query = useQuery({
+    queryKey: ['stock-movements', variantId || 'all'],
+    queryFn: () => api.listStockMovements(variantId, 200),
+  })
+  const movements = query.data ?? []
+
+  return (
+    <Dialog open onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-2xl">
+        <DialogHeader>
+          <DialogTitle className="flex items-center gap-2">
+            <History className="h-4 w-4" />
+            {title}
+          </DialogTitle>
+          <DialogDescription>
+            Every stock change is logged with the reason, note and linked order where applicable.
+          </DialogDescription>
+        </DialogHeader>
+        {query.isLoading ? (
+          <LoadingState label="Loading stock history…" />
+        ) : query.isError ? (
+          <ErrorState
+            message={(query.error as Error).message}
+            onRetry={() => void query.refetch()}
+          />
+        ) : movements.length === 0 ? (
+          <div className="rounded-[14px] border border-dashed border-border bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
+            No stock movements recorded yet.
+          </div>
+        ) : (
+          <div className="max-h-[65vh] space-y-2 overflow-y-auto pe-1">
+            {movements.map((movement) => (
+              <div
+                key={movement.id}
+                className="rounded-[12px] border border-border bg-card/70 p-3.5"
+              >
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-medium">
+                      {movement.productName}
+                      {movement.variantLabel ? ` · ${movement.variantLabel}` : ''}
+                    </p>
+                    <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                      {movement.sku}
+                    </p>
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {formatDateTime(movement.createdAt)}
+                      {movement.orderId ? ` · Order #${shortId(movement.orderId)}` : ''}
+                    </p>
+                  </div>
+                  <div className="text-end">
+                    <p
+                      className={cn(
+                        'font-mono text-sm font-semibold',
+                        movement.delta > 0
+                          ? 'text-success'
+                          : movement.delta < 0
+                            ? 'text-destructive'
+                            : 'text-muted-foreground',
+                      )}
+                    >
+                      {movement.delta > 0 ? `+${movement.delta}` : movement.delta}
+                    </p>
+                    <p className="mt-0.5 text-[11px] text-muted-foreground">
+                      {movement.previousStock} → {movement.newStock} in stock
+                    </p>
+                  </div>
+                </div>
+                <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/70 pt-2">
+                  <Badge variant="outline">{movement.reason || movement.source}</Badge>
+                  {movement.note && (
+                    <p className="text-xs text-muted-foreground">{movement.note}</p>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </DialogContent>
     </Dialog>
   )
@@ -1024,6 +1131,7 @@ export default function ProductsPage() {
   const [editing, setEditing] = useState<Product | null>(null)
   const [adjusting, setAdjusting] = useState<{ product: Product; variant: ProductVariant } | null>(null)
   const [archiving, setArchiving] = useState<Product | null>(null)
+  const [historyTarget, setHistoryTarget] = useState<{ variantId: string; title: string } | null>(null)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
 
   const productsQuery = useQuery({
@@ -1037,6 +1145,7 @@ export default function ProductsPage() {
       void queryClient.invalidateQueries({ queryKey: ['products'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
+      void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
       toast({ title: 'Product archived', description: `${product.name} was removed from the catalog.`, variant: 'success' })
     },
     onError: (error) => {
@@ -1217,6 +1326,22 @@ export default function ProductsPage() {
               >
                 <SlidersHorizontal className="h-4 w-4" />
               </Button>
+              {singleVariant && product.variants[0] && (
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  title="Stock history"
+                  aria-label={`Stock history for ${product.name}`}
+                  onClick={() =>
+                    setHistoryTarget({
+                      variantId: product.variants[0].id,
+                      title: `${product.name} · ${product.variants[0].sku}`,
+                    })
+                  }
+                >
+                  <History className="h-4 w-4" />
+                </Button>
+              )}
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -1251,15 +1376,26 @@ export default function ProductsPage() {
         title="Products"
         description="Manage your catalog, variant pricing and stock levels. Prices are always resolved from this catalog at checkout."
         actions={
-          <Button
-            onClick={() => {
-              setEditing(null)
-              setFormOpen(true)
-            }}
-          >
-            <Plus className="h-4 w-4" />
-            Add product
-          </Button>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="outline"
+              onClick={() =>
+                setHistoryTarget({ variantId: '', title: 'Stock history — all movements' })
+              }
+            >
+              <History className="h-4 w-4" />
+              Stock history
+            </Button>
+            <Button
+              onClick={() => {
+                setEditing(null)
+                setFormOpen(true)
+              }}
+            >
+              <Plus className="h-4 w-4" />
+              Add product
+            </Button>
+          </div>
         }
       />
 
@@ -1396,6 +1532,21 @@ export default function ProductsPage() {
                                     <StockBadge stock={variant.stockQty} threshold={lowStockThreshold} />
                                     <Button
                                       type="button"
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      title="Stock history"
+                                      aria-label={`Stock history for ${variant.sku}`}
+                                      onClick={() =>
+                                        setHistoryTarget({
+                                          variantId: variant.id,
+                                          title: `${product.name}${variant.label ? ` · ${variant.label}` : ''} · ${variant.sku}`,
+                                        })
+                                      }
+                                    >
+                                      <History className="h-4 w-4" />
+                                    </Button>
+                                    <Button
+                                      type="button"
                                       variant="outline"
                                       size="sm"
                                       onClick={() => setAdjusting({ product, variant })}
@@ -1435,6 +1586,14 @@ export default function ProductsPage() {
           product={adjusting.product}
           variant={adjusting.variant}
           onOpenChange={(open) => !open && setAdjusting(null)}
+        />
+      )}
+
+      {historyTarget && (
+        <StockHistoryDialog
+          variantId={historyTarget.variantId}
+          title={historyTarget.title}
+          onOpenChange={(open) => !open && setHistoryTarget(null)}
         />
       )}
 

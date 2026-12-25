@@ -118,6 +118,15 @@ type OrderItem struct {
 	UnitPriceCents int64
 }
 
+// OrderItemUpdate replaces the full set of line items on a pending order.
+// ItemID identifies an existing line (kept with its original price snapshot);
+// an empty ItemID adds a new line resolved from the catalog by SKU.
+type OrderItemUpdate struct {
+	ItemID   string
+	SKU      string
+	Quantity int
+}
+
 // PlaceOrderCommand is the intent passed into the order placement use case.
 // Callers submit only SKU and quantity; the catalog resolves all pricing.
 type PlaceOrderCommand struct {
@@ -207,6 +216,36 @@ type LowStockItem struct {
 	VariantLabel string
 	SKU          string
 	StockQty     int
+}
+
+// Stock movement sources recorded in the audit log.
+const (
+	StockSourceOpening        = "opening"
+	StockSourceOpeningBalance = "opening_balance"
+	StockSourceProductEdit    = "product_edit"
+	StockSourceManual         = "manual_adjust"
+	StockSourceOrderSale      = "order_sale"
+	StockSourceOrderCancel    = "order_cancel"
+	StockSourceOrderEdit      = "order_edit"
+)
+
+// StockMovement is an immutable stock audit entry. Product/variant details are
+// snapshotted so history survives renames, archival and variant removal.
+type StockMovement struct {
+	ID            string
+	VariantID     string
+	ProductID     string
+	ProductName   string
+	VariantLabel  string
+	SKU           string
+	PreviousStock int
+	Delta         int
+	NewStock      int
+	Source        string
+	Reason        string
+	Note          string
+	OrderID       string
+	CreatedAt     time.Time
 }
 
 // Overview aggregates the headline metrics shown on the dashboard.

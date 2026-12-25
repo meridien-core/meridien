@@ -130,6 +130,12 @@ export interface OrderLineInput {
   quantity: number
 }
 
+export interface OrderItemInput {
+  itemId: string
+  sku: string
+  quantity: number
+}
+
 export interface PlaceOrderInput {
   customerId: string
   notes: string
@@ -222,6 +228,23 @@ export interface LowStockItem {
   variantLabel: string
   sku: string
   stockQty: number
+}
+
+export interface StockMovement {
+  id: string
+  variantId: string
+  productId: string
+  productName: string
+  variantLabel: string
+  sku: string
+  previousStock: number
+  delta: number
+  newStock: number
+  source: string
+  reason: string
+  note: string
+  orderId: string
+  createdAt: string
 }
 
 export interface Overview {

@@ -74,10 +74,15 @@ func (f *fixture) createProduct(t *testing.T, sku, name string, priceCents int64
 func (f *fixture) updateSimpleProduct(t *testing.T, p domain.Product, sku, name, description string, priceCents int64, active bool) domain.Product {
 	t.Helper()
 	v := p.Variants[0]
+	current, err := f.erp.GetProduct(context.Background(), p.ID)
+	if err != nil {
+		t.Fatalf("load current product %s: %v", sku, err)
+	}
+	stock := current.Variants[0].StockQty
 	updated, err := f.erp.UpdateProduct(context.Background(), &domain.Product{
 		ID: p.ID, Name: name, Description: description, IsActive: active,
 		Variants: []domain.ProductVariant{
-			{ID: v.ID, SKU: sku, PriceCents: priceCents, IsActive: true},
+			{ID: v.ID, SKU: sku, PriceCents: priceCents, StockQty: stock, IsActive: true},
 		},
 	})
 	if err != nil {
@@ -129,11 +134,11 @@ func TestProductCRUDAndValidation(t *testing.T) {
 		t.Fatalf("expected ErrInvalidProduct for empty name, got %v", err)
 	}
 
-	// Update changes editable fields but not stock.
+	// Update changes editable fields while preserving requested stock.
 	updated, err := f.erp.UpdateProduct(ctx, &domain.Product{
 		ID: p.ID, Name: "Deluxe Widget", Description: "updated", IsActive: true,
 		Variants: []domain.ProductVariant{
-			{ID: p.Variants[0].ID, SKU: "WIDGET-02", PriceCents: 2000, IsActive: true},
+			{ID: p.Variants[0].ID, SKU: "WIDGET-02", PriceCents: 2000, StockQty: p.Variants[0].StockQty, IsActive: true},
 		},
 	})
 	if err != nil {
@@ -144,15 +149,15 @@ func TestProductCRUDAndValidation(t *testing.T) {
 	}
 
 	// Stock adjustments are explicit, per variant, and cannot go negative.
-	adjusted, err := f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, 5)
+	adjusted, err := f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, 5, "Restock", "")
 	if err != nil || adjusted.StockQty != 15 || adjusted.Variants[0].StockQty != 15 {
 		t.Fatalf("adjust stock +5: %+v, %v", adjusted, err)
 	}
-	adjusted, err = f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, -15)
+	adjusted, err = f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, -15, "Correction", "")
 	if err != nil || adjusted.StockQty != 0 {
 		t.Fatalf("adjust stock -15: %+v, %v", adjusted, err)
 	}
-	if _, err := f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, -1); !errors.Is(err, domain.ErrInsufficientStock) {
+	if _, err := f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, -1, "Correction", ""); !errors.Is(err, domain.ErrInsufficientStock) {
 		t.Fatalf("expected ErrInsufficientStock, got %v", err)
 	}
 
@@ -160,7 +165,7 @@ func TestProductCRUDAndValidation(t *testing.T) {
 	inactive, err := f.erp.UpdateProduct(ctx, &domain.Product{
 		ID: p.ID, Name: "Deluxe Widget", Description: "updated", IsActive: false,
 		Variants: []domain.ProductVariant{
-			{ID: p.Variants[0].ID, SKU: "WIDGET-02", PriceCents: 2000, IsActive: true},
+			{ID: p.Variants[0].ID, SKU: "WIDGET-02", PriceCents: 2000, StockQty: 0, IsActive: true},
 		},
 	})
 	if err != nil || inactive.IsActive {
@@ -1129,6 +1134,386 @@ func TestOrderDeliveryFees(t *testing.T) {
 	}
 }
 
+func TestEditablePendingOrderItemsAndAuditLog(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	widget := f.createProduct(t, "EDIT-A", "Editable Widget", 1000, 10)
+	gadget := f.createProduct(t, "EDIT-B", "Editable Gadget", 2500, 5)
+
+	order, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines: []domain.OrderLine{{SKU: "EDIT-A", Quantity: 2}},
+	})
+	if err != nil {
+		t.Fatalf("place order: %v", err)
+	}
+	if len(order.Items) != 1 || order.TotalCents != 2000 {
+		t.Fatalf("unexpected placed order: %+v", order)
+	}
+	firstItemID := order.Items[0].ID
+
+	// Repricing the catalog must not change a kept line's unit price snapshot.
+	f.updateSimpleProduct(t, widget, "EDIT-A", "Editable Widget", "test product", 9999, true)
+
+	// Increase the kept quantity and add a new line from the catalog.
+	updated, err := f.erp.UpdateOrderItems(ctx, order.ID, []domain.OrderItemUpdate{
+		{ItemID: firstItemID, Quantity: 4},
+		{SKU: "EDIT-B", Quantity: 2},
+	})
+	if err != nil {
+		t.Fatalf("update items: %v", err)
+	}
+	if len(updated.Items) != 2 || updated.TotalCents != 9000 {
+		t.Fatalf("unexpected updated order: %+v", updated)
+	}
+	if updated.Items[0].ID != firstItemID || updated.Items[0].UnitPriceCents != 1000 ||
+		updated.Items[0].Quantity != 4 {
+		t.Fatalf("kept line snapshot/price changed: %+v", updated.Items[0])
+	}
+	if updated.Items[1].SKU != "EDIT-B" || updated.Items[1].Name != "Editable Gadget" ||
+		updated.Items[1].Quantity != 2 || updated.Items[1].UnitPriceCents != 2500 {
+		t.Fatalf("new line snapshot wrong: %+v", updated.Items[1])
+	}
+	a, _ := f.erp.GetProduct(ctx, widget.ID)
+	b, _ := f.erp.GetProduct(ctx, gadget.ID)
+	if a.Variants[0].StockQty != 6 || b.Variants[0].StockQty != 3 {
+		t.Fatalf("stock after edit wrong: A=%d B=%d", a.Variants[0].StockQty, b.Variants[0].StockQty)
+	}
+
+	// Decrease one line and remove the other; both restore stock and log it.
+	secondItemID := updated.Items[1].ID
+	shrunk, err := f.erp.UpdateOrderItems(ctx, order.ID, []domain.OrderItemUpdate{
+		{ItemID: secondItemID, Quantity: 1},
+	})
+	if err != nil {
+		t.Fatalf("remove line and decrease: %v", err)
+	}
+	if len(shrunk.Items) != 1 || shrunk.Items[0].ID != secondItemID ||
+		shrunk.Items[0].Quantity != 1 || shrunk.TotalCents != 2500 {
+		t.Fatalf("unexpected shrunk order: %+v", shrunk)
+	}
+	a, _ = f.erp.GetProduct(ctx, widget.ID)
+	b, _ = f.erp.GetProduct(ctx, gadget.ID)
+	if a.Variants[0].StockQty != 10 || b.Variants[0].StockQty != 4 {
+		t.Fatalf("stock after removal/decrease wrong: A=%d B=%d", a.Variants[0].StockQty, b.Variants[0].StockQty)
+	}
+
+	// Every quantity/removal/addition produced an order_edit audit entry.
+	movements, err := f.erp.ListStockMovements(ctx, "", 100)
+	if err != nil {
+		t.Fatalf("list movements: %v", err)
+	}
+	editMovements := 0
+	for _, movement := range movements {
+		if movement.Source == domain.StockSourceOrderEdit && movement.OrderID == order.ID {
+			editMovements++
+		}
+	}
+	// Each original placement has one sale movement (2), plus four order edits:
+	// A +2, B -2, A +4 removal, B +1 decrease.
+	if editMovements != 4 {
+		t.Fatalf("expected 4 order_edit movements, got %d: %+v", editMovements, movements)
+	}
+
+	// Insufficient stock rolls the whole edit back, leaving order and stock intact.
+	if _, err := f.erp.UpdateOrderItems(ctx, order.ID, []domain.OrderItemUpdate{
+		{ItemID: secondItemID, Quantity: 999},
+	}); !errors.Is(err, domain.ErrInsufficientStock) {
+		t.Fatalf("expected ErrInsufficientStock, got %v", err)
+	}
+	reloaded, _ := f.erp.GetOrder(ctx, order.ID)
+	if len(reloaded.Items) != 1 || reloaded.Items[0].Quantity != 1 || reloaded.TotalCents != 2500 {
+		t.Fatalf("failed edit partially applied: %+v", reloaded)
+	}
+	b, _ = f.erp.GetProduct(ctx, gadget.ID)
+	if b.Variants[0].StockQty != 4 {
+		t.Fatalf("failed edit changed stock: %d", b.Variants[0].StockQty)
+	}
+
+	// Validation guards: unknown item, duplicate item and empty result.
+	if _, err := f.erp.UpdateOrderItems(ctx, order.ID, []domain.OrderItemUpdate{
+		{ItemID: "missing", Quantity: 1},
+	}); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("unknown item id: expected ErrInvalidOrder, got %v", err)
+	}
+	if _, err := f.erp.UpdateOrderItems(ctx, order.ID, []domain.OrderItemUpdate{
+		{ItemID: secondItemID, Quantity: 1},
+		{ItemID: secondItemID, Quantity: 2},
+	}); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("duplicate item id: expected ErrInvalidOrder, got %v", err)
+	}
+	if _, err := f.erp.UpdateOrderItems(ctx, order.ID, nil); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("empty items: expected ErrInvalidOrder, got %v", err)
+	}
+	if _, err := f.erp.UpdateOrderItems(ctx, order.ID, []domain.OrderItemUpdate{
+		{SKU: "NOPE", Quantity: 1},
+	}); !errors.Is(err, domain.ErrInvalidSKU) {
+		t.Fatalf("unknown SKU: expected ErrInvalidSKU, got %v", err)
+	}
+
+	// Completed and cancelled orders lock their items.
+	completed, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusCompleted)
+	if err != nil {
+		t.Fatalf("complete order: %v", err)
+	}
+	if _, err := f.erp.UpdateOrderItems(ctx, completed.ID, []domain.OrderItemUpdate{
+		{ItemID: secondItemID, Quantity: 2},
+	}); !errors.Is(err, domain.ErrOrderLocked) {
+		t.Fatalf("completed order edit: expected ErrOrderLocked, got %v", err)
+	}
+
+	other, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines: []domain.OrderLine{{SKU: "EDIT-A", Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("place second order: %v", err)
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, other.ID, domain.OrderStatusCancelled); err != nil {
+		t.Fatalf("cancel second order: %v", err)
+	}
+	otherItemID := other.Items[0].ID
+	if _, err := f.erp.UpdateOrderItems(ctx, other.ID, []domain.OrderItemUpdate{
+		{ItemID: otherItemID, Quantity: 2},
+	}); !errors.Is(err, domain.ErrOrderLocked) {
+		t.Fatalf("cancelled order edit: expected ErrOrderLocked, got %v", err)
+	}
+}
+
+func TestOrderManualAddressSavesToCustomer(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.createProduct(t, "SAVE-1", "Saveable", 100, 50)
+	fields, err := f.fields.List(ctx)
+	if err != nil {
+		t.Fatalf("list fields: %v", err)
+	}
+	city := findField(t, fields, "City")
+	line := []domain.OrderLine{{SKU: "SAVE-1", Quantity: 1}}
+	customer := f.createCustomer(t, "Address Saver")
+	if len(customer.Addresses) != 0 {
+		t.Fatalf("expected customer with no addresses, got %+v", customer.Addresses)
+	}
+
+	home := &domain.OrderAddressRequest{
+		Label: "Home", Line1: "1 Main St", Line2: "Near park",
+		Attributes: map[string]string{city.ID: "Cairo"},
+	}
+	first, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: customer.ID, Lines: line, DeliveryAddress: home,
+	})
+	if err != nil {
+		t.Fatalf("place order with manual address: %v", err)
+	}
+	if first.DeliveryAddress == nil || first.DeliveryAddress.Line1 != "1 Main St" {
+		t.Fatalf("order snapshot missing: %+v", first.DeliveryAddress)
+	}
+	saved, err := f.customerSvc.Get(ctx, customer.ID)
+	if err != nil {
+		t.Fatalf("reload customer: %v", err)
+	}
+	if len(saved.Addresses) != 1 {
+		t.Fatalf("expected manual order address saved to customer, got %+v", saved.Addresses)
+	}
+	if !saved.Addresses[0].IsDefault || saved.Addresses[0].Label != "Home" ||
+		saved.Addresses[0].Line1 != "1 Main St" || saved.Addresses[0].Line2 != "Near park" ||
+		saved.Addresses[0].Attributes[city.ID] != "Cairo" {
+		t.Fatalf("unexpected saved customer address: %+v", saved.Addresses[0])
+	}
+
+	// Placing another order with the exact same manual address must not duplicate it.
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: customer.ID, Lines: line, DeliveryAddress: home,
+	}); err != nil {
+		t.Fatalf("place duplicate manual address order: %v", err)
+	}
+	saved, _ = f.customerSvc.Get(ctx, customer.ID)
+	if len(saved.Addresses) != 1 {
+		t.Fatalf("duplicate manual address created extra customer addresses: %+v", saved.Addresses)
+	}
+
+	// A second distinct manual address is saved but does not replace the default.
+	work := &domain.OrderAddressRequest{Label: "Work", Line1: "2 Office Rd"}
+	second, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: customer.ID, Lines: line, DeliveryAddress: work,
+	})
+	if err != nil {
+		t.Fatalf("place second manual address order: %v", err)
+	}
+	saved, _ = f.customerSvc.Get(ctx, customer.ID)
+	if len(saved.Addresses) != 2 || !saved.Addresses[0].IsDefault || saved.Addresses[1].IsDefault {
+		t.Fatalf("second manual address should be saved non-default: %+v", saved.Addresses)
+	}
+	if saved.Addresses[1].Line1 != "2 Office Rd" {
+		t.Fatalf("second address not saved correctly: %+v", saved.Addresses[1])
+	}
+
+	// Editing a pending order to a new manual address also saves it to the customer.
+	updated, err := f.erp.UpdateOrderAddress(ctx, second.ID, &domain.OrderAddressRequest{
+		Label: "Warehouse", Line1: "3 Dock St",
+	})
+	if err != nil {
+		t.Fatalf("update order address: %v", err)
+	}
+	if updated.DeliveryAddress == nil || updated.DeliveryAddress.Line1 != "3 Dock St" {
+		t.Fatalf("updated snapshot wrong: %+v", updated.DeliveryAddress)
+	}
+	saved, _ = f.customerSvc.Get(ctx, customer.ID)
+	if len(saved.Addresses) != 3 || !saved.Addresses[0].IsDefault || saved.Addresses[2].Line1 != "3 Dock St" {
+		t.Fatalf("updated manual address not saved to customer: %+v", saved.Addresses)
+	}
+
+	// Selecting a saved address must not duplicate it.
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: customer.ID, Lines: line,
+		DeliveryAddress: &domain.OrderAddressRequest{AddressID: saved.Addresses[0].ID},
+	}); err != nil {
+		t.Fatalf("place order with saved address: %v", err)
+	}
+	saved, _ = f.customerSvc.Get(ctx, customer.ID)
+	if len(saved.Addresses) != 3 {
+		t.Fatalf("saved address selection duplicated customer addresses: %+v", saved.Addresses)
+	}
+
+	// Walk-in manual addresses remain order snapshots only.
+	walkIn, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines: line, DeliveryAddress: &domain.OrderAddressRequest{Label: "Site", Line1: "9 Walk Rd"},
+	})
+	if err != nil || walkIn.DeliveryAddress == nil || walkIn.DeliveryAddress.Line1 != "9 Walk Rd" {
+		t.Fatalf("walk-in manual address: %+v, %v", walkIn, err)
+	}
+	saved, _ = f.customerSvc.Get(ctx, customer.ID)
+	if len(saved.Addresses) != 3 {
+		t.Fatalf("walk-in address leaked onto a customer: %+v", saved.Addresses)
+	}
+
+	// Later customer edits still never rewrite the order snapshot.
+	saved.Addresses[0].Line1 = "999 Changed St"
+	if _, err := f.customerSvc.Update(ctx, saved); err != nil {
+		t.Fatalf("edit customer address: %v", err)
+	}
+	reloaded, err := f.erp.GetOrder(ctx, first.ID)
+	if err != nil || reloaded.DeliveryAddress == nil || reloaded.DeliveryAddress.Line1 != "1 Main St" {
+		t.Fatalf("order snapshot rewritten after customer edit: %+v, %v", reloaded, err)
+	}
+}
+
+func TestEditableStockAndCompleteAuditLog(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	product := f.createProduct(t, "AUDIT-1", "Audit Widget", 500, 5)
+	variantID := product.Variants[0].ID
+
+	movements, err := f.erp.ListStockMovements(ctx, variantID, 50)
+	if err != nil {
+		t.Fatalf("list initial movements: %v", err)
+	}
+	if len(movements) != 1 || movements[0].Source != domain.StockSourceOpening ||
+		movements[0].PreviousStock != 0 || movements[0].Delta != 5 || movements[0].NewStock != 5 ||
+		movements[0].ProductName != "Audit Widget" || movements[0].SKU != "AUDIT-1" {
+		t.Fatalf("unexpected opening movement: %+v", movements)
+	}
+
+	// Editing stock directly in the product form updates it and logs the delta.
+	updated, err := f.erp.UpdateProduct(ctx, &domain.Product{
+		ID: product.ID, Name: "Audit Widget", Description: "edited", IsActive: true,
+		Variants: []domain.ProductVariant{
+			{ID: variantID, SKU: "AUDIT-1", PriceCents: 500, StockQty: 9, IsActive: true},
+		},
+	})
+	if err != nil || updated.Variants[0].StockQty != 9 {
+		t.Fatalf("update product stock: %+v, %v", updated, err)
+	}
+	movements, _ = f.erp.ListStockMovements(ctx, variantID, 50)
+	if len(movements) != 2 || movements[0].Source != domain.StockSourceProductEdit ||
+		movements[0].PreviousStock != 5 || movements[0].Delta != 4 || movements[0].NewStock != 9 {
+		t.Fatalf("expected product edit movement, got %+v", movements)
+	}
+
+	// Manual adjustments store reason and note.
+	if _, err := f.erp.AdjustVariantStock(ctx, variantID, -2, "Damaged / lost", "torn packaging"); err != nil {
+		t.Fatalf("manual adjust: %v", err)
+	}
+	movements, _ = f.erp.ListStockMovements(ctx, variantID, 50)
+	if len(movements) != 3 || movements[0].Source != domain.StockSourceManual ||
+		movements[0].Reason != "Damaged / lost" || movements[0].Note != "torn packaging" ||
+		movements[0].PreviousStock != 9 || movements[0].Delta != -2 || movements[0].NewStock != 7 {
+		t.Fatalf("manual adjustment movement wrong: %+v", movements[0])
+	}
+
+	// Orders record sale and cancellation movements linked to the order.
+	order, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines: []domain.OrderLine{{SKU: "AUDIT-1", Quantity: 3}},
+	})
+	if err != nil {
+		t.Fatalf("place order: %v", err)
+	}
+	movements, _ = f.erp.ListStockMovements(ctx, variantID, 50)
+	if len(movements) != 4 || movements[0].Source != domain.StockSourceOrderSale ||
+		movements[0].OrderID != order.ID || movements[0].PreviousStock != 7 ||
+		movements[0].Delta != -3 || movements[0].NewStock != 4 {
+		t.Fatalf("order sale movement wrong: %+v", movements[0])
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusCancelled); err != nil {
+		t.Fatalf("cancel order: %v", err)
+	}
+	movements, _ = f.erp.ListStockMovements(ctx, variantID, 50)
+	if len(movements) != 5 || movements[0].Source != domain.StockSourceOrderCancel ||
+		movements[0].OrderID != order.ID || movements[0].PreviousStock != 4 ||
+		movements[0].Delta != 3 || movements[0].NewStock != 7 {
+		t.Fatalf("order cancel movement wrong: %+v", movements[0])
+	}
+
+	// History survives variant removal and product archival via snapshots.
+	structured, err := f.erp.CreateProduct(ctx, &domain.Product{
+		Name: "Removable", IsActive: true,
+		Options: []domain.ProductOption{{Name: "Size", Values: []string{"S", "M"}}},
+		Variants: []domain.ProductVariant{
+			{SKU: "REM-S", Options: map[string]string{"size": "S"}, PriceCents: 100, StockQty: 2, IsActive: true},
+			{SKU: "REM-M", Options: map[string]string{"size": "M"}, PriceCents: 100, StockQty: 4, IsActive: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create structured product: %v", err)
+	}
+	var removedVariantID string
+	var kept domain.ProductVariant
+	for _, v := range structured.Variants {
+		if v.SKU == "REM-S" {
+			removedVariantID = v.ID
+		} else {
+			kept = v
+		}
+	}
+	if _, err := f.erp.UpdateProduct(ctx, &domain.Product{
+		ID: structured.ID, Name: "Removable", IsActive: true,
+		Options: []domain.ProductOption{{Key: "size", Name: "Size", Values: []string{"S", "M"}}},
+		Variants: []domain.ProductVariant{
+			{ID: kept.ID, SKU: "REM-M", Options: map[string]string{"size": "M"}, PriceCents: 100, StockQty: 4, IsActive: true},
+		},
+	}); err != nil {
+		t.Fatalf("remove variant: %v", err)
+	}
+	removedHistory, err := f.erp.ListStockMovements(ctx, removedVariantID, 10)
+	if err != nil || len(removedHistory) != 1 || removedHistory[0].SKU != "REM-S" ||
+		removedHistory[0].Delta != 2 || removedHistory[0].ProductName != "Removable" {
+		t.Fatalf("removed variant history missing: %+v, %v", removedHistory, err)
+	}
+
+	archived := f.createProduct(t, "ARCH-1", "Archived", 100, 3)
+	if err := f.erp.ArchiveProduct(ctx, archived.ID); err != nil {
+		t.Fatalf("archive product: %v", err)
+	}
+	archivedHistory, err := f.erp.ListStockMovements(ctx, archived.Variants[0].ID, 10)
+	if err != nil || len(archivedHistory) != 1 || archivedHistory[0].SKU != "ARCH-1" {
+		t.Fatalf("archived product history missing: %+v, %v", archivedHistory, err)
+	}
+
+	// The business-wide ledger includes movements across all variants.
+	all, err := f.erp.ListStockMovements(ctx, "", 100)
+	if err != nil || len(all) < 6 {
+		t.Fatalf("global stock ledger: len=%d err=%v", len(all), err)
+	}
+}
+
 func TestStructuredVariantsCatalogStockAndHistory(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -1197,11 +1582,11 @@ func TestStructuredVariantsCatalogStockAndHistory(t *testing.T) {
 	}
 
 	// Explicit variant stock adjustments.
-	adjusted, err := f.erp.AdjustVariantStock(ctx, redM.ID, 3)
+	adjusted, err := f.erp.AdjustVariantStock(ctx, redM.ID, 3, "Restock", "")
 	if err != nil || adjusted.StockQty != 14 {
 		t.Fatalf("adjust redM +3: %+v, %v", adjusted, err)
 	}
-	if _, err := f.erp.AdjustVariantStock(ctx, blueM.ID, -2); !errors.Is(err, domain.ErrInsufficientStock) {
+	if _, err := f.erp.AdjustVariantStock(ctx, blueM.ID, -2, "Damaged / lost", ""); !errors.Is(err, domain.ErrInsufficientStock) {
 		t.Fatalf("expected ErrInsufficientStock, got %v", err)
 	}
 
@@ -1251,10 +1636,8 @@ func TestStructuredVariantsCatalogStockAndHistory(t *testing.T) {
 		}
 	}
 
-	// Update: rename option value, change prices, drop unused + used variants,
-	// add a new variant and pass a bogus stock for an existing one. Existing
-	// stock must remain untouched, history must stay frozen.
-	declaredStock := 999
+	// Update: rename option value, change prices, drop unused variants, add a
+	// new variant and keep requested stock values. Order history stays frozen.
 	updated, err := f.erp.UpdateProduct(ctx, &domain.Product{
 		ID: product.ID, Name: "Tee Premium", Description: "Soft cotton", IsActive: true,
 		Options: []domain.ProductOption{
@@ -1262,8 +1645,8 @@ func TestStructuredVariantsCatalogStockAndHistory(t *testing.T) {
 			{Key: "size", Name: "Size", Values: []string{"S", "M", "L"}},
 		},
 		Variants: []domain.ProductVariant{
-			{ID: redS.ID, SKU: "TS-RED-S", Options: map[string]string{"color": "Crimson", "size": "S"}, PriceCents: 9999, StockQty: declaredStock, IsActive: true},
-			{ID: blueM.ID, SKU: "TS-BLUE-M", Options: map[string]string{"color": "Blue", "size": "M"}, PriceCents: 1500, StockQty: declaredStock, IsActive: true},
+			{ID: redS.ID, SKU: "TS-RED-S", Options: map[string]string{"color": "Crimson", "size": "S"}, PriceCents: 9999, StockQty: 3, IsActive: true},
+			{ID: blueM.ID, SKU: "TS-BLUE-M", Options: map[string]string{"color": "Blue", "size": "M"}, PriceCents: 1500, StockQty: 0, IsActive: true},
 			{SKU: "TS-BLUE-L", Options: map[string]string{"color": "Blue", "size": "L"}, PriceCents: 1600, StockQty: 7, IsActive: true},
 		},
 	})
@@ -1322,7 +1705,7 @@ func TestStructuredVariantsCatalogStockAndHistory(t *testing.T) {
 			{Key: "size", Name: "Size", Values: []string{"S", "M", "L"}},
 		},
 		Variants: []domain.ProductVariant{
-			{ID: blueM.ID, SKU: "TS-BLUE-M", Options: map[string]string{"color": "Blue", "size": "M"}, PriceCents: 1500, IsActive: true},
+			{ID: blueM.ID, SKU: "TS-BLUE-M", Options: map[string]string{"color": "Blue", "size": "M"}, PriceCents: 1500, StockQty: 0, IsActive: true},
 			{SKU: "TS-BLUE-L", Options: map[string]string{"color": "Blue", "size": "L"}, PriceCents: 1600, StockQty: 7, IsActive: true},
 		},
 	})
@@ -1464,6 +1847,12 @@ func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
 	if _, err := products.GetByID(ctx, "p-arch"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("archived legacy product should stay archived, got %v", err)
 	}
+	seeded, err := products.ListStockMovements(ctx, variant.ID, 10)
+	if err != nil || len(seeded) != 1 || seeded[0].Source != domain.StockSourceOpeningBalance ||
+		seeded[0].PreviousStock != 0 || seeded[0].Delta != 7 || seeded[0].NewStock != 7 ||
+		seeded[0].ProductName != "Old Widget" || seeded[0].SKU != "OLD-1" {
+		t.Fatalf("expected seeded opening-balance movement, got %+v, %v", seeded, err)
+	}
 	if listed, err := products.List(ctx, "", true); err != nil || len(listed) != 1 || listed[0].ID != "p-live" {
 		t.Fatalf("list migrated products: %+v, %v", listed, err)
 	}
@@ -1505,5 +1894,11 @@ func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
 	afterCancel, _ := products.GetByID(ctx, "p-live")
 	if afterCancel.StockQty != 7 {
 		t.Fatalf("legacy stock should restore to 7, got %d", afterCancel.StockQty)
+	}
+	history, err := products.ListStockMovements(ctx, variant.ID, 10)
+	if err != nil || len(history) != 3 || history[0].Source != domain.StockSourceOrderCancel ||
+		history[1].Source != domain.StockSourceOrderSale ||
+		history[2].Source != domain.StockSourceOpeningBalance {
+		t.Fatalf("unexpected migrated stock history: %+v, %v", history, err)
 	}
 }

@@ -157,16 +157,28 @@ func (a *App) ArchiveProduct(id string) error {
 	return a.erp.ArchiveProduct(ctx, id)
 }
 
-func (a *App) AdjustVariantStock(variantID string, delta int) (dto.ProductDTO, error) {
+func (a *App) AdjustVariantStock(variantID string, delta int, reason, note string) (dto.ProductDTO, error) {
 	ctx, err := a.requireCtx()
 	if err != nil {
 		return dto.ProductDTO{}, err
 	}
-	p, err := a.erp.AdjustVariantStock(ctx, variantID, delta)
+	p, err := a.erp.AdjustVariantStock(ctx, variantID, delta, reason, note)
 	if err != nil {
 		return dto.ProductDTO{}, err
 	}
 	return dto.ProductFromDomain(*p), nil
+}
+
+func (a *App) ListStockMovements(variantID string, limit int) ([]dto.StockMovementDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, err
+	}
+	movements, err := a.erp.ListStockMovements(ctx, variantID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return dto.StockMovementsFromDomain(movements), nil
 }
 
 // ─── Orders ──────────────────────────────────────────────────────────────────
@@ -211,6 +223,26 @@ func (a *App) PlaceOrder(input dto.PlaceOrderInput) (dto.OrderDTO, error) {
 		DeliveryAddress:  dto.OrderAddressRequestFromInput(input.DeliveryAddress),
 		DeliveryFeeCents: input.DeliveryFeeCents,
 	})
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+func (a *App) UpdateOrderItems(id string, items []dto.OrderItemInput) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	updates := make([]domain.OrderItemUpdate, 0, len(items))
+	for _, item := range items {
+		updates = append(updates, domain.OrderItemUpdate{
+			ItemID:   item.ItemID,
+			SKU:      item.SKU,
+			Quantity: item.Quantity,
+		})
+	}
+	order, err := a.erp.UpdateOrderItems(ctx, id, updates)
 	if err != nil {
 		return dto.OrderDTO{}, err
 	}

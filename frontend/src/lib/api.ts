@@ -6,6 +6,7 @@ import type {
   LowStockItem,
   Order,
   OrderAddressInput,
+  OrderItemInput,
   OrderPage,
   Overview,
   PlaceOrderInput,
@@ -14,6 +15,7 @@ import type {
   Settings,
   AddressFieldDefinition,
   AddressFieldInput,
+  StockMovement,
   UpdateAddressFieldInput,
   UpdateCustomerInput,
   UpdateProductInput,
@@ -54,13 +56,17 @@ export const api = {
   createProduct: (input: CreateProductInput) => call<Product>('CreateProduct', input),
   updateProduct: (input: UpdateProductInput) => call<Product>('UpdateProduct', input),
   archiveProduct: (id: string) => call<void>('ArchiveProduct', id),
-  adjustVariantStock: (variantId: string, delta: number) =>
-    call<Product>('AdjustVariantStock', variantId, delta),
+  adjustVariantStock: (variantId: string, delta: number, reason: string, note = '') =>
+    call<Product>('AdjustVariantStock', variantId, delta, reason, note),
+  listStockMovements: (variantId = '', limit = 200) =>
+    call<StockMovement[]>('ListStockMovements', variantId, limit),
 
   listOrders: (query = '', status = '', limit = 50, offset = 0) =>
     call<OrderPage>('ListOrders', query, status, limit, offset),
   getOrder: (id: string) => call<Order>('GetOrder', id),
   placeOrder: (input: PlaceOrderInput) => call<Order>('PlaceOrder', input),
+  updateOrderItems: (id: string, items: OrderItemInput[]) =>
+    call<Order>('UpdateOrderItems', id, items),
   updateOrderStatus: (id: string, status: string) =>
     call<Order>('UpdateOrderStatus', id, status),
   updateOrderCustomer: (id: string, customerId: string) =>

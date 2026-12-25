@@ -54,8 +54,8 @@ func (s *Service) CreateProduct(ctx context.Context, p *domain.Product) (*domain
 	return s.products.Create(ctx, &clean)
 }
 
-// UpdateProduct validates editable product, option and variant fields. Existing
-// variant stock is preserved by the repository (use AdjustVariantStock).
+// UpdateProduct validates editable product, option, variant and stock fields.
+// Stock changes computed by the repository are recorded in the audit ledger.
 func (s *Service) UpdateProduct(ctx context.Context, p *domain.Product) (*domain.Product, error) {
 	if p == nil || strings.TrimSpace(p.ID) == "" {
 		return nil, fmt.Errorf("%w: product id is required", domain.ErrInvalidProduct)
@@ -273,12 +273,36 @@ func (s *Service) ArchiveProduct(ctx context.Context, id string) error {
 	return s.products.Archive(ctx, id)
 }
 
-// AdjustVariantStock applies an explicit stock delta to one sellable variant.
-func (s *Service) AdjustVariantStock(ctx context.Context, variantID string, delta int) (*domain.Product, error) {
+// AdjustVariantStock applies an explicit stock delta to one sellable variant
+// and records the reason/note in the stock audit ledger.
+func (s *Service) AdjustVariantStock(ctx context.Context, variantID string, delta int, reason, note string) (*domain.Product, error) {
 	if strings.TrimSpace(variantID) == "" {
 		return nil, domain.ErrNotFound
 	}
-	return s.products.AdjustVariantStock(ctx, strings.TrimSpace(variantID), delta)
+	reason = strings.TrimSpace(reason)
+	note = strings.TrimSpace(note)
+	if reason == "" {
+		reason = "Manual adjustment"
+	}
+	if len(reason) > 100 {
+		reason = reason[:100]
+	}
+	if len(note) > 500 {
+		note = note[:500]
+	}
+	return s.products.AdjustVariantStock(ctx, strings.TrimSpace(variantID), delta, reason, note)
+}
+
+// ListStockMovements returns the stock audit ledger newest first. An empty
+// variantID lists every movement; history survives archival/removal.
+func (s *Service) ListStockMovements(ctx context.Context, variantID string, limit int) ([]domain.StockMovement, error) {
+	if limit <= 0 {
+		limit = 100
+	}
+	if limit > 500 {
+		limit = 500
+	}
+	return s.products.ListStockMovements(ctx, strings.TrimSpace(variantID), limit)
 }
 
 // ─── Orders ──────────────────────────────────────────────────────────────────
@@ -401,6 +425,39 @@ func (s *Service) UpdateOrderDeliveryFee(ctx context.Context, id string, feeCent
 		return nil, fmt.Errorf("%w: delivery fee cannot be negative", domain.ErrInvalidOrder)
 	}
 	return s.orders.SetDeliveryFee(ctx, strings.TrimSpace(id), feeCents)
+}
+
+// UpdateOrderItems replaces the line items on a pending order, adjusting stock
+// and recording the changes in the stock audit ledger.
+func (s *Service) UpdateOrderItems(ctx context.Context, id string, items []domain.OrderItemUpdate) (*domain.Order, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, domain.ErrNotFound
+	}
+	if len(items) == 0 {
+		return nil, fmt.Errorf("%w: order must have at least one line item", domain.ErrInvalidOrder)
+	}
+	clean := make([]domain.OrderItemUpdate, 0, len(items))
+	seen := make(map[string]bool, len(items))
+	for _, item := range items {
+		item.ItemID = strings.TrimSpace(item.ItemID)
+		item.SKU = strings.TrimSpace(item.SKU)
+		if item.Quantity <= 0 {
+			return nil, fmt.Errorf("%w: quantity must be greater than zero", domain.ErrInvalidOrder)
+		}
+		if item.Quantity > maxLineQuantity {
+			return nil, fmt.Errorf("%w: quantity too large", domain.ErrInvalidOrder)
+		}
+		if item.ItemID != "" {
+			if seen[item.ItemID] {
+				return nil, fmt.Errorf("%w: order item %q is duplicated", domain.ErrInvalidOrder, item.ItemID)
+			}
+			seen[item.ItemID] = true
+		} else if item.SKU == "" {
+			return nil, fmt.Errorf("%w: SKU is required", domain.ErrInvalidSKU)
+		}
+		clean = append(clean, item)
+	}
+	return s.orders.UpdateItems(ctx, strings.TrimSpace(id), clean)
 }
 
 // UpdateOrderStatus delegates to the transaction that validates transitions

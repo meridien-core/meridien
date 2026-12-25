@@ -8,7 +8,8 @@ type ProductRepository interface {
 	Create(ctx context.Context, p *Product) (*Product, error)
 	Update(ctx context.Context, p *Product) (*Product, error)
 	Archive(ctx context.Context, id string) error
-	AdjustVariantStock(ctx context.Context, variantID string, delta int) (*Product, error)
+	AdjustVariantStock(ctx context.Context, variantID string, delta int, reason, note string) (*Product, error)
+	ListStockMovements(ctx context.Context, variantID string, limit int) ([]StockMovement, error)
 }
 
 type OrderRepository interface {
@@ -16,6 +17,7 @@ type OrderRepository interface {
 	GetByID(ctx context.Context, id string) (*Order, error)
 	ListByCustomer(ctx context.Context, customerID string) ([]Order, error)
 	PlaceOrder(ctx context.Context, cmd PlaceOrderCommand) (*Order, error)
+	UpdateItems(ctx context.Context, id string, items []OrderItemUpdate) (*Order, error)
 	UpdateStatus(ctx context.Context, id string, status OrderStatus) (*Order, error)
 	SetCustomer(ctx context.Context, orderID, customerID string) (*Order, error)
 	SetAddress(ctx context.Context, orderID string, req *OrderAddressRequest) (*Order, error)

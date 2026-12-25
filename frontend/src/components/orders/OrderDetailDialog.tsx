@@ -1,12 +1,33 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Clock, Loader2, MapPin, Pencil, RotateCcw, XCircle } from 'lucide-react'
-import { useState } from 'react'
+import {
+  CheckCircle2,
+  Clock,
+  Loader2,
+  MapPin,
+  Pencil,
+  Plus,
+  RotateCcw,
+  ShoppingCart,
+  Trash2,
+  XCircle,
+} from 'lucide-react'
+import { useMemo, useState } from 'react'
 import { api } from '../../lib/api'
 import { invalidateOrderData } from '../../lib/invalidate'
-import { centsToInput, formatDateTime, formatMoney, parseMoneyToCents, shortId } from '../../lib/utils'
+import type { Order, OrderItemInput, OrderItemOption, Product } from '../../lib/types'
+import {
+  centsToInput,
+  cn,
+  formatDateTime,
+  formatMoney,
+  parseMoneyToCents,
+  shortId,
+} from '../../lib/utils'
 import { ErrorState, LoadingState, StatusBadge } from '../shared'
 import { DeliveryFeeControl } from './DeliveryFeeControl'
+import { activeVariants, choicesForOption, resolveVariant } from './orderLines'
 import { Button } from '../ui/button'
+import { Input } from '../ui/input'
 import {
   Dialog,
   DialogContent,
@@ -28,6 +49,24 @@ import {
 
 const WALK_IN = '__walkin__'
 
+interface ItemDraft {
+  key: number
+  itemId?: string
+  sku?: string
+  name?: string
+  variantLabel?: string
+  variantOptions?: OrderItemOption[]
+  unitPriceCents?: number
+  productId: string
+  selections: Record<string, string>
+  quantity: string
+}
+
+let itemDraftKey = 1
+function newItemDraft(): ItemDraft {
+  return { key: itemDraftKey++, productId: '', selections: {}, quantity: '1' }
+}
+
 export function OrderDetailDialog({
   orderId,
   currency,
@@ -47,6 +86,9 @@ export function OrderDetailDialog({
   const [feeEnabled, setFeeEnabled] = useState(false)
   const [feeInput, setFeeInput] = useState('')
   const [feeError, setFeeError] = useState('')
+  const [itemEditing, setItemEditing] = useState(false)
+  const [itemLines, setItemLines] = useState<ItemDraft[]>([])
+  const [itemError, setItemError] = useState('')
 
   const orderQuery = useQuery({
     queryKey: ['order', orderId],
@@ -55,12 +97,25 @@ export function OrderDetailDialog({
   const customersQuery = useQuery({
     queryKey: ['customers', ''],
     queryFn: () => api.listCustomers(''),
+    staleTime: 0,
+    refetchOnMount: 'always',
   })
   const addressFieldsQuery = useQuery({
     queryKey: ['address-fields'],
     queryFn: () => api.listAddressFields(),
   })
   const addressFields = addressFieldsQuery.data ?? []
+  const productsQuery = useQuery({
+    queryKey: ['products', '', false],
+    queryFn: () => api.listProducts('', false),
+    enabled: orderQuery.data?.status === 'pending',
+  })
+  const products = productsQuery.data ?? []
+  const productByID = useMemo(() => {
+    const map = new Map<string, Product>()
+    for (const product of products) map.set(product.id, product)
+    return map
+  }, [products])
 
   const customerMutation = useMutation({
     mutationFn: (nextCustomerId: string) =>
@@ -129,6 +184,27 @@ export function OrderDetailDialog({
     },
   })
 
+  const itemMutation = useMutation({
+    mutationFn: (items: OrderItemInput[]) => api.updateOrderItems(orderId, items),
+    onSuccess: (updated) => {
+      invalidateOrderData(queryClient)
+      queryClient.setQueryData(['order', orderId], updated)
+      void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
+      setItemEditing(false)
+      setItemError('')
+      toast({
+        title: 'Order items updated',
+        description: `Order #${shortId(updated.id)} now has ${updated.itemCount} item${
+          updated.itemCount === 1 ? '' : 's'
+        } · ${formatMoney(updated.totalCents, currency)}. Stock changes were logged.`,
+        variant: 'success',
+      })
+    },
+    onError: (error) => {
+      setItemError((error as Error).message)
+    },
+  })
+
   const mutation = useMutation({
     mutationFn: (status: 'completed' | 'cancelled') => api.updateOrderStatus(orderId, status),
     onSuccess: (order) => {
@@ -152,6 +228,38 @@ export function OrderDetailDialog({
   const order = orderQuery.data
   const selectedCustomer =
     (customersQuery.data ?? []).find((customer) => customer.id === order?.customerId) ?? null
+
+  const itemDrafts = itemLines.map((line) => {
+    const rawQty = line.quantity.trim()
+    const qty = /^\d+$/.test(rawQty) ? Number(rawQty) : 0
+    if (line.itemId) {
+      return {
+        line,
+        existing: true,
+        product: undefined as Product | undefined,
+        variant: undefined as ReturnType<typeof resolveVariant>,
+        qty,
+        valid: qty > 0,
+        priceCents: line.unitPriceCents ?? 0,
+      }
+    }
+    const product = line.productId ? productByID.get(line.productId) : undefined
+    const variant = resolveVariant(product, line.selections)
+    return {
+      line,
+      existing: false,
+      product,
+      variant,
+      qty,
+      valid: !!variant && qty > 0,
+      priceCents: variant?.priceCents ?? 0,
+    }
+  })
+  const itemPreviewSubtotal = itemDrafts.reduce(
+    (sum, entry) => sum + entry.priceCents * (entry.qty > 0 ? entry.qty : 0),
+    0,
+  )
+  const itemPreviewTotal = itemPreviewSubtotal + (order?.deliveryFeeCents ?? 0)
 
   function startAddressEdit() {
     if (!order) return
@@ -194,6 +302,103 @@ export function OrderDetailDialog({
     setFeeError('')
     feeMutation.mutate(0)
   }
+
+  function startItemEdit(current: Order) {
+    setItemLines(
+      current.items.map((item) => ({
+        key: itemDraftKey++,
+        itemId: item.id,
+        sku: item.sku,
+        name: item.name,
+        variantLabel: item.variantLabel,
+        variantOptions: item.variantOptions,
+        unitPriceCents: item.unitPriceCents,
+        productId: '',
+        selections: {},
+        quantity: String(item.quantity),
+      })),
+    )
+    setItemError('')
+    setItemEditing(true)
+  }
+
+  function updateItemLine(key: number, patch: Partial<ItemDraft>) {
+    setItemLines((current) =>
+      current.map((line) => (line.key === key ? { ...line, ...patch } : line)),
+    )
+    setItemError('')
+  }
+
+  function selectItemProduct(line: ItemDraft, productId: string) {
+    updateItemLine(line.key, { productId, selections: {} })
+  }
+
+  function selectItemOption(
+    line: ItemDraft,
+    product: Product,
+    optionIndex: number,
+    value: string,
+  ) {
+    const option = product.options[optionIndex]
+    if (!option) return
+    const nextSelections: Record<string, string> = {}
+    for (let i = 0; i < optionIndex; i += 1) {
+      const earlier = product.options[i]
+      if (line.selections[earlier.key]) nextSelections[earlier.key] = line.selections[earlier.key]
+    }
+    nextSelections[option.key] = value
+    updateItemLine(line.key, { selections: nextSelections })
+  }
+
+  function saveItems() {
+    if (itemLines.length === 0) {
+      setItemError('An order needs at least one line item.')
+      return
+    }
+    const payload: OrderItemInput[] = []
+    for (const [index, line] of itemLines.entries()) {
+      const raw = line.quantity.trim()
+      if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
+        setItemError(`Enter a positive whole quantity for line ${index + 1}.`)
+        return
+      }
+      const quantity = Number(raw)
+      if (line.itemId) {
+        payload.push({ itemId: line.itemId, sku: '', quantity })
+        continue
+      }
+      const product = line.productId ? productByID.get(line.productId) : undefined
+      const variant = resolveVariant(product, line.selections)
+      if (!product) {
+        setItemError(`Select a product for line ${index + 1}.`)
+        return
+      }
+      if (!variant) {
+        setItemError(`Select all options for ${product.name}.`)
+        return
+      }
+      if (variant.stockQty <= 0) {
+        setItemError(
+          `${product.name}${variant.label ? ` — ${variant.label}` : ''} is out of stock.`,
+        )
+        return
+      }
+      if (quantity > variant.stockQty) {
+        setItemError(
+          `Only ${variant.stockQty} unit${variant.stockQty === 1 ? '' : 's'} of ${product.name}${
+            variant.label ? ` (${variant.label})` : ''
+          } are in stock.`,
+        )
+        return
+      }
+      payload.push({ itemId: '', sku: variant.sku, quantity })
+    }
+    setItemError('')
+    itemMutation.mutate(payload)
+  }
+
+  const itemErrorMessage =
+    itemError || (itemMutation.isError ? (itemMutation.error as Error).message : '')
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -343,6 +548,310 @@ export function OrderDetailDialog({
               </div>
             </div>
 
+            <div className="space-y-2">
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-sm font-medium">Line items</p>
+                {order.status === 'pending' && !itemEditing && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => startItemEdit(order)}
+                  >
+                    <Pencil className="h-3.5 w-3.5" />
+                    Edit items
+                  </Button>
+                )}
+              </div>
+
+              {order.status === 'pending' && itemEditing ? (
+                <div className="space-y-3 rounded-lg border border-border p-3 sm:p-4">
+                  <p className="text-xs text-muted-foreground">
+                    Existing lines keep their original price and product snapshot; new lines use
+                    current catalog prices. Stock is adjusted and logged when you save.
+                  </p>
+                  {itemErrorMessage && (
+                    <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                      {itemErrorMessage}
+                    </div>
+                  )}
+                  {productsQuery.isLoading ? (
+                    <LoadingState label="Loading catalog…" />
+                  ) : (
+                    <div className="space-y-2.5">
+                      {itemDrafts.map((entry, index) => {
+                        const { line, product, variant } = entry
+                        const lineTotal = entry.priceCents * (entry.qty > 0 ? entry.qty : 0)
+                        return (
+                          <div
+                            key={line.key}
+                            className="rounded-[12px] border border-border bg-card/60 p-2.5"
+                          >
+                            {entry.existing ? (
+                              <div className="flex flex-wrap items-start gap-2">
+                                <div className="min-w-0 flex-1">
+                                  <p className="text-sm font-medium">{line.name}</p>
+                                  {line.variantLabel && (
+                                    <p className="mt-0.5 text-xs font-medium text-foreground/80">
+                                      {line.variantLabel}
+                                    </p>
+                                  )}
+                                  {line.variantOptions && line.variantOptions.length > 0 && (
+                                    <div className="mt-1 flex flex-wrap gap-1">
+                                      {line.variantOptions.map((option) => (
+                                        <span
+                                          key={`${option.key}:${option.value}`}
+                                          className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
+                                        >
+                                          {option.name}: {option.value}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  )}
+                                  <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                                    {line.sku} · {formatMoney(line.unitPriceCents ?? 0, currency)}{' '}
+                                    each
+                                  </p>
+                                </div>
+                                <div className="flex items-center gap-2">
+                                  <Input
+                                    value={line.quantity}
+                                    onChange={(e) =>
+                                      updateItemLine(line.key, { quantity: e.target.value })
+                                    }
+                                    inputMode="numeric"
+                                    aria-label={`Quantity for line ${index + 1}`}
+                                    className="h-9 w-20 text-end"
+                                  />
+                                  <span className="w-20 text-end text-sm font-medium">
+                                    {formatMoney(lineTotal, currency)}
+                                  </span>
+                                  <Button
+                                    type="button"
+                                    variant="ghost"
+                                    size="icon-sm"
+                                    className="text-muted-foreground hover:text-destructive"
+                                    title="Remove line"
+                                    aria-label={`Remove line ${index + 1}`}
+                                    onClick={() =>
+                                      setItemLines((current) =>
+                                        current.filter((entryLine) => entryLine.key !== line.key),
+                                      )
+                                    }
+                                  >
+                                    <Trash2 className="h-4 w-4" />
+                                  </Button>
+                                </div>
+                              </div>
+                            ) : (
+                              <div className="space-y-2">
+                                <div className="flex flex-wrap items-start gap-2">
+                                  <div className="flex min-w-[180px] flex-1 flex-wrap gap-2">
+                                    <Select
+                                      value={line.productId}
+                                      onValueChange={(value) => selectItemProduct(line, value)}
+                                    >
+                                      <SelectTrigger
+                                        className="min-w-[180px] flex-1"
+                                        aria-label={`Product for new line ${index + 1}`}
+                                      >
+                                        <SelectValue placeholder="Select a product…" />
+                                      </SelectTrigger>
+                                      <SelectContent>
+                                        {products.map((productOption) => {
+                                          const active = activeVariants(productOption)
+                                          const totalStock = active.reduce(
+                                            (sum, v) => sum + v.stockQty,
+                                            0,
+                                          )
+                                          const simple = productOption.options.length === 0
+                                          const simpleVariant = simple ? active[0] : undefined
+                                          const hasActive = active.length > 0
+                                          const outOfStock =
+                                            !hasActive ||
+                                            (simple &&
+                                              !!simpleVariant &&
+                                              simpleVariant.stockQty <= 0) ||
+                                            (!simple && totalStock <= 0)
+                                          return (
+                                            <SelectItem
+                                              key={productOption.id}
+                                              value={productOption.id}
+                                              disabled={!hasActive}
+                                            >
+                                              {productOption.name}
+                                              {simple && simpleVariant
+                                                ? ` · ${simpleVariant.sku}`
+                                                : ''}
+                                              {outOfStock
+                                                ? ' — Out of stock'
+                                                : simple && simpleVariant
+                                                  ? ` — ${formatMoney(simpleVariant.priceCents, currency)} (${simpleVariant.stockQty} in stock)`
+                                                  : ` — ${active.length} variant${active.length === 1 ? '' : 's'} (${totalStock} in stock)`}
+                                            </SelectItem>
+                                          )
+                                        })}
+                                      </SelectContent>
+                                    </Select>
+                                    {product &&
+                                      product.options.map((option, optionIndex) => {
+                                        const choices = choicesForOption(
+                                          product,
+                                          option,
+                                          optionIndex,
+                                          line.selections,
+                                        )
+                                        return (
+                                          <Select
+                                            key={`${line.key}:${option.key}:${optionIndex}`}
+                                            value={line.selections[option.key] ?? ''}
+                                            onValueChange={(value) =>
+                                              selectItemOption(line, product, optionIndex, value)
+                                            }
+                                          >
+                                            <SelectTrigger
+                                              className="min-w-[130px] flex-1"
+                                              aria-label={`${option.name} for new line ${index + 1}`}
+                                            >
+                                              <SelectValue placeholder={option.name} />
+                                            </SelectTrigger>
+                                            <SelectContent>
+                                              {choices.map((choice) => (
+                                                <SelectItem key={choice.value} value={choice.value}>
+                                                  {choice.value}
+                                                  {choice.suffix}
+                                                </SelectItem>
+                                              ))}
+                                            </SelectContent>
+                                          </Select>
+                                        )
+                                      })}
+                                  </div>
+                                  <div className="flex items-center gap-2">
+                                    <Input
+                                      value={line.quantity}
+                                      onChange={(e) =>
+                                        updateItemLine(line.key, { quantity: e.target.value })
+                                      }
+                                      inputMode="numeric"
+                                      aria-label={`Quantity for new line ${index + 1}`}
+                                      className="h-9 w-20 text-end"
+                                    />
+                                    <span className="w-20 text-end text-sm font-medium">
+                                      {variant ? formatMoney(lineTotal, currency) : '—'}
+                                    </span>
+                                    <Button
+                                      type="button"
+                                      variant="ghost"
+                                      size="icon-sm"
+                                      className="text-muted-foreground hover:text-destructive"
+                                      title="Remove line"
+                                      aria-label={`Remove new line ${index + 1}`}
+                                      onClick={() =>
+                                        setItemLines((current) =>
+                                          current.filter(
+                                            (entryLine) => entryLine.key !== line.key,
+                                          ),
+                                        )
+                                      }
+                                    >
+                                      <Trash2 className="h-4 w-4" />
+                                    </Button>
+                                  </div>
+                                </div>
+                                {variant ? (
+                                  <p
+                                    className={cn(
+                                      'font-mono text-[11px]',
+                                      variant.stockQty <= 0
+                                        ? 'font-semibold text-destructive'
+                                        : 'text-muted-foreground',
+                                    )}
+                                  >
+                                    {variant.sku} ·{' '}
+                                    {variant.stockQty <= 0
+                                      ? 'Out of stock'
+                                      : `${variant.stockQty} in stock`}
+                                  </p>
+                                ) : product &&
+                                  product.options.length > 0 &&
+                                  product.options.every(
+                                    (option) => !!line.selections[option.key],
+                                  ) ? (
+                                  <p className="text-[11px] text-muted-foreground">
+                                    This combination is not available.
+                                  </p>
+                                ) : null}
+                              </div>
+                            )}
+                          </div>
+                        )
+                      })}
+                      {itemLines.length === 0 && (
+                        <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                          <ShoppingCart className="mx-auto mb-1.5 h-4 w-4" />
+                          No line items. Add a product to continue.
+                        </p>
+                      )}
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        onClick={() => setItemLines((current) => [...current, newItemDraft()])}
+                        disabled={products.length === 0}
+                      >
+                        <Plus className="h-3.5 w-3.5" />
+                        Add item
+                      </Button>
+                    </div>
+                  )}
+
+                  <div className="space-y-1.5 border-t border-border/70 pt-3 text-sm">
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">Items subtotal</span>
+                      <span>{formatMoney(itemPreviewSubtotal, currency)}</span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4">
+                      <span className="text-muted-foreground">Delivery fee</span>
+                      <span>
+                        {order.deliveryFeeCents > 0
+                          ? formatMoney(order.deliveryFeeCents, currency)
+                          : 'Free'}
+                      </span>
+                    </div>
+                    <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-1.5">
+                      <span className="font-medium">Preview total</span>
+                      <span className="text-base font-semibold">
+                        {formatMoney(itemPreviewTotal, currency)}
+                      </span>
+                    </div>
+                  </div>
+
+                  <div className="flex flex-wrap justify-end gap-2">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      disabled={itemMutation.isPending}
+                      onClick={() => {
+                        setItemEditing(false)
+                        setItemError('')
+                      }}
+                    >
+                      Cancel
+                    </Button>
+                    <Button
+                      type="button"
+                      size="sm"
+                      disabled={itemMutation.isPending || productsQuery.isLoading}
+                      onClick={saveItems}
+                    >
+                      {itemMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                      Save items
+                    </Button>
+                  </div>
+                </div>
+              ) : (
             <div className="overflow-hidden rounded-lg border border-border">
               <Table>
                 <TableHeader>
@@ -488,6 +997,9 @@ export function OrderDetailDialog({
                   </div>
                 </div>
               </div>
+            </div>
+
+              )}
             </div>
 
             {order.status === 'pending' && (

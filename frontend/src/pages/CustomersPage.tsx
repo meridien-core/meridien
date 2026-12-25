@@ -259,6 +259,13 @@ function CustomerFormDialog({
         : api.createCustomer(payload)
     },
     onSuccess: (saved) => {
+      queryClient.setQueriesData<Customer[]>({ queryKey: ['customers'] }, (current) => {
+        if (!current) return current
+        if (current.some((entry) => entry.id === saved.id)) {
+          return current.map((entry) => (entry.id === saved.id ? saved : entry))
+        }
+        return [...current, saved].sort((a, b) => a.name.localeCompare(b.name))
+      })
       void queryClient.invalidateQueries({ queryKey: ['customers'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       toast({

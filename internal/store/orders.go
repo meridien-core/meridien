@@ -311,6 +311,16 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 				return fmt.Errorf("%w: requested %d of %q but only %d in stock",
 					domain.ErrInsufficientStock, line.Quantity, variant.SKU, variant.StockQty)
 			}
+			if err := recordStockMovementTx(ctx, tx, domain.StockMovement{
+				VariantID: variant.ID, ProductID: product.ID, ProductName: product.Name,
+				VariantLabel: variant.Label, SKU: variant.SKU,
+				PreviousStock: variant.StockQty, Delta: -line.Quantity,
+				NewStock: variant.StockQty - line.Quantity,
+				Source:   domain.StockSourceOrderSale, Reason: "Order placed",
+				OrderID: orderID, CreatedAt: now,
+			}); err != nil {
+				return err
+			}
 
 			itemOptions := make([]domain.OrderItemOption, 0, len(product.Options))
 			for _, option := range product.Options {
@@ -535,32 +545,54 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 			return fmt.Errorf("%w: cannot change order from %q to %q", domain.ErrInvalidTransition, order.Status, status)
 		}
 
-		nowRaw := formatTime(time.Now().UTC())
+		now := time.Now().UTC()
+		nowRaw := formatTime(now)
 		if status == domain.OrderStatusCancelled {
 			for _, item := range order.Items {
-				var res sql.Result
-				var err error
+				var previousStock, newStock int
 				if item.VariantID != "" {
-					res, err = tx.ExecContext(ctx,
-						`UPDATE product_variants SET stock_qty = stock_qty + ?, updated_at = ? WHERE id = ?`,
-						item.Quantity, nowRaw, item.VariantID,
-					)
+					err := tx.QueryRowContext(ctx,
+						`SELECT stock_qty FROM product_variants WHERE id = ?`, item.VariantID,
+					).Scan(&previousStock)
+					if errors.Is(err, sql.ErrNoRows) {
+						return fmt.Errorf("restock order item %q: variant no longer exists", item.SKU)
+					}
+					if err != nil {
+						return fmt.Errorf("load stock for order item %q: %w", item.SKU, err)
+					}
+					newStock = previousStock + item.Quantity
+					if _, err := tx.ExecContext(ctx,
+						`UPDATE product_variants SET stock_qty = ?, updated_at = ? WHERE id = ?`,
+						newStock, nowRaw, item.VariantID,
+					); err != nil {
+						return fmt.Errorf("restock order item %q: %w", item.SKU, err)
+					}
 				} else {
 					// Legacy safety for rows that predate variant migration.
-					res, err = tx.ExecContext(ctx,
-						`UPDATE products SET stock_qty = stock_qty + ?, updated_at = ? WHERE id = ?`,
-						item.Quantity, nowRaw, item.ProductID,
-					)
+					if err := tx.QueryRowContext(ctx,
+						`SELECT stock_qty FROM products WHERE id = ?`, item.ProductID,
+					).Scan(&previousStock); err != nil {
+						if errors.Is(err, sql.ErrNoRows) {
+							return fmt.Errorf("restock order item %q: product no longer exists", item.SKU)
+						}
+						return fmt.Errorf("load legacy stock for order item %q: %w", item.SKU, err)
+					}
+					newStock = previousStock + item.Quantity
+					if _, err := tx.ExecContext(ctx,
+						`UPDATE products SET stock_qty = ?, updated_at = ? WHERE id = ?`,
+						newStock, nowRaw, item.ProductID,
+					); err != nil {
+						return fmt.Errorf("restock order item %q: %w", item.SKU, err)
+					}
 				}
-				if err != nil {
-					return fmt.Errorf("restock order item %q: %w", item.SKU, err)
-				}
-				affected, err := res.RowsAffected()
-				if err != nil {
-					return fmt.Errorf("restock order item %q: %w", item.SKU, err)
-				}
-				if affected == 0 {
-					return fmt.Errorf("restock order item %q: variant no longer exists", item.SKU)
+				if err := recordStockMovementTx(ctx, tx, domain.StockMovement{
+					VariantID: item.VariantID, ProductID: item.ProductID, ProductName: item.Name,
+					VariantLabel: item.VariantLabel, SKU: item.SKU,
+					PreviousStock: previousStock, Delta: item.Quantity, NewStock: newStock,
+					Source: domain.StockSourceOrderCancel, Reason: "Order cancelled — stock restored",
+					OrderID: id, CreatedAt: now,
+				}); err != nil {
+					return err
 				}
 			}
 		}
@@ -570,6 +602,262 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 			string(status), nowRaw, id,
 		); err != nil {
 			return fmt.Errorf("update order status: %w", err)
+		}
+
+		updated, err = getOrderByID(ctx, tx, id, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// changeOrderItemStockTx applies delta to the stock backing an order item
+// (+ restores, - deducts) and records the matching stock audit movement.
+// Legacy items that predate variant migration fall back to products.stock_qty.
+func changeOrderItemStockTx(ctx context.Context, tx *sql.Tx, item domain.OrderItem, delta int, source, reason, orderID string, now time.Time) error {
+	if delta == 0 {
+		return nil
+	}
+	table := "product_variants"
+	stockID := item.VariantID
+	if stockID == "" {
+		table = "products"
+		stockID = item.ProductID
+	}
+	var previousStock int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT stock_qty FROM `+table+` WHERE id = ?`, stockID,
+	).Scan(&previousStock); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return fmt.Errorf("adjust order item %q: item no longer exists", item.SKU)
+		}
+		return fmt.Errorf("load stock for order item %q: %w", item.SKU, err)
+	}
+	if previousStock+delta < 0 {
+		return fmt.Errorf("%w: requested %d of %q but only %d in stock",
+			domain.ErrInsufficientStock, -delta, item.SKU, previousStock)
+	}
+	nowRaw := formatTime(now)
+	if delta < 0 {
+		res, err := tx.ExecContext(ctx, `
+			UPDATE `+table+`
+			SET stock_qty = stock_qty + ?, updated_at = ?
+			WHERE id = ? AND stock_qty + ? >= 0`,
+			delta, nowRaw, stockID, delta,
+		)
+		if err != nil {
+			return fmt.Errorf("deduct stock for order item %q: %w", item.SKU, err)
+		}
+		affected, err := res.RowsAffected()
+		if err != nil {
+			return fmt.Errorf("deduct stock for order item %q: %w", item.SKU, err)
+		}
+		if affected == 0 {
+			return fmt.Errorf("%w: requested %d of %q but only %d in stock",
+				domain.ErrInsufficientStock, -delta, item.SKU, previousStock)
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE `+table+`
+			SET stock_qty = stock_qty + ?, updated_at = ?
+			WHERE id = ?`,
+			delta, nowRaw, stockID,
+		); err != nil {
+			return fmt.Errorf("restore stock for order item %q: %w", item.SKU, err)
+		}
+	}
+	return recordStockMovementTx(ctx, tx, domain.StockMovement{
+		VariantID: item.VariantID, ProductID: item.ProductID, ProductName: item.Name,
+		VariantLabel: item.VariantLabel, SKU: item.SKU,
+		PreviousStock: previousStock, Delta: delta, NewStock: previousStock + delta,
+		Source: source, Reason: reason, OrderID: orderID, CreatedAt: now,
+	})
+}
+
+// UpdateItems replaces the full set of line items on a pending order. Kept
+// items retain their snapshotted name, variant and unit price; only quantity
+// changes. New lines resolve current catalog data by SKU. Stock is returned for
+// removals/decreases and deducted for additions/increases in one transaction,
+// with every change recorded in the stock audit ledger.
+func (r *OrderRepository) UpdateItems(ctx context.Context, id string, updates []domain.OrderItemUpdate) (*domain.Order, error) {
+	var updated *domain.Order
+	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
+		order, err := getOrderByID(ctx, tx, id, true)
+		if err != nil {
+			return err
+		}
+		if order.Status != domain.OrderStatusPending {
+			return fmt.Errorf("%w: cannot edit the items of a %s order", domain.ErrOrderLocked, order.Status)
+		}
+		if len(updates) == 0 {
+			return fmt.Errorf("%w: order must have at least one line item", domain.ErrInvalidOrder)
+		}
+
+		existingByID := make(map[string]domain.OrderItem, len(order.Items))
+		for _, item := range order.Items {
+			existingByID[item.ID] = item
+		}
+		updatesByItemID := make(map[string]domain.OrderItemUpdate, len(updates))
+		newLines := make([]domain.OrderItemUpdate, 0, len(updates))
+		for _, update := range updates {
+			if update.Quantity <= 0 {
+				return fmt.Errorf("%w: quantity must be greater than zero", domain.ErrInvalidOrder)
+			}
+			update.ItemID = strings.TrimSpace(update.ItemID)
+			update.SKU = strings.TrimSpace(update.SKU)
+			if update.ItemID == "" {
+				if update.SKU == "" {
+					return fmt.Errorf("%w: SKU is required", domain.ErrInvalidSKU)
+				}
+				newLines = append(newLines, update)
+				continue
+			}
+			if _, ok := existingByID[update.ItemID]; !ok {
+				return fmt.Errorf("%w: order item %q does not belong to this order", domain.ErrInvalidOrder, update.ItemID)
+			}
+			if _, dup := updatesByItemID[update.ItemID]; dup {
+				return fmt.Errorf("%w: order item %q is duplicated", domain.ErrInvalidOrder, update.ItemID)
+			}
+			updatesByItemID[update.ItemID] = update
+		}
+
+		now := time.Now().UTC()
+		nowRaw := formatTime(now)
+
+		// Pass 1: removals and quantity decreases free stock first so those
+		// units can satisfy increases or newly added lines in this edit.
+		for _, item := range order.Items {
+			update, kept := updatesByItemID[item.ID]
+			if !kept {
+				if err := changeOrderItemStockTx(ctx, tx, item, item.Quantity,
+					domain.StockSourceOrderEdit, "Item removed from order", id, now); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx,
+					`DELETE FROM order_items WHERE id = ? AND order_id = ?`, item.ID, id,
+				); err != nil {
+					return fmt.Errorf("remove order item %q: %w", item.SKU, err)
+				}
+				continue
+			}
+			if update.Quantity < item.Quantity {
+				diff := item.Quantity - update.Quantity
+				if err := changeOrderItemStockTx(ctx, tx, item, diff,
+					domain.StockSourceOrderEdit, "Order quantity changed", id, now); err != nil {
+					return err
+				}
+				if _, err := tx.ExecContext(ctx,
+					`UPDATE order_items SET quantity = ? WHERE id = ? AND order_id = ?`,
+					update.Quantity, item.ID, id,
+				); err != nil {
+					return fmt.Errorf("update order item quantity %q: %w", item.SKU, err)
+				}
+			}
+		}
+
+		// Pass 2: quantity increases on kept items keep the original snapshot
+		// and unit price while deducting the additional units.
+		for _, item := range order.Items {
+			update, kept := updatesByItemID[item.ID]
+			if !kept || update.Quantity <= item.Quantity {
+				continue
+			}
+			diff := update.Quantity - item.Quantity
+			if err := changeOrderItemStockTx(ctx, tx, item, -diff,
+				domain.StockSourceOrderEdit, "Order quantity changed", id, now); err != nil {
+				return err
+			}
+			if _, err := tx.ExecContext(ctx,
+				`UPDATE order_items SET quantity = ? WHERE id = ? AND order_id = ?`,
+				update.Quantity, item.ID, id,
+			); err != nil {
+				return fmt.Errorf("update order item quantity %q: %w", item.SKU, err)
+			}
+		}
+
+		// Pass 3: add new lines resolved from the active catalog.
+		for _, update := range newLines {
+			variant, product, err := getActiveVariantBySKU(ctx, tx, update.SKU)
+			if err != nil {
+				if errors.Is(err, domain.ErrNotFound) {
+					return fmt.Errorf("%w: SKU %q not found in catalog", domain.ErrInvalidSKU, update.SKU)
+				}
+				return err
+			}
+			if !product.IsActive || !variant.IsActive {
+				return fmt.Errorf("%w: product %q is not available", domain.ErrInvalidSKU, update.SKU)
+			}
+			if variant.PriceCents > 0 && int64(update.Quantity) > math.MaxInt64/variant.PriceCents {
+				return fmt.Errorf("%w: order total overflow for SKU %q", domain.ErrInvalidOrder, variant.SKU)
+			}
+
+			item := domain.OrderItem{
+				ID:             uuid.NewString(),
+				OrderID:        id,
+				ProductID:      product.ID,
+				VariantID:      variant.ID,
+				SKU:            variant.SKU,
+				Name:           product.Name,
+				VariantLabel:   variant.Label,
+				Quantity:       update.Quantity,
+				UnitPriceCents: variant.PriceCents,
+			}
+			itemOptions := make([]domain.OrderItemOption, 0, len(product.Options))
+			for _, option := range product.Options {
+				if value := variant.Options[option.Key]; value != "" {
+					itemOptions = append(itemOptions, domain.OrderItemOption{
+						Key:   option.Key,
+						Name:  option.Name,
+						Value: value,
+					})
+				}
+			}
+			item.VariantOptions = itemOptions
+
+			if err := changeOrderItemStockTx(ctx, tx, item, -item.Quantity,
+				domain.StockSourceOrderEdit, "Item added to order", id, now); err != nil {
+				return err
+			}
+
+			optionsRaw := "[]"
+			if len(itemOptions) > 0 {
+				data, err := json.Marshal(itemOptions)
+				if err != nil {
+					return fmt.Errorf("encode order item options: %w", err)
+				}
+				optionsRaw = string(data)
+			}
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO order_items (
+					id, order_id, product_id, variant_id, sku, name,
+					variant_label, variant_options_json, quantity, unit_price_cents
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.OrderID, item.ProductID, item.VariantID, item.SKU, item.Name,
+				item.VariantLabel, optionsRaw, item.Quantity, item.UnitPriceCents,
+			); err != nil {
+				return fmt.Errorf("add order item for SKU %q: %w", item.SKU, err)
+			}
+		}
+
+		// Recompute totals from the persisted lines plus the stored delivery fee.
+		var subtotal int64
+		if err := tx.QueryRowContext(ctx,
+			`SELECT COALESCE(SUM(quantity * unit_price_cents), 0) FROM order_items WHERE order_id = ?`,
+			id,
+		).Scan(&subtotal); err != nil {
+			return fmt.Errorf("sum order items: %w", err)
+		}
+		if order.DeliveryFeeCents > 0 && subtotal > math.MaxInt64-order.DeliveryFeeCents {
+			return fmt.Errorf("%w: order total overflow", domain.ErrInvalidOrder)
+		}
+		total := subtotal + order.DeliveryFeeCents
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE orders SET total_cents = ?, updated_at = ? WHERE id = ?`,
+			total, nowRaw, id,
+		); err != nil {
+			return fmt.Errorf("update order total: %w", err)
 		}
 
 		updated, err = getOrderByID(ctx, tx, id, true)
@@ -805,5 +1093,81 @@ func resolveOrderAddressTx(ctx context.Context, tx *sql.Tx, customerID string, r
 	if err != nil {
 		return nil, err
 	}
-	return &domain.OrderAddress{Label: label, Line1: line1, Line2: line2, Attributes: attrs}, nil
+	snapshot := &domain.OrderAddress{Label: label, Line1: line1, Line2: line2, Attributes: attrs}
+	if customerID != "" {
+		if err := saveManualAddressToCustomerTx(ctx, tx, customerID, snapshot); err != nil {
+			return nil, err
+		}
+	}
+	return snapshot, nil
+}
+
+// saveManualAddressToCustomerTx stores a manually entered order address under
+// the linked customer (deduplicated). The first address becomes default;
+// existing defaults are left untouched. The order still keeps its own frozen
+// snapshot in order_addresses.
+func saveManualAddressToCustomerTx(ctx context.Context, tx *sql.Tx, customerID string, addr *domain.OrderAddress) error {
+	existing, err := loadAddresses(ctx, tx, customerID)
+	if err != nil {
+		return err
+	}
+	desiredAttrs := make(map[string]string, len(addr.Attributes))
+	for _, attr := range addr.Attributes {
+		if value := strings.TrimSpace(attr.Value); value != "" {
+			desiredAttrs[attr.FieldID] = value
+		}
+	}
+	for _, candidate := range existing {
+		if strings.TrimSpace(candidate.Label) != strings.TrimSpace(addr.Label) ||
+			strings.TrimSpace(candidate.Line1) != strings.TrimSpace(addr.Line1) ||
+			strings.TrimSpace(candidate.Line2) != strings.TrimSpace(addr.Line2) ||
+			len(candidate.Attributes) != len(desiredAttrs) {
+			continue
+		}
+		matches := true
+		for fieldID, value := range desiredAttrs {
+			if candidate.Attributes[fieldID] != value {
+				matches = false
+				break
+			}
+		}
+		if matches {
+			return nil
+		}
+	}
+
+	now := time.Now().UTC()
+	nowRaw := formatTime(now)
+	var nextOrder int
+	if err := tx.QueryRowContext(ctx,
+		`SELECT COALESCE(MAX(sort_order) + 1, 0) FROM customer_addresses WHERE customer_id = ?`,
+		customerID,
+	).Scan(&nextOrder); err != nil {
+		return fmt.Errorf("next customer address order: %w", err)
+	}
+	addressID := uuid.NewString()
+	isDefault := len(existing) == 0
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO customer_addresses
+			(id, customer_id, label, line1, line2, is_default, sort_order, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+		addressID, customerID, strings.TrimSpace(addr.Label), strings.TrimSpace(addr.Line1),
+		strings.TrimSpace(addr.Line2), boolToInt(isDefault), nextOrder, nowRaw, nowRaw,
+	); err != nil {
+		return fmt.Errorf("save order address to customer: %w", err)
+	}
+	for fieldID, value := range desiredAttrs {
+		if _, err := tx.ExecContext(ctx,
+			`INSERT INTO address_attribute_values (address_id, field_id, value) VALUES (?, ?, ?)`,
+			addressID, fieldID, value,
+		); err != nil {
+			return fmt.Errorf("save customer address attribute: %w", err)
+		}
+	}
+	if _, err := tx.ExecContext(ctx,
+		`UPDATE customers SET updated_at = ? WHERE id = ?`, nowRaw, customerID,
+	); err != nil {
+		return fmt.Errorf("touch customer: %w", err)
+	}
+	return nil
 }

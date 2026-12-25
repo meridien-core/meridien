@@ -14,13 +14,14 @@ func TestOrdersCSVHeaderAndEscaping(t *testing.T) {
 	created := time.Date(2026, 3, 4, 5, 6, 7, 0, time.UTC)
 	orders := []domain.Order{
 		{
-			ID:         "order-1",
-			CustomerID: "",
-			ItemCount:  3,
-			TotalCents: 123456,
-			Status:     domain.OrderStatusPending,
-			Notes:      "deliver, \"upstairs\"\nring bell",
-			CreatedAt:  created,
+			ID:               "order-1",
+			CustomerID:       "",
+			ItemCount:        3,
+			TotalCents:       123456,
+			DeliveryFeeCents: 250,
+			Status:           domain.OrderStatusPending,
+			Notes:            "deliver, \"upstairs\"\nring bell",
+			CreatedAt:        created,
 		},
 	}
 
@@ -51,5 +52,8 @@ func TestOrdersCSVHeaderAndEscaping(t *testing.T) {
 	}
 	if row[7] != "deliver, \"upstairs\"\nring bell" {
 		t.Fatalf("notes not preserved: %q", row[7])
+	}
+	if rows[0][len(rows[0])-1] != "Delivery Fee" || row[len(row)-1] != "2.50" {
+		t.Fatalf("delivery fee column missing: header=%v row=%v", rows[0], row)
 	}
 }

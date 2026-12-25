@@ -1027,6 +1027,108 @@ func TestOrderDeliveryAddressSnapshots(t *testing.T) {
 	}
 }
 
+func TestOrderDeliveryFees(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.createProduct(t, "A-1", "Alpha", 100, 20)
+	line := []domain.OrderLine{{SKU: "A-1", Quantity: 2}}
+	address := &domain.OrderAddressRequest{Label: "Home", Line1: "1 Main St"}
+
+	// Negative fees and fees without an address are rejected.
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines: []domain.OrderLine{{SKU: "A-1", Quantity: 1}}, DeliveryFeeCents: -1, DeliveryAddress: address,
+	}); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("expected ErrInvalidOrder for negative fee, got %v", err)
+	}
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines: []domain.OrderLine{{SKU: "A-1", Quantity: 1}}, DeliveryFeeCents: 100,
+	}); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("expected ErrInvalidOrder for fee without address, got %v", err)
+	}
+
+	// A fee is added to the order total and stored on the order.
+	order, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID:       f.createCustomer(t, "Fee Buyer").ID,
+		Lines:            line,
+		DeliveryAddress:  address,
+		DeliveryFeeCents: 250,
+	})
+	if err != nil {
+		t.Fatalf("place order with fee: %v", err)
+	}
+	if order.DeliveryFeeCents != 250 || order.TotalCents != 450 {
+		t.Fatalf("expected fee 250 and total 450, got fee=%d total=%d", order.DeliveryFeeCents, order.TotalCents)
+	}
+	if order.DeliveryAddress == nil || order.DeliveryAddress.Line1 != "1 Main St" {
+		t.Fatalf("expected address snapshot on fee order: %+v", order.DeliveryAddress)
+	}
+
+	// Free delivery is the default for pickup orders with no address.
+	pickup, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{Lines: []domain.OrderLine{{SKU: "A-1", Quantity: 1}}})
+	if err != nil {
+		t.Fatalf("place pickup order: %v", err)
+	}
+	if pickup.DeliveryFeeCents != 0 || pickup.TotalCents != 100 {
+		t.Fatalf("expected free pickup order, got %+v", pickup)
+	}
+
+	// Pending orders can change or clear their fee; no-address orders reject positive fees.
+	updated, err := f.erp.UpdateOrderDeliveryFee(ctx, order.ID, 500)
+	if err != nil || updated.DeliveryFeeCents != 500 || updated.TotalCents != 700 {
+		t.Fatalf("update fee: %+v, %v", updated, err)
+	}
+	updated, err = f.erp.UpdateOrderDeliveryFee(ctx, order.ID, 0)
+	if err != nil || updated.DeliveryFeeCents != 0 || updated.TotalCents != 200 {
+		t.Fatalf("clear fee: %+v, %v", updated, err)
+	}
+	if _, err := f.erp.UpdateOrderDeliveryFee(ctx, pickup.ID, 100); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("expected ErrInvalidOrder for fee on pickup order, got %v", err)
+	}
+	if _, err := f.erp.UpdateOrderDeliveryFee(ctx, order.ID, 300); err != nil {
+		t.Fatalf("restore fee: %v", err)
+	}
+
+	// Clearing the delivery address clears the fee and adjusts the total.
+	cleared, err := f.erp.UpdateOrderAddress(ctx, order.ID, nil)
+	if err != nil || cleared.DeliveryAddress != nil || cleared.DeliveryFeeCents != 0 || cleared.TotalCents != 200 {
+		t.Fatalf("clear address should clear fee: %+v, %v", cleared, err)
+	}
+	if _, err := f.erp.UpdateOrderAddress(ctx, order.ID, address); err != nil {
+		t.Fatalf("restore address: %v", err)
+	}
+	if _, err := f.erp.UpdateOrderDeliveryFee(ctx, order.ID, 300); err != nil {
+		t.Fatalf("reapply fee: %v", err)
+	}
+
+	// Completing an order locks its fee; cancelling preserves fee and total history.
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusCompleted); err != nil {
+		t.Fatalf("complete order: %v", err)
+	}
+	if _, err := f.erp.UpdateOrderDeliveryFee(ctx, order.ID, 999); !errors.Is(err, domain.ErrOrderLocked) {
+		t.Fatalf("expected ErrOrderLocked editing completed order fee, got %v", err)
+	}
+	locked, _ := f.erp.GetOrder(ctx, order.ID)
+	if locked.DeliveryFeeCents != 300 || locked.TotalCents != 500 {
+		t.Fatalf("completed order fee changed: %+v", locked)
+	}
+
+	cancelledOrder, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines:            []domain.OrderLine{{SKU: "A-1", Quantity: 1}},
+		DeliveryAddress:  address,
+		DeliveryFeeCents: 150,
+	})
+	if err != nil {
+		t.Fatalf("place second fee order: %v", err)
+	}
+	cancelled, err := f.erp.UpdateOrderStatus(ctx, cancelledOrder.ID, domain.OrderStatusCancelled)
+	if err != nil || cancelled.DeliveryFeeCents != 150 || cancelled.TotalCents != 250 {
+		t.Fatalf("cancel should preserve fee history: %+v, %v", cancelled, err)
+	}
+	if _, err := f.erp.UpdateOrderDeliveryFee(ctx, cancelledOrder.ID, 0); !errors.Is(err, domain.ErrOrderLocked) {
+		t.Fatalf("expected ErrOrderLocked editing cancelled order fee, got %v", err)
+	}
+}
+
 func TestStructuredVariantsCatalogStockAndHistory(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
@@ -1369,6 +1471,9 @@ func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
 	historical, err := orders.GetByID(ctx, "o-1")
 	if err != nil {
 		t.Fatalf("get migrated order: %v", err)
+	}
+	if historical.DeliveryFeeCents != 0 || historical.TotalCents != 8400 {
+		t.Fatalf("legacy order should default to free delivery: %+v", historical)
 	}
 	if len(historical.Items) != 1 {
 		t.Fatalf("migrated order items: %+v", historical.Items)

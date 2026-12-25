@@ -205,10 +205,11 @@ func (a *App) PlaceOrder(input dto.PlaceOrderInput) (dto.OrderDTO, error) {
 		lines = append(lines, domain.OrderLine{SKU: line.SKU, Quantity: line.Quantity})
 	}
 	order, err := a.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
-		CustomerID:      input.CustomerID,
-		Notes:           input.Notes,
-		Lines:           lines,
-		DeliveryAddress: dto.OrderAddressRequestFromInput(input.DeliveryAddress),
+		CustomerID:       input.CustomerID,
+		Notes:            input.Notes,
+		Lines:            lines,
+		DeliveryAddress:  dto.OrderAddressRequestFromInput(input.DeliveryAddress),
+		DeliveryFeeCents: input.DeliveryFeeCents,
 	})
 	if err != nil {
 		return dto.OrderDTO{}, err
@@ -258,6 +259,18 @@ func (a *App) ClearOrderAddress(id string) (dto.OrderDTO, error) {
 		return dto.OrderDTO{}, err
 	}
 	order, err := a.erp.UpdateOrderAddress(ctx, id, nil)
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+func (a *App) UpdateOrderDeliveryFee(id string, deliveryFeeCents int64) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	order, err := a.erp.UpdateOrderDeliveryFee(ctx, id, deliveryFeeCents)
 	if err != nil {
 		return dto.OrderDTO{}, err
 	}

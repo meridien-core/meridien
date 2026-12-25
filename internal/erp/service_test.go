@@ -68,6 +68,9 @@ func (s *stubOrderRepo) SetCustomer(_ context.Context, orderID, customerID strin
 func (s *stubOrderRepo) SetAddress(_ context.Context, orderID string, req *domain.OrderAddressRequest) (*domain.Order, error) {
 	return &domain.Order{ID: orderID}, nil
 }
+func (s *stubOrderRepo) SetDeliveryFee(_ context.Context, orderID string, feeCents int64) (*domain.Order, error) {
+	return &domain.Order{ID: orderID, DeliveryFeeCents: feeCents}, nil
+}
 
 func TestPlaceOrderMergesLinesAndValidates(t *testing.T) {
 	ctx := context.Background()
@@ -86,6 +89,19 @@ func TestPlaceOrderMergesLinesAndValidates(t *testing.T) {
 	_, err = svc.PlaceOrder(ctx, domain.PlaceOrderCommand{Lines: []domain.OrderLine{{SKU: "  ", Quantity: 1}}})
 	if !errors.Is(err, domain.ErrInvalidSKU) {
 		t.Fatalf("blank sku: expected ErrInvalidSKU, got %v", err)
+	}
+	if _, err := svc.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines:            []domain.OrderLine{{SKU: "A", Quantity: 1}},
+		DeliveryFeeCents: -1,
+		DeliveryAddress:  &domain.OrderAddressRequest{Line1: "1 Main St"},
+	}); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("negative delivery fee: expected ErrInvalidOrder, got %v", err)
+	}
+	if _, err := svc.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines:            []domain.OrderLine{{SKU: "A", Quantity: 1}},
+		DeliveryFeeCents: 500,
+	}); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("delivery fee without address: expected ErrInvalidOrder, got %v", err)
 	}
 
 	order, err := svc.PlaceOrder(ctx, domain.PlaceOrderCommand{

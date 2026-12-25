@@ -29,6 +29,7 @@ const orderSelect = `
 		o.customer_id,
 		COALESCE(c.name, ''),
 		o.total_cents,
+		o.delivery_fee_cents,
 		o.status,
 		o.notes,
 		o.created_at,
@@ -62,7 +63,7 @@ func scanOrder(row rowScanner) (*domain.Order, error) {
 		addrAttrsRaw sql.NullString
 	)
 	if err := row.Scan(
-		&o.ID, &customerID, &o.CustomerName, &o.TotalCents, &status, &o.Notes,
+		&o.ID, &customerID, &o.CustomerName, &o.TotalCents, &o.DeliveryFeeCents, &status, &o.Notes,
 		&createdRaw, &updatedRaw, &o.ItemCount,
 		&addrLabel, &addrLine1, &addrLine2, &addrAttrsRaw,
 	); err != nil {
@@ -243,17 +244,25 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 		if err != nil {
 			return err
 		}
+		if cmd.DeliveryFeeCents < 0 {
+			return fmt.Errorf("%w: delivery fee cannot be negative", domain.ErrInvalidOrder)
+		}
+		if cmd.DeliveryFeeCents > 0 && addressSnapshot == nil {
+			return fmt.Errorf("%w: delivery fee requires a delivery address", domain.ErrInvalidOrder)
+		}
 
 		orderID := uuid.NewString()
 		order := &domain.Order{
-			ID:              orderID,
-			CustomerID:      customerID,
-			Status:          domain.OrderStatusPending,
-			Notes:           strings.TrimSpace(cmd.Notes),
-			Items:           make([]domain.OrderItem, 0, len(cmd.Lines)),
-			DeliveryAddress: addressSnapshot,
-			CreatedAt:       now,
-			UpdatedAt:       now,
+			ID:               orderID,
+			CustomerID:       customerID,
+			Status:           domain.OrderStatusPending,
+			Notes:            strings.TrimSpace(cmd.Notes),
+			Items:            make([]domain.OrderItem, 0, len(cmd.Lines)),
+			TotalCents:       cmd.DeliveryFeeCents,
+			DeliveryFeeCents: cmd.DeliveryFeeCents,
+			DeliveryAddress:  addressSnapshot,
+			CreatedAt:        now,
+			UpdatedAt:        now,
 		}
 
 		for _, line := range cmd.Lines {
@@ -330,10 +339,12 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 		}
 
 		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO orders (id, customer_id, total_cents, status, notes, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?)`,
-			order.ID, nullableString(order.CustomerID), order.TotalCents, string(order.Status),
-			order.Notes, nowRaw, nowRaw,
+			INSERT INTO orders (
+				id, customer_id, total_cents, delivery_fee_cents, status, notes, created_at, updated_at
+			)
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			order.ID, nullableString(order.CustomerID), order.TotalCents, order.DeliveryFeeCents,
+			string(order.Status), order.Notes, nowRaw, nowRaw,
 		); err != nil {
 			return fmt.Errorf("create order: %w", err)
 		}
@@ -434,6 +445,15 @@ func (r *OrderRepository) SetAddress(ctx context.Context, orderID string, req *d
 			if _, err := tx.ExecContext(ctx, `DELETE FROM order_addresses WHERE order_id = ?`, orderID); err != nil {
 				return fmt.Errorf("clear order address: %w", err)
 			}
+			// Delivery fees only apply when an address is present.
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE orders
+				SET total_cents = total_cents - delivery_fee_cents,
+				    delivery_fee_cents = 0,
+				    updated_at = ?
+				WHERE id = ?`, nowRaw, orderID); err != nil {
+				return fmt.Errorf("clear delivery fee: %w", err)
+			}
 		} else {
 			snapshot, err := resolveOrderAddressTx(ctx, tx, order.CustomerID, req)
 			if err != nil {
@@ -442,9 +462,48 @@ func (r *OrderRepository) SetAddress(ctx context.Context, orderID string, req *d
 			if err := writeOrderAddressTx(ctx, tx, orderID, snapshot, nowRaw); err != nil {
 				return err
 			}
+			if _, err := tx.ExecContext(ctx, `UPDATE orders SET updated_at = ? WHERE id = ?`, nowRaw, orderID); err != nil {
+				return fmt.Errorf("touch order: %w", err)
+			}
 		}
-		if _, err := tx.ExecContext(ctx, `UPDATE orders SET updated_at = ? WHERE id = ?`, nowRaw, orderID); err != nil {
-			return fmt.Errorf("touch order: %w", err)
+		updated, err = getOrderByID(ctx, tx, orderID, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// SetDeliveryFee replaces the delivery fee on a pending order. A fee requires
+// a delivery address; the order total is adjusted by the fee difference.
+func (r *OrderRepository) SetDeliveryFee(ctx context.Context, orderID string, feeCents int64) (*domain.Order, error) {
+	var updated *domain.Order
+	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
+		order, err := getOrderByID(ctx, tx, orderID, false)
+		if err != nil {
+			return err
+		}
+		if order.Status != domain.OrderStatusPending {
+			return fmt.Errorf("%w: cannot change the delivery fee of a %s order", domain.ErrOrderLocked, order.Status)
+		}
+		if feeCents < 0 {
+			return fmt.Errorf("%w: delivery fee cannot be negative", domain.ErrInvalidOrder)
+		}
+		if feeCents > 0 && order.DeliveryAddress == nil {
+			return fmt.Errorf("%w: delivery fee requires a delivery address", domain.ErrInvalidOrder)
+		}
+		subtotal := order.TotalCents - order.DeliveryFeeCents
+		if subtotal < 0 || feeCents > math.MaxInt64-subtotal {
+			return fmt.Errorf("%w: order total overflow", domain.ErrInvalidOrder)
+		}
+		newTotal := subtotal + feeCents
+		nowRaw := formatTime(time.Now().UTC())
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE orders
+			SET delivery_fee_cents = ?, total_cents = ?, updated_at = ?
+			WHERE id = ?`, feeCents, newTotal, nowRaw, orderID); err != nil {
+			return fmt.Errorf("update order delivery fee: %w", err)
 		}
 		updated, err = getOrderByID(ctx, tx, orderID, true)
 		return err

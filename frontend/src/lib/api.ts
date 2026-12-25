@@ -68,6 +68,8 @@ export const api = {
   updateOrderAddress: (id: string, input: OrderAddressInput) =>
     call<Order>('UpdateOrderAddress', id, input),
   clearOrderAddress: (id: string) => call<Order>('ClearOrderAddress', id),
+  updateOrderDeliveryFee: (id: string, deliveryFeeCents: number) =>
+    call<Order>('UpdateOrderDeliveryFee', id, deliveryFeeCents),
   listOrdersByCustomer: (customerId: string) =>
     call<Order[]>('ListOrdersByCustomer', customerId),
 

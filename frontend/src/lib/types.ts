@@ -111,6 +111,7 @@ export interface Order {
   customerName: string
   itemCount: number
   totalCents: number
+  deliveryFeeCents: number
   status: OrderStatus
   notes: string
   items: OrderItem[]
@@ -134,6 +135,7 @@ export interface PlaceOrderInput {
   notes: string
   lines: OrderLineInput[]
   deliveryAddress: OrderAddressInput | null
+  deliveryFeeCents: number
 }
 
 export type CustomerType = 'individual' | 'business'

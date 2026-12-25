@@ -54,17 +54,18 @@ const (
 // Order is a customer order with its line items snapshotted at checkout.
 // DeliveryAddress is an immutable snapshot captured when the address is chosen.
 type Order struct {
-	ID              string
-	CustomerID      string
-	CustomerName    string
-	ItemCount       int
-	TotalCents      int64
-	Status          OrderStatus
-	Notes           string
-	Items           []OrderItem
-	DeliveryAddress *OrderAddress
-	CreatedAt       time.Time
-	UpdatedAt       time.Time
+	ID               string
+	CustomerID       string
+	CustomerName     string
+	ItemCount        int
+	TotalCents       int64
+	DeliveryFeeCents int64
+	Status           OrderStatus
+	Notes            string
+	Items            []OrderItem
+	DeliveryAddress  *OrderAddress
+	CreatedAt        time.Time
+	UpdatedAt        time.Time
 }
 
 // OrderAddressAttribute is one custom address field value frozen onto an order.
@@ -120,10 +121,11 @@ type OrderItem struct {
 // PlaceOrderCommand is the intent passed into the order placement use case.
 // Callers submit only SKU and quantity; the catalog resolves all pricing.
 type PlaceOrderCommand struct {
-	CustomerID      string
-	Notes           string
-	Lines           []OrderLine
-	DeliveryAddress *OrderAddressRequest
+	CustomerID       string
+	Notes            string
+	Lines            []OrderLine
+	DeliveryAddress  *OrderAddressRequest
+	DeliveryFeeCents int64
 }
 
 // OrderLine is a requested product and quantity.

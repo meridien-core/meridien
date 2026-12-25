@@ -1195,7 +1195,10 @@ export default function ProductsPage() {
                 size="icon-sm"
                 title="Edit product"
                 aria-label={`Edit ${product.name}`}
-                onClick={() => setEditing(product)}
+                onClick={() => {
+                  setEditing(product)
+                  setFormOpen(true)
+                }}
               >
                 <Pencil className="h-4 w-4" />
               </Button>
@@ -1417,6 +1420,7 @@ export default function ProductsPage() {
 
       {formOpen && (
         <ProductFormDialog
+          key={editing?.id ?? 'new'}
           product={editing}
           currency={currency}
           onOpenChange={(open) => {

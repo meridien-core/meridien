@@ -4,8 +4,9 @@ import { useMemo, useState, type FormEvent } from 'react'
 import { api } from '../../lib/api'
 import { invalidateOrderData } from '../../lib/invalidate'
 import type { Product, ProductOption, ProductVariant } from '../../lib/types'
-import { formatMoney, shortId } from '../../lib/utils'
+import { cn, formatMoney, parseMoneyToCents, shortId } from '../../lib/utils'
 import { Field, LoadingState, ErrorState } from '../shared'
+import { DeliveryFeeControl } from './DeliveryFeeControl'
 import {
   OrderAddressPicker,
   selectionToInput,
@@ -71,7 +72,6 @@ function resolveVariant(product: Product | undefined, selections: Record<string,
 
 interface OptionChoice {
   value: string
-  disabled: boolean
   suffix: string
 }
 
@@ -92,7 +92,9 @@ function choicesForOption(
     const outOfStock = matching.every((variant) => variant.stockQty <= 0)
     choices.push({
       value,
-      disabled: isLast && outOfStock,
+      // Out-of-stock leaves stay selectable so the user can explicitly pick
+      // one and see the stock warning rather than having values disappear or
+      // appear disabled with no explanation.
       suffix: isLast && outOfStock ? ' — Out of stock' : '',
     })
   }
@@ -133,23 +135,47 @@ export function NewOrderDialog({
 
   const [customerId, setCustomerId] = useState(WALK_IN)
   const [addressSelection, setAddressSelection] = useState<OrderAddressSelection>({ mode: 'none' })
+  const [deliveryFeeEnabled, setDeliveryFeeEnabled] = useState(false)
+  const [deliveryFeeInput, setDeliveryFeeInput] = useState('')
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()])
   const [localError, setLocalError] = useState('')
 
   const selectedCustomer = customers.find((customer) => customer.id === customerId) ?? null
 
+  function resetDeliveryFee() {
+    setDeliveryFeeEnabled(false)
+    setDeliveryFeeInput('')
+  }
+
+  function handleAddressChange(next: OrderAddressSelection) {
+    setAddressSelection(next)
+    setLocalError('')
+    if (next.mode === 'none') resetDeliveryFee()
+  }
+
   function handleCustomerChange(nextId: string) {
     setCustomerId(nextId)
     if (nextId === WALK_IN) {
       setAddressSelection({ mode: 'none' })
+      resetDeliveryFee()
       return
     }
     const customer = customers.find((entry) => entry.id === nextId)
     const preferred =
       customer?.addresses.find((address) => address.isDefault) ?? customer?.addresses[0]
-    setAddressSelection(preferred ? { mode: 'saved', addressId: preferred.id } : { mode: 'none' })
+    if (preferred) {
+      setAddressSelection({ mode: 'saved', addressId: preferred.id })
+    } else {
+      setAddressSelection({ mode: 'none' })
+      resetDeliveryFee()
+    }
   }
+
+  const hasDeliveryAddress = addressSelection.mode !== 'none'
+  const parsedDeliveryFee =
+    hasDeliveryAddress && deliveryFeeEnabled ? parseMoneyToCents(deliveryFeeInput) : 0
+  const deliveryFeeCents = parsedDeliveryFee ?? 0
 
   const parsedLines = lines.map((line) => {
     const product = line.productId ? productByID.get(line.productId) : undefined
@@ -158,10 +184,11 @@ export function NewOrderDialog({
     const qty = /^\d+$/.test(rawQty) ? Number(rawQty) : 0
     return { line, product, variant, qty, valid: !!variant && qty > 0 }
   })
-  const previewTotal = parsedLines.reduce(
+  const previewSubtotal = parsedLines.reduce(
     (sum, entry) => sum + (entry.variant ? entry.variant.priceCents * entry.qty : 0),
     0,
   )
+  const previewTotal = previewSubtotal + deliveryFeeCents
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -169,6 +196,12 @@ export function NewOrderDialog({
       for (const entry of parsedLines) {
         if (!entry.product) throw new Error('Select a product for every line item.')
         if (!entry.variant) throw new Error(`Select all options for ${entry.product.name}.`)
+        if (entry.variant.stockQty <= 0) {
+          const label = entry.variant.label
+            ? `${entry.product.name} — ${entry.variant.label}`
+            : `${entry.product.name} (${entry.variant.sku})`
+          throw new Error(`${label} is out of stock.`)
+        }
         if (entry.qty <= 0) {
           throw new Error(`Enter a positive whole quantity for ${entry.variant.sku}.`)
         }
@@ -182,11 +215,15 @@ export function NewOrderDialog({
       }
       const addressError = validateOrderAddressSelection(addressSelection, addressFields)
       if (addressError) throw new Error(addressError)
+      if (hasDeliveryAddress && deliveryFeeEnabled && parsedDeliveryFee === null) {
+        throw new Error('Enter a valid delivery fee with up to 2 decimal places.')
+      }
       return api.placeOrder({
         customerId: customerId === WALK_IN ? '' : customerId,
         notes: notes.trim(),
         lines: parsedLines.map((entry) => ({ sku: entry.variant!.sku, quantity: entry.qty })),
         deliveryAddress: selectionToInput(addressSelection),
+        deliveryFeeCents,
       })
     },
     onSuccess: (order) => {
@@ -285,9 +322,26 @@ export function NewOrderDialog({
             <OrderAddressPicker
               customer={selectedCustomer}
               value={addressSelection}
-              onChange={setAddressSelection}
+              onChange={handleAddressChange}
               fields={addressFields}
             />
+            {hasDeliveryAddress && (
+              <DeliveryFeeControl
+                currency={currency}
+                enabled={deliveryFeeEnabled}
+                amount={deliveryFeeInput}
+                onEnabledChange={(enabled) => {
+                  setDeliveryFeeEnabled(enabled)
+                  if (!enabled) setDeliveryFeeInput('')
+                  setLocalError('')
+                }}
+                onAmountChange={(amount) => {
+                  setDeliveryFeeInput(amount)
+                  setLocalError('')
+                }}
+                idPrefix="new-order-delivery-fee"
+              />
+            )}
           </section>
 
           <div>
@@ -342,7 +396,7 @@ export function NewOrderDialog({
                       <div className="grid grid-cols-12 items-start gap-2">
                         <div className="col-span-12 flex flex-wrap gap-2 lg:col-span-7">
                           <Select
-                            value={line.productId || undefined}
+                            value={line.productId ?? ''}
                             onValueChange={(value) => selectProduct(line, value)}
                           >
                             <SelectTrigger
@@ -356,23 +410,27 @@ export function NewOrderDialog({
                                 const active = activeVariants(productOption)
                                 const totalStock = active.reduce((sum, v) => sum + v.stockQty, 0)
                                 const simple = productOption.options.length === 0
-                                // Structured products stay selectable so users can
-                                // reach their out-of-stock variant leaves; simple
-                                // products are their own single leaf.
+                                const simpleVariant = simple ? active[0] : undefined
+                                const hasActive = active.length > 0
                                 const outOfStock =
-                                  active.length === 0 || (simple && active[0].stockQty <= 0)
+                                  !hasActive ||
+                                  (simple && !!simpleVariant && simpleVariant.stockQty <= 0) ||
+                                  (!simple && totalStock <= 0)
+                                // Structured products and out-of-stock simple
+                                // products stay selectable so users can reach a
+                                // variant and see the clear out-of-stock error.
                                 return (
                                   <SelectItem
                                     key={productOption.id}
                                     value={productOption.id}
-                                    disabled={outOfStock}
+                                    disabled={!hasActive}
                                   >
                                     {productOption.name}
-                                    {simple && active[0] ? ` · ${active[0].sku}` : ''}
+                                    {simple && simpleVariant ? ` · ${simpleVariant.sku}` : ''}
                                     {outOfStock
                                       ? ' — Out of stock'
-                                      : simple
-                                        ? ` — ${formatMoney(active[0].priceCents, currency)} (${active[0].stockQty} in stock)`
+                                      : simple && simpleVariant
+                                        ? ` — ${formatMoney(simpleVariant.priceCents, currency)} (${simpleVariant.stockQty} in stock)`
                                         : ` — ${active.length} variant${active.length === 1 ? '' : 's'} (${totalStock} in stock)`}
                                   </SelectItem>
                                 )
@@ -390,8 +448,8 @@ export function NewOrderDialog({
                               )
                               return (
                                 <Select
-                                  key={option.key}
-                                  value={line.selections[option.key] || undefined}
+                                  key={`${product.id}:${option.key}:${optionIndex}`}
+                                  value={line.selections[option.key] ?? ''}
                                   onValueChange={(value) =>
                                     selectOption(line, product, optionIndex, value)
                                   }
@@ -404,11 +462,7 @@ export function NewOrderDialog({
                                   </SelectTrigger>
                                   <SelectContent>
                                     {choices.map((choice) => (
-                                      <SelectItem
-                                        key={choice.value}
-                                        value={choice.value}
-                                        disabled={choice.disabled}
-                                      >
+                                      <SelectItem key={choice.value} value={choice.value}>
                                         {choice.value}
                                         {choice.suffix}
                                       </SelectItem>
@@ -431,8 +485,16 @@ export function NewOrderDialog({
                             {variant ? formatMoney(lineTotal, currency) : '—'}
                           </span>
                           {variant && (
-                            <span className="max-w-full truncate font-mono text-[10px] text-muted-foreground">
-                              {variant.sku} · {variant.stockQty} in stock
+                            <span
+                              className={cn(
+                                'max-w-full truncate font-mono text-[10px]',
+                                variant.stockQty <= 0
+                                  ? 'font-semibold text-destructive'
+                                  : 'text-muted-foreground',
+                              )}
+                            >
+                              {variant.sku} ·{' '}
+                              {variant.stockQty <= 0 ? 'Out of stock' : `${variant.stockQty} in stock`}
                             </span>
                           )}
                         </div>
@@ -472,14 +534,42 @@ export function NewOrderDialog({
             )}
           </div>
 
-          <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-4 py-3">
-            <div>
-              <p className="text-sm font-medium">Estimated total</p>
-              <p className="text-xs text-muted-foreground">
-                Final prices are calculated by the server from the catalog.
-              </p>
+          <div className="rounded-lg border border-border bg-muted/40 px-4 py-3">
+            <div className="flex items-center justify-between gap-4">
+              <div>
+                <p className="text-sm font-medium">Estimated total</p>
+                <p className="text-xs text-muted-foreground">
+                  Final prices are calculated by the server from the catalog.
+                </p>
+              </div>
+              {!hasDeliveryAddress && (
+                <p className="text-lg font-semibold">{formatMoney(previewTotal, currency)}</p>
+              )}
             </div>
-            <p className="text-lg font-semibold">{formatMoney(previewTotal, currency)}</p>
+            {hasDeliveryAddress && (
+              <div className="mt-3 space-y-1.5 border-t border-border/70 pt-3 text-sm">
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-muted-foreground">Items subtotal</span>
+                  <span>{formatMoney(previewSubtotal, currency)}</span>
+                </div>
+                <div className="flex items-center justify-between gap-4">
+                  <span className="text-muted-foreground">Delivery fee</span>
+                  <span>
+                    {deliveryFeeEnabled
+                      ? parsedDeliveryFee === null
+                        ? '—'
+                        : formatMoney(deliveryFeeCents, currency)
+                      : 'Free'}
+                  </span>
+                </div>
+                <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-1.5">
+                  <span className="font-medium">Estimated total</span>
+                  <span className="text-lg font-semibold">
+                    {formatMoney(previewTotal, currency)}
+                  </span>
+                </div>
+              </div>
+            )}
           </div>
 
           <DialogFooter>

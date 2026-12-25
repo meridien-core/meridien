@@ -3,8 +3,9 @@ import { CheckCircle2, Clock, Loader2, MapPin, Pencil, RotateCcw, XCircle } from
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import { invalidateOrderData } from '../../lib/invalidate'
-import { formatDateTime, formatMoney, shortId } from '../../lib/utils'
+import { centsToInput, formatDateTime, formatMoney, parseMoneyToCents, shortId } from '../../lib/utils'
 import { ErrorState, LoadingState, StatusBadge } from '../shared'
+import { DeliveryFeeControl } from './DeliveryFeeControl'
 import { Button } from '../ui/button'
 import {
   Dialog,
@@ -42,6 +43,10 @@ export function OrderDetailDialog({
   const [addressEditing, setAddressEditing] = useState(false)
   const [addressSelection, setAddressSelection] = useState<OrderAddressSelection>({ mode: 'none' })
   const [addressError, setAddressError] = useState('')
+  const [feeEditing, setFeeEditing] = useState(false)
+  const [feeEnabled, setFeeEnabled] = useState(false)
+  const [feeInput, setFeeInput] = useState('')
+  const [feeError, setFeeError] = useState('')
 
   const orderQuery = useQuery({
     queryKey: ['order', orderId],
@@ -87,6 +92,7 @@ export function OrderDetailDialog({
       void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
       queryClient.setQueryData(['order', orderId], updated)
       setAddressEditing(false)
+      setFeeEditing(false)
       setAddressError('')
       toast({
         title: updated.deliveryAddress ? 'Delivery address updated' : 'Delivery address removed',
@@ -98,6 +104,28 @@ export function OrderDetailDialog({
     },
     onError: (error) => {
       toast({ title: 'Could not update address', description: (error as Error).message, variant: 'error' })
+    },
+  })
+
+  const feeMutation = useMutation({
+    mutationFn: (feeCents: number) => api.updateOrderDeliveryFee(orderId, feeCents),
+    onSuccess: (updated) => {
+      invalidateOrderData(queryClient)
+      queryClient.setQueryData(['order', orderId], updated)
+      void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
+      setFeeEditing(false)
+      setFeeError('')
+      toast({
+        title: updated.deliveryFeeCents > 0 ? 'Delivery fee updated' : 'Delivery set to free',
+        description:
+          updated.deliveryFeeCents > 0
+            ? `Order #${shortId(updated.id)} has a delivery fee of ${formatMoney(updated.deliveryFeeCents, currency)}.`
+            : `Order #${shortId(updated.id)} now has free delivery.`,
+        variant: 'success',
+      })
+    },
+    onError: (error) => {
+      toast({ title: 'Could not update delivery fee', description: (error as Error).message, variant: 'error' })
     },
   })
 
@@ -129,6 +157,8 @@ export function OrderDetailDialog({
     if (!order) return
     setAddressSelection(selectionFromOrderAddress(order.deliveryAddress, addressFields))
     setAddressError('')
+    setFeeEditing(false)
+    setFeeError('')
     setAddressEditing(true)
   }
 
@@ -140,6 +170,29 @@ export function OrderDetailDialog({
     }
     setAddressError('')
     addressMutation.mutate(addressSelection)
+  }
+
+  function startFeeEdit() {
+    if (!order) return
+    setFeeEnabled(order.deliveryFeeCents > 0)
+    setFeeInput(order.deliveryFeeCents > 0 ? centsToInput(order.deliveryFeeCents) : '')
+    setFeeError('')
+    setFeeEditing(true)
+  }
+
+  function saveFee() {
+    if (feeEnabled) {
+      const cents = parseMoneyToCents(feeInput)
+      if (cents === null) {
+        setFeeError('Enter a valid delivery fee with up to 2 decimal places.')
+        return
+      }
+      setFeeError('')
+      feeMutation.mutate(cents)
+      return
+    }
+    setFeeError('')
+    feeMutation.mutate(0)
   }
 
   return (
@@ -335,9 +388,105 @@ export function OrderDetailDialog({
                   ))}
                 </TableBody>
               </Table>
-              <div className="flex items-center justify-between border-t border-border bg-muted/30 px-4 py-3">
-                <span className="text-sm font-medium text-muted-foreground">Total</span>
-                <span className="text-base font-semibold">{formatMoney(order.totalCents, currency)}</span>
+              <div className="border-t border-border bg-muted/30 px-4 py-3">
+                <div className="space-y-1.5 text-sm">
+                  <div className="flex items-center justify-between gap-4">
+                    <span className="text-muted-foreground">Items subtotal</span>
+                    <span>
+                      {formatMoney(
+                        order.items.reduce(
+                          (sum, item) => sum + item.unitPriceCents * item.quantity,
+                          0,
+                        ),
+                        currency,
+                      )}
+                    </span>
+                  </div>
+                  {order.deliveryAddress && (
+                    <>
+                      <div className="flex items-center justify-between gap-4">
+                        <span className="text-muted-foreground">Delivery fee</span>
+                        <span className="flex items-center gap-1.5">
+                          <span>
+                            {order.deliveryFeeCents > 0
+                              ? formatMoney(order.deliveryFeeCents, currency)
+                              : 'Free'}
+                          </span>
+                          {order.status === 'pending' && !feeEditing && (
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="sm"
+                              onClick={startFeeEdit}
+                            >
+                              <Pencil className="h-3.5 w-3.5" />
+                              {order.deliveryFeeCents > 0 ? 'Edit fee' : 'Add fee'}
+                            </Button>
+                          )}
+                        </span>
+                      </div>
+                      {order.status !== 'pending' && (
+                        <p className="text-[11px] text-muted-foreground">
+                          Locked — completed and cancelled orders keep their delivery fee.
+                        </p>
+                      )}
+                      {feeEditing && order.status === 'pending' && (
+                        <div className="space-y-3 pt-1">
+                          <DeliveryFeeControl
+                            currency={currency}
+                            enabled={feeEnabled}
+                            amount={feeInput}
+                            onEnabledChange={(enabled) => {
+                              setFeeEnabled(enabled)
+                              if (!enabled) setFeeInput('')
+                              setFeeError('')
+                            }}
+                            onAmountChange={(amount) => {
+                              setFeeInput(amount)
+                              setFeeError('')
+                            }}
+                            disabled={feeMutation.isPending}
+                            idPrefix="order-delivery-fee"
+                          />
+                          {feeError && (
+                            <p className="text-xs font-medium text-destructive">{feeError}</p>
+                          )}
+                          <div className="flex flex-wrap justify-end gap-2">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={feeMutation.isPending}
+                              onClick={() => {
+                                setFeeEditing(false)
+                                setFeeError('')
+                              }}
+                            >
+                              Cancel
+                            </Button>
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={feeMutation.isPending}
+                              onClick={saveFee}
+                            >
+                              {feeMutation.isPending && (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              )}
+                              Save fee
+                            </Button>
+                          </div>
+                        </div>
+                      )}
+                    </>
+                  )}
+                  <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-1.5">
+                    <span className="text-sm font-medium text-muted-foreground">Total</span>
+                    <span className="text-base font-semibold">
+                      {formatMoney(order.totalCents, currency)}
+                    </span>
+                  </div>
+                </div>
               </div>
             </div>
 

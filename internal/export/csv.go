@@ -19,7 +19,7 @@ func OrdersCSV(orders []domain.Order, currency string) ([]byte, error) {
 
 	if err := w.Write([]string{
 		"Order ID", "Created At", "Status", "Customer", "Item Count", "Total", "Currency", "Notes",
-		"Delivery Label", "Delivery Address", "Delivery Line 2", "Delivery Details",
+		"Delivery Label", "Delivery Address", "Delivery Line 2", "Delivery Details", "Delivery Fee",
 	}); err != nil {
 		return nil, err
 	}
@@ -53,6 +53,7 @@ func OrdersCSV(orders []domain.Order, currency string) ([]byte, error) {
 			addressLine1,
 			addressLine2,
 			addressDetails,
+			formatCents(o.DeliveryFeeCents),
 		}
 		if err := w.Write(record); err != nil {
 			return nil, fmt.Errorf("write order row: %w", err)

@@ -249,17 +249,18 @@ func OrderAddressRequestFromInput(input *OrderAddressInput) *domain.OrderAddress
 }
 
 type OrderDTO struct {
-	ID              string           `json:"id"`
-	CustomerID      string           `json:"customerId"`
-	CustomerName    string           `json:"customerName"`
-	ItemCount       int              `json:"itemCount"`
-	TotalCents      int64            `json:"totalCents"`
-	Status          string           `json:"status"`
-	Notes           string           `json:"notes"`
-	Items           []OrderItemDTO   `json:"items"`
-	DeliveryAddress *OrderAddressDTO `json:"deliveryAddress"`
-	CreatedAt       string           `json:"createdAt"`
-	UpdatedAt       string           `json:"updatedAt"`
+	ID               string           `json:"id"`
+	CustomerID       string           `json:"customerId"`
+	CustomerName     string           `json:"customerName"`
+	ItemCount        int              `json:"itemCount"`
+	TotalCents       int64            `json:"totalCents"`
+	DeliveryFeeCents int64            `json:"deliveryFeeCents"`
+	Status           string           `json:"status"`
+	Notes            string           `json:"notes"`
+	Items            []OrderItemDTO   `json:"items"`
+	DeliveryAddress  *OrderAddressDTO `json:"deliveryAddress"`
+	CreatedAt        string           `json:"createdAt"`
+	UpdatedAt        string           `json:"updatedAt"`
 }
 
 func OrderFromDomain(o domain.Order) OrderDTO {
@@ -290,17 +291,18 @@ func OrderFromDomain(o domain.Order) OrderDTO {
 		itemCount = len(items)
 	}
 	return OrderDTO{
-		ID:              o.ID,
-		CustomerID:      o.CustomerID,
-		CustomerName:    o.CustomerName,
-		ItemCount:       itemCount,
-		TotalCents:      o.TotalCents,
-		Status:          string(o.Status),
-		Notes:           o.Notes,
-		Items:           items,
-		DeliveryAddress: OrderAddressFromDomain(o.DeliveryAddress),
-		CreatedAt:       formatTime(o.CreatedAt),
-		UpdatedAt:       formatTime(o.UpdatedAt),
+		ID:               o.ID,
+		CustomerID:       o.CustomerID,
+		CustomerName:     o.CustomerName,
+		ItemCount:        itemCount,
+		TotalCents:       o.TotalCents,
+		DeliveryFeeCents: o.DeliveryFeeCents,
+		Status:           string(o.Status),
+		Notes:            o.Notes,
+		Items:            items,
+		DeliveryAddress:  OrderAddressFromDomain(o.DeliveryAddress),
+		CreatedAt:        formatTime(o.CreatedAt),
+		UpdatedAt:        formatTime(o.UpdatedAt),
 	}
 }
 
@@ -323,10 +325,11 @@ type OrderLineInput struct {
 }
 
 type PlaceOrderInput struct {
-	CustomerID      string             `json:"customerId"`
-	Notes           string             `json:"notes"`
-	Lines           []OrderLineInput   `json:"lines"`
-	DeliveryAddress *OrderAddressInput `json:"deliveryAddress"`
+	CustomerID       string             `json:"customerId"`
+	Notes            string             `json:"notes"`
+	Lines            []OrderLineInput   `json:"lines"`
+	DeliveryAddress  *OrderAddressInput `json:"deliveryAddress"`
+	DeliveryFeeCents int64              `json:"deliveryFeeCents"`
 }
 
 // ─── Customers ───────────────────────────────────────────────────────────────

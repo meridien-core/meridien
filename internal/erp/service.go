@@ -289,6 +289,12 @@ func (s *Service) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderCommand) 
 	if len(cmd.Lines) == 0 {
 		return nil, fmt.Errorf("%w: order must have at least one line item", domain.ErrInvalidOrder)
 	}
+	if cmd.DeliveryFeeCents < 0 {
+		return nil, fmt.Errorf("%w: delivery fee cannot be negative", domain.ErrInvalidOrder)
+	}
+	if cmd.DeliveryFeeCents > 0 && cmd.DeliveryAddress == nil {
+		return nil, fmt.Errorf("%w: delivery fee requires a delivery address", domain.ErrInvalidOrder)
+	}
 
 	merged := make([]domain.OrderLine, 0, len(cmd.Lines))
 	index := make(map[string]int, len(cmd.Lines))
@@ -383,6 +389,18 @@ func (s *Service) UpdateOrderAddress(ctx context.Context, id string, req *domain
 		return nil, domain.ErrNotFound
 	}
 	return s.orders.SetAddress(ctx, strings.TrimSpace(id), req)
+}
+
+// UpdateOrderDeliveryFee changes the fee on a pending order that has a
+// delivery address. Clearing the address clears the fee.
+func (s *Service) UpdateOrderDeliveryFee(ctx context.Context, id string, feeCents int64) (*domain.Order, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, domain.ErrNotFound
+	}
+	if feeCents < 0 {
+		return nil, fmt.Errorf("%w: delivery fee cannot be negative", domain.ErrInvalidOrder)
+	}
+	return s.orders.SetDeliveryFee(ctx, strings.TrimSpace(id), feeCents)
 }
 
 // UpdateOrderStatus delegates to the transaction that validates transitions

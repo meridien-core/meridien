@@ -202,6 +202,15 @@ func (s *Service) UpdateOrderCustomer(ctx context.Context, id, customerID string
 	return s.orders.SetCustomer(ctx, strings.TrimSpace(id), strings.TrimSpace(customerID))
 }
 
+// UpdateOrderAddress sets the delivery address snapshot for a pending order.
+// A nil request clears the delivery address.
+func (s *Service) UpdateOrderAddress(ctx context.Context, id string, req *domain.OrderAddressRequest) (*domain.Order, error) {
+	if strings.TrimSpace(id) == "" {
+		return nil, domain.ErrNotFound
+	}
+	return s.orders.SetAddress(ctx, strings.TrimSpace(id), req)
+}
+
 // UpdateOrderStatus delegates to the transaction that validates transitions
 // and restores stock exactly once when a pending order is cancelled.
 func (s *Service) UpdateOrderStatus(ctx context.Context, id string, status domain.OrderStatus) (*domain.Order, error) {

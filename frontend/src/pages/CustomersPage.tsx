@@ -1,7 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Building2,
-  CheckSquare,
   Eye,
   Loader2,
   Mail,
@@ -29,6 +28,7 @@ import type {
 } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { formatDate, formatDateTime, formatMoney, initials, shortId } from '../lib/utils'
+import { DynamicAddressField } from '../components/address/DynamicAddressField'
 import { OrderDetailDialog } from '../components/orders/OrderDetailDialog'
 import { EmptyState, ErrorState, Field, LoadingState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
 import { Badge } from '../components/ui/badge'
@@ -43,7 +43,6 @@ import {
   DialogTitle,
 } from '../components/ui/dialog'
 import { Input, Textarea } from '../components/ui/input'
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { useToast } from '../components/ui/toast'
 import { cn } from '../lib/utils'
@@ -82,97 +81,6 @@ function draftFromCustomer(customer: Customer | null): AddressDraft[] {
     isDefault: address.isDefault,
     attributes: { ...address.attributes },
   }))
-}
-
-function AddressFieldInput({
-  def,
-  value,
-  onChange,
-}: {
-  def: AddressFieldDefinition
-  value: string
-  onChange: (value: string) => void
-}) {
-  const id = `address-field-${def.id}`
-  const label = `${def.name}${def.required ? ' *' : ''}`
-
-  if (def.fieldType === 'checkbox') {
-    const checked = value === 'true'
-    return (
-      <label
-        htmlFor={id}
-        className="flex cursor-pointer items-center justify-between gap-3 self-end rounded-[12px] border border-border bg-card px-3.5 py-2.5"
-      >
-        <span className="flex items-center gap-2 text-sm font-medium">
-          <CheckSquare className="h-3.5 w-3.5 text-muted-foreground" />
-          {label}
-        </span>
-        <input
-          id={id}
-          type="checkbox"
-          checked={checked}
-          onChange={(e) => onChange(e.target.checked ? 'true' : '')}
-          className="h-4 w-4 accent-[var(--primary)]"
-        />
-      </label>
-    )
-  }
-
-  if (def.fieldType === 'textarea') {
-    return (
-      <Field label={label} htmlFor={id} className="sm:col-span-2">
-        <Textarea
-          id={id}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-          rows={2}
-          maxLength={2000}
-          placeholder={`Enter ${def.name.toLowerCase()}`}
-        />
-      </Field>
-    )
-  }
-
-  if (def.fieldType === 'dropdown') {
-    const UNSET = '__unset__'
-    return (
-      <Field label={label} htmlFor={id}>
-        <Select
-          value={value || UNSET}
-          onValueChange={(next) => onChange(next === UNSET ? '' : next)}
-        >
-          <SelectTrigger id={id}>
-            <SelectValue placeholder="Select…" />
-          </SelectTrigger>
-          <SelectContent>
-            {!def.required && (
-              <SelectItem value={UNSET}>
-                <span className="text-muted-foreground">Not set</span>
-              </SelectItem>
-            )}
-            {def.options.map((option) => (
-              <SelectItem key={option} value={option}>
-                {option}
-              </SelectItem>
-            ))}
-          </SelectContent>
-        </Select>
-      </Field>
-    )
-  }
-
-  return (
-    <Field label={label} htmlFor={id}>
-      <Input
-        id={id}
-        value={value}
-        onChange={(e) => onChange(e.target.value)}
-        inputMode={def.fieldType === 'number' ? 'decimal' : undefined}
-        maxLength={def.fieldType === 'number' ? 50 : 255}
-        placeholder={`Enter ${def.name.toLowerCase()}`}
-      />
-    </Field>
-  )
 }
 
 function AddressEditorCard({
@@ -266,7 +174,7 @@ function AddressEditorCard({
       {fields.length > 0 && (
         <div className="grid gap-3 sm:grid-cols-2">
           {fields.map((def) => (
-            <AddressFieldInput
+            <DynamicAddressField
               key={def.id}
               def={def}
               value={address.attributes[def.id] ?? ''}

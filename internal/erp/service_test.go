@@ -64,6 +64,9 @@ func (s *stubOrderRepo) UpdateStatus(_ context.Context, _ string, status domain.
 func (s *stubOrderRepo) SetCustomer(_ context.Context, orderID, customerID string) (*domain.Order, error) {
 	return &domain.Order{ID: orderID, CustomerID: customerID}, nil
 }
+func (s *stubOrderRepo) SetAddress(_ context.Context, orderID string, req *domain.OrderAddressRequest) (*domain.Order, error) {
+	return &domain.Order{ID: orderID}, nil
+}
 
 func TestPlaceOrderMergesLinesAndValidates(t *testing.T) {
 	ctx := context.Background()

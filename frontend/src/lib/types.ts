@@ -41,6 +41,27 @@ export interface OrderItem {
   unitPriceCents: number
 }
 
+export interface OrderAddressAttribute {
+  fieldId: string
+  name: string
+  value: string
+}
+
+export interface OrderAddress {
+  label: string
+  line1: string
+  line2: string
+  attributes: OrderAddressAttribute[]
+}
+
+export interface OrderAddressInput {
+  addressId: string
+  label: string
+  line1: string
+  line2: string
+  attributes: Record<string, string>
+}
+
 export interface Order {
   id: string
   customerId: string
@@ -50,6 +71,7 @@ export interface Order {
   status: OrderStatus
   notes: string
   items: OrderItem[]
+  deliveryAddress: OrderAddress | null
   createdAt: string
   updatedAt: string
 }
@@ -68,6 +90,7 @@ export interface PlaceOrderInput {
   customerId: string
   notes: string
   lines: OrderLineInput[]
+  deliveryAddress: OrderAddressInput | null
 }
 
 export type CustomerType = 'individual' | 'business'

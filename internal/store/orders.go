@@ -3,9 +3,11 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math"
+	"strconv"
 	"strings"
 	"time"
 
@@ -31,9 +33,14 @@ const orderSelect = `
 		o.notes,
 		o.created_at,
 		o.updated_at,
-		COALESCE((SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id), 0) AS item_count
+		COALESCE((SELECT COUNT(*) FROM order_items oi WHERE oi.order_id = o.id), 0) AS item_count,
+		oa.label,
+		oa.line1,
+		oa.line2,
+		oa.attributes
 	FROM orders o
-	LEFT JOIN customers c ON c.id = o.customer_id`
+	LEFT JOIN customers c ON c.id = o.customer_id
+	LEFT JOIN order_addresses oa ON oa.order_id = o.id`
 
 const orderItemsSelect = `
 	SELECT id, order_id, product_id, sku, name, quantity, unit_price_cents
@@ -43,15 +50,20 @@ const orderItemsSelect = `
 
 func scanOrder(row rowScanner) (*domain.Order, error) {
 	var (
-		o          domain.Order
-		customerID sql.NullString
-		status     string
-		createdRaw string
-		updatedRaw string
+		o            domain.Order
+		customerID   sql.NullString
+		status       string
+		createdRaw   string
+		updatedRaw   string
+		addrLabel    sql.NullString
+		addrLine1    sql.NullString
+		addrLine2    sql.NullString
+		addrAttrsRaw sql.NullString
 	)
 	if err := row.Scan(
 		&o.ID, &customerID, &o.CustomerName, &o.TotalCents, &status, &o.Notes,
 		&createdRaw, &updatedRaw, &o.ItemCount,
+		&addrLabel, &addrLine1, &addrLine2, &addrAttrsRaw,
 	); err != nil {
 		return nil, err
 	}
@@ -59,6 +71,23 @@ func scanOrder(row rowScanner) (*domain.Order, error) {
 	o.Status = domain.OrderStatus(status)
 	o.CreatedAt = parseTime(createdRaw)
 	o.UpdatedAt = parseTime(updatedRaw)
+	if addrLine1.Valid {
+		attrs := make([]domain.OrderAddressAttribute, 0)
+		if addrAttrsRaw.Valid && strings.TrimSpace(addrAttrsRaw.String) != "" {
+			if err := json.Unmarshal([]byte(addrAttrsRaw.String), &attrs); err != nil {
+				return nil, fmt.Errorf("decode order address attributes: %w", err)
+			}
+			if attrs == nil {
+				attrs = make([]domain.OrderAddressAttribute, 0)
+			}
+		}
+		o.DeliveryAddress = &domain.OrderAddress{
+			Label:      addrLabel.String,
+			Line1:      addrLine1.String,
+			Line2:      addrLine2.String,
+			Attributes: attrs,
+		}
+	}
 	return &o, nil
 }
 
@@ -196,15 +225,21 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 			}
 		}
 
+		addressSnapshot, err := resolveOrderAddressTx(ctx, tx, customerID, cmd.DeliveryAddress)
+		if err != nil {
+			return err
+		}
+
 		orderID := uuid.NewString()
 		order := &domain.Order{
-			ID:         orderID,
-			CustomerID: customerID,
-			Status:     domain.OrderStatusPending,
-			Notes:      strings.TrimSpace(cmd.Notes),
-			Items:      make([]domain.OrderItem, 0, len(cmd.Lines)),
-			CreatedAt:  now,
-			UpdatedAt:  now,
+			ID:              orderID,
+			CustomerID:      customerID,
+			Status:          domain.OrderStatusPending,
+			Notes:           strings.TrimSpace(cmd.Notes),
+			Items:           make([]domain.OrderItem, 0, len(cmd.Lines)),
+			DeliveryAddress: addressSnapshot,
+			CreatedAt:       now,
+			UpdatedAt:       now,
 		}
 
 		for _, line := range cmd.Lines {
@@ -285,6 +320,12 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 			}
 		}
 
+		if addressSnapshot != nil {
+			if err := writeOrderAddressTx(ctx, tx, orderID, addressSnapshot, nowRaw); err != nil {
+				return err
+			}
+		}
+
 		loaded, err := getOrderByID(ctx, tx, orderID, true)
 		if err != nil {
 			return err
@@ -326,6 +367,46 @@ func (r *OrderRepository) SetCustomer(ctx context.Context, orderID, customerID s
 			return fmt.Errorf("update order customer: %w", err)
 		}
 		var err error
+		updated, err = getOrderByID(ctx, tx, orderID, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// SetAddress replaces the order's delivery address snapshot while the order is
+// pending. Completed and cancelled orders are locked and keep their snapshot.
+// A nil request clears the delivery address.
+func (r *OrderRepository) SetAddress(ctx context.Context, orderID string, req *domain.OrderAddressRequest) (*domain.Order, error) {
+	var updated *domain.Order
+	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
+		order, err := getOrderByID(ctx, tx, orderID, false)
+		if err != nil {
+			return err
+		}
+		if order.Status != domain.OrderStatusPending {
+			return fmt.Errorf("%w: cannot change the delivery address of a %s order", domain.ErrOrderLocked, order.Status)
+		}
+
+		nowRaw := formatTime(time.Now().UTC())
+		if req == nil {
+			if _, err := tx.ExecContext(ctx, `DELETE FROM order_addresses WHERE order_id = ?`, orderID); err != nil {
+				return fmt.Errorf("clear order address: %w", err)
+			}
+		} else {
+			snapshot, err := resolveOrderAddressTx(ctx, tx, order.CustomerID, req)
+			if err != nil {
+				return err
+			}
+			if err := writeOrderAddressTx(ctx, tx, orderID, snapshot, nowRaw); err != nil {
+				return err
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `UPDATE orders SET updated_at = ? WHERE id = ?`, nowRaw, orderID); err != nil {
+			return fmt.Errorf("touch order: %w", err)
+		}
 		updated, err = getOrderByID(ctx, tx, orderID, true)
 		return err
 	})
@@ -390,4 +471,231 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 		return nil, err
 	}
 	return updated, nil
+}
+
+// ─── Order delivery address helpers ──────────────────────────────────────────
+
+func writeOrderAddressTx(ctx context.Context, tx *sql.Tx, orderID string, addr *domain.OrderAddress, nowRaw string) error {
+	attrs := addr.Attributes
+	if attrs == nil {
+		attrs = make([]domain.OrderAddressAttribute, 0)
+	}
+	data, err := json.Marshal(attrs)
+	if err != nil {
+		return fmt.Errorf("encode order address attributes: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO order_addresses (order_id, label, line1, line2, attributes, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?, ?, ?)
+		ON CONFLICT(order_id) DO UPDATE SET
+			label = excluded.label,
+			line1 = excluded.line1,
+			line2 = excluded.line2,
+			attributes = excluded.attributes,
+			updated_at = excluded.updated_at`,
+		orderID, addr.Label, addr.Line1, addr.Line2, string(data), nowRaw, nowRaw,
+	); err != nil {
+		return fmt.Errorf("write order address: %w", err)
+	}
+	return nil
+}
+
+func listAddressFieldsTx(ctx context.Context, tx *sql.Tx) ([]domain.AddressFieldDefinition, error) {
+	rows, err := tx.QueryContext(ctx,
+		`SELECT `+addressFieldColumns+` FROM address_field_definitions ORDER BY sort_order ASC, created_at ASC`)
+	if err != nil {
+		return nil, fmt.Errorf("list address fields: %w", err)
+	}
+	defer rows.Close()
+	defs := make([]domain.AddressFieldDefinition, 0)
+	for rows.Next() {
+		f, err := scanAddressField(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan address field: %w", err)
+		}
+		defs = append(defs, *f)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate address fields: %w", err)
+	}
+	return defs, nil
+}
+
+func orderAttrTruthy(value string) bool {
+	switch strings.ToLower(strings.TrimSpace(value)) {
+	case "true", "1", "yes", "on":
+		return true
+	}
+	return false
+}
+
+func validateOrderFieldValue(def domain.AddressFieldDefinition, value string) error {
+	switch def.FieldType {
+	case domain.AddressFieldText:
+		if len(value) > 255 {
+			return fmt.Errorf("%w: %s must be at most 255 characters", domain.ErrInvalidAddress, def.Name)
+		}
+	case domain.AddressFieldTextarea:
+		if len(value) > 2000 {
+			return fmt.Errorf("%w: %s must be at most 2000 characters", domain.ErrInvalidAddress, def.Name)
+		}
+	case domain.AddressFieldNumber:
+		if _, err := strconv.ParseFloat(value, 64); err != nil {
+			return fmt.Errorf("%w: %s must be a number", domain.ErrInvalidAddress, def.Name)
+		}
+	case domain.AddressFieldDropdown:
+		valid := false
+		for _, option := range def.Options {
+			if option == value {
+				valid = true
+				break
+			}
+		}
+		if !valid {
+			return fmt.Errorf("%w: %s has an invalid option", domain.ErrInvalidAddress, def.Name)
+		}
+	case domain.AddressFieldCheckbox:
+		if value != "true" {
+			return fmt.Errorf("%w: %s must be true or false", domain.ErrInvalidAddress, def.Name)
+		}
+	default:
+		return fmt.Errorf("%w: unsupported field type", domain.ErrInvalidAddressField)
+	}
+	return nil
+}
+
+func orderAddressAttributes(defs []domain.AddressFieldDefinition, values map[string]string) ([]domain.OrderAddressAttribute, error) {
+	byID := make(map[string]domain.AddressFieldDefinition, len(defs))
+	for _, def := range defs {
+		byID[def.ID] = def
+	}
+	normalized := make(map[string]string, len(values))
+	for fieldID, raw := range values {
+		def, ok := byID[fieldID]
+		if !ok {
+			return nil, fmt.Errorf("%w: unknown address field", domain.ErrInvalidAddress)
+		}
+		value := strings.TrimSpace(raw)
+		if def.FieldType == domain.AddressFieldCheckbox {
+			if orderAttrTruthy(value) {
+				value = "true"
+			} else {
+				value = ""
+			}
+		}
+		if value == "" {
+			continue
+		}
+		if err := validateOrderFieldValue(def, value); err != nil {
+			return nil, err
+		}
+		normalized[fieldID] = value
+	}
+	for _, def := range defs {
+		if !def.Enabled || !def.Required {
+			continue
+		}
+		value := normalized[def.ID]
+		if def.FieldType == domain.AddressFieldCheckbox {
+			if value != "true" {
+				return nil, fmt.Errorf("%w: %s is required", domain.ErrInvalidAddress, def.Name)
+			}
+			continue
+		}
+		if value == "" {
+			return nil, fmt.Errorf("%w: %s is required", domain.ErrInvalidAddress, def.Name)
+		}
+	}
+	attrs := make([]domain.OrderAddressAttribute, 0, len(normalized))
+	for _, def := range defs {
+		if value := normalized[def.ID]; value != "" {
+			attrs = append(attrs, domain.OrderAddressAttribute{
+				FieldID: def.ID,
+				Name:    def.Name,
+				Value:   value,
+			})
+		}
+	}
+	return attrs, nil
+}
+
+func resolveOrderAddressTx(ctx context.Context, tx *sql.Tx, customerID string, req *domain.OrderAddressRequest) (*domain.OrderAddress, error) {
+	if req == nil {
+		return nil, nil
+	}
+	defs, err := listAddressFieldsTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+
+	addressID := strings.TrimSpace(req.AddressID)
+	if addressID != "" {
+		if customerID == "" {
+			return nil, fmt.Errorf("%w: a saved delivery address requires a customer", domain.ErrInvalidAddress)
+		}
+		var label, line1, line2 string
+		err := tx.QueryRowContext(ctx,
+			`SELECT label, line1, line2 FROM customer_addresses WHERE id = ? AND customer_id = ?`,
+			addressID, customerID,
+		).Scan(&label, &line1, &line2)
+		if errors.Is(err, sql.ErrNoRows) {
+			return nil, fmt.Errorf("%w: saved delivery address not found for this customer", domain.ErrInvalidAddress)
+		}
+		if err != nil {
+			return nil, fmt.Errorf("load customer address: %w", err)
+		}
+		values := make(map[string]string)
+		rows, err := tx.QueryContext(ctx,
+			`SELECT field_id, value FROM address_attribute_values WHERE address_id = ? AND value <> ''`, addressID)
+		if err != nil {
+			return nil, fmt.Errorf("load customer address attributes: %w", err)
+		}
+		for rows.Next() {
+			var fieldID, value string
+			if err := rows.Scan(&fieldID, &value); err != nil {
+				rows.Close()
+				return nil, fmt.Errorf("scan customer address attribute: %w", err)
+			}
+			values[fieldID] = value
+		}
+		if err := rows.Err(); err != nil {
+			rows.Close()
+			return nil, fmt.Errorf("iterate customer address attributes: %w", err)
+		}
+		if err := rows.Close(); err != nil {
+			return nil, fmt.Errorf("close customer address attributes: %w", err)
+		}
+		attrs := make([]domain.OrderAddressAttribute, 0)
+		for _, def := range defs {
+			if value := strings.TrimSpace(values[def.ID]); value != "" {
+				attrs = append(attrs, domain.OrderAddressAttribute{
+					FieldID: def.ID,
+					Name:    def.Name,
+					Value:   value,
+				})
+			}
+		}
+		return &domain.OrderAddress{Label: label, Line1: line1, Line2: line2, Attributes: attrs}, nil
+	}
+
+	label := strings.TrimSpace(req.Label)
+	line1 := strings.TrimSpace(req.Line1)
+	line2 := strings.TrimSpace(req.Line2)
+	if len(label) > 100 {
+		return nil, fmt.Errorf("%w: address label must be at most 100 characters", domain.ErrInvalidAddress)
+	}
+	if line1 == "" {
+		return nil, fmt.Errorf("%w: address line 1 is required", domain.ErrInvalidAddress)
+	}
+	if len(line1) > 255 {
+		return nil, fmt.Errorf("%w: address line 1 must be at most 255 characters", domain.ErrInvalidAddress)
+	}
+	if len(line2) > 255 {
+		return nil, fmt.Errorf("%w: address line 2 must be at most 255 characters", domain.ErrInvalidAddress)
+	}
+	attrs, err := orderAddressAttributes(defs, req.Attributes)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.OrderAddress{Label: label, Line1: line1, Line2: line2, Attributes: attrs}, nil
 }

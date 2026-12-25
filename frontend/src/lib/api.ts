@@ -4,6 +4,7 @@ import type {
   CustomerInput,
   DatabaseInfo,
   Order,
+  OrderAddressInput,
   OrderPage,
   Overview,
   PlaceOrderInput,
@@ -62,6 +63,9 @@ export const api = {
     call<Order>('UpdateOrderStatus', id, status),
   updateOrderCustomer: (id: string, customerId: string) =>
     call<Order>('UpdateOrderCustomer', id, customerId),
+  updateOrderAddress: (id: string, input: OrderAddressInput) =>
+    call<Order>('UpdateOrderAddress', id, input),
+  clearOrderAddress: (id: string) => call<Order>('ClearOrderAddress', id),
   listOrdersByCustomer: (customerId: string) =>
     call<Order[]>('ListOrdersByCustomer', customerId),
 

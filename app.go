@@ -206,9 +206,10 @@ func (a *App) PlaceOrder(input dto.PlaceOrderInput) (dto.OrderDTO, error) {
 		lines = append(lines, domain.OrderLine{SKU: line.SKU, Quantity: line.Quantity})
 	}
 	order, err := a.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
-		CustomerID: input.CustomerID,
-		Notes:      input.Notes,
-		Lines:      lines,
+		CustomerID:      input.CustomerID,
+		Notes:           input.Notes,
+		Lines:           lines,
+		DeliveryAddress: dto.OrderAddressRequestFromInput(input.DeliveryAddress),
 	})
 	if err != nil {
 		return dto.OrderDTO{}, err
@@ -234,6 +235,30 @@ func (a *App) UpdateOrderCustomer(id, customerID string) (dto.OrderDTO, error) {
 		return dto.OrderDTO{}, err
 	}
 	order, err := a.erp.UpdateOrderCustomer(ctx, id, customerID)
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+func (a *App) UpdateOrderAddress(id string, input dto.OrderAddressInput) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	order, err := a.erp.UpdateOrderAddress(ctx, id, dto.OrderAddressRequestFromInput(&input))
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+func (a *App) ClearOrderAddress(id string) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, err
+	}
+	order, err := a.erp.UpdateOrderAddress(ctx, id, nil)
 	if err != nil {
 		return dto.OrderDTO{}, err
 	}

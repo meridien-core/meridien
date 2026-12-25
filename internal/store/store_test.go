@@ -781,3 +781,219 @@ func TestAddressFieldValidation(t *testing.T) {
 		t.Fatalf("valid attributes rejected: %+v, %v", g, err)
 	}
 }
+
+func TestOrderDeliveryAddressSnapshots(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.createProduct(t, "A-1", "Alpha", 100, 20)
+	logLine := func() []domain.OrderLine { return []domain.OrderLine{{SKU: "A-1", Quantity: 1}} }
+
+	fields, err := f.fields.List(ctx)
+	if err != nil {
+		t.Fatalf("list fields: %v", err)
+	}
+	city := findField(t, fields, "City")
+	zone, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "Zone", FieldType: domain.AddressFieldDropdown, Required: true, Enabled: true,
+		Options: []string{"North", "South"},
+	})
+	if err != nil {
+		t.Fatalf("create zone field: %v", err)
+	}
+
+	cust, err := f.customerSvc.Create(ctx, &domain.Customer{
+		Name: "Dana",
+		Addresses: []domain.CustomerAddress{
+			{
+				Label: "Home", Line1: "1 Home St", Line2: "Near park", IsDefault: true,
+				Attributes: map[string]string{city.ID: "Cairo", zone.ID: "North"},
+			},
+			{
+				Label: "Shop", Line1: "2 Shop St",
+				Attributes: map[string]string{city.ID: "Giza", zone.ID: "South"},
+			},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create customer: %v", err)
+	}
+	other, err := f.customerSvc.Create(ctx, &domain.Customer{
+		Name: "Other", Addresses: []domain.CustomerAddress{{
+			Line1: "9 Other St", Attributes: map[string]string{zone.ID: "North"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("create other customer: %v", err)
+	}
+	home, shop := cust.Addresses[0], cust.Addresses[1]
+
+	// Two orders for the same customer can snapshot two different saved addresses.
+	orderHome, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: cust.ID, Lines: logLine(),
+		DeliveryAddress: &domain.OrderAddressRequest{AddressID: home.ID},
+	})
+	if err != nil {
+		t.Fatalf("place order with home address: %v", err)
+	}
+	orderShop, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: cust.ID, Lines: logLine(),
+		DeliveryAddress: &domain.OrderAddressRequest{AddressID: shop.ID},
+	})
+	if err != nil {
+		t.Fatalf("place order with shop address: %v", err)
+	}
+	if orderHome.DeliveryAddress == nil || orderHome.DeliveryAddress.Label != "Home" ||
+		orderHome.DeliveryAddress.Line1 != "1 Home St" || orderHome.DeliveryAddress.Line2 != "Near park" {
+		t.Fatalf("unexpected home snapshot: %+v", orderHome.DeliveryAddress)
+	}
+	if len(orderHome.DeliveryAddress.Attributes) != 2 ||
+		orderHome.DeliveryAddress.Attributes[0].Name != "City" ||
+		orderHome.DeliveryAddress.Attributes[0].Value != "Cairo" ||
+		orderHome.DeliveryAddress.Attributes[1].Name != "Zone" ||
+		orderHome.DeliveryAddress.Attributes[1].Value != "North" {
+		t.Fatalf("unexpected home attributes snapshot: %+v", orderHome.DeliveryAddress.Attributes)
+	}
+	if orderShop.DeliveryAddress == nil || orderShop.DeliveryAddress.Label != "Shop" ||
+		orderShop.DeliveryAddress.Line1 != "2 Shop St" ||
+		orderShop.DeliveryAddress.Attributes[1].Value != "South" {
+		t.Fatalf("unexpected shop snapshot: %+v", orderShop.DeliveryAddress)
+	}
+
+	// Walk-in orders work without an address.
+	walkIn, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{Lines: logLine()})
+	if err != nil {
+		t.Fatalf("place walk-in order: %v", err)
+	}
+	if walkIn.DeliveryAddress != nil {
+		t.Fatalf("expected no walk-in address, got %+v", walkIn.DeliveryAddress)
+	}
+
+	// Saved addresses must belong to the order's customer.
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: cust.ID, Lines: logLine(),
+		DeliveryAddress: &domain.OrderAddressRequest{AddressID: "missing"},
+	}); !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("expected ErrInvalidAddress for missing saved address, got %v", err)
+	}
+	otherAddr := other.Addresses[0]
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: cust.ID, Lines: logLine(),
+		DeliveryAddress: &domain.OrderAddressRequest{AddressID: otherAddr.ID},
+	}); !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("expected ErrInvalidAddress for another customer's address, got %v", err)
+	}
+
+	// One-off manual address: line 1 and required custom fields are enforced.
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: cust.ID, Lines: logLine(),
+		DeliveryAddress: &domain.OrderAddressRequest{Line1: "  "},
+	}); !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("expected ErrInvalidAddress for blank manual line 1, got %v", err)
+	}
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: cust.ID, Lines: logLine(),
+		DeliveryAddress: &domain.OrderAddressRequest{Line1: "5 New Rd", Attributes: map[string]string{city.ID: "Luxor"}},
+	}); !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("expected ErrInvalidAddress for missing required Zone, got %v", err)
+	}
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: cust.ID, Lines: logLine(),
+		DeliveryAddress: &domain.OrderAddressRequest{
+			Line1: "5 New Rd", Attributes: map[string]string{zone.ID: "West"},
+		},
+	}); !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("expected ErrInvalidAddress for invalid dropdown option, got %v", err)
+	}
+	manual, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines: logLine(), // walk-in may still have an optional manual delivery address
+		DeliveryAddress: &domain.OrderAddressRequest{
+			Label: "Site", Line1: " 5 New Rd ", Line2: " Gate 2 ",
+			Attributes: map[string]string{city.ID: " Luxor ", zone.ID: "North"},
+		},
+	})
+	if err != nil {
+		t.Fatalf("place walk-in order with manual address: %v", err)
+	}
+	if manual.DeliveryAddress == nil || manual.DeliveryAddress.Line1 != "5 New Rd" ||
+		manual.DeliveryAddress.Label != "Site" || manual.DeliveryAddress.Line2 != "Gate 2" ||
+		manual.DeliveryAddress.Attributes[0].Value != "Luxor" {
+		t.Fatalf("unexpected manual snapshot: %+v", manual.DeliveryAddress)
+	}
+
+	// Later edits to the customer address and field definitions must not rewrite order history.
+	live, err := f.customerSvc.Get(ctx, cust.ID)
+	if err != nil {
+		t.Fatalf("get customer: %v", err)
+	}
+	live.Addresses[0].Line1 = "999 Changed St"
+	if _, err := f.customerSvc.Update(ctx, live); err != nil {
+		t.Fatalf("update customer address: %v", err)
+	}
+	if _, err := f.customerSvc.UpdateAddressField(ctx, &domain.AddressFieldDefinition{
+		ID: city.ID, Name: "Town", FieldType: domain.AddressFieldText, Enabled: true,
+	}); err != nil {
+		t.Fatalf("rename city field: %v", err)
+	}
+	reloaded, err := f.erp.GetOrder(ctx, orderHome.ID)
+	if err != nil {
+		t.Fatalf("reload home order: %v", err)
+	}
+	if reloaded.DeliveryAddress == nil || reloaded.DeliveryAddress.Line1 != "1 Home St" ||
+		reloaded.DeliveryAddress.Attributes[0].Name != "City" ||
+		reloaded.DeliveryAddress.Attributes[0].Value != "Cairo" {
+		t.Fatalf("order snapshot changed after customer/field edits: %+v", reloaded.DeliveryAddress)
+	}
+
+	// Pending orders can switch saved address, replace with manual entry, or clear it.
+	switched, err := f.erp.UpdateOrderAddress(ctx, orderHome.ID, &domain.OrderAddressRequest{AddressID: shop.ID})
+	if err != nil || switched.DeliveryAddress == nil || switched.DeliveryAddress.Label != "Shop" {
+		t.Fatalf("switch pending order address: %+v, %v", switched.DeliveryAddress, err)
+	}
+	custom, err := f.erp.UpdateOrderAddress(ctx, orderHome.ID, &domain.OrderAddressRequest{
+		Label: "Custom", Line1: "7 Custom Rd", Attributes: map[string]string{zone.ID: "South"},
+	})
+	if err != nil || custom.DeliveryAddress == nil || custom.DeliveryAddress.Line1 != "7 Custom Rd" {
+		t.Fatalf("replace with manual address: %+v, %v", custom.DeliveryAddress, err)
+	}
+	cleared, err := f.erp.UpdateOrderAddress(ctx, orderHome.ID, nil)
+	if err != nil || cleared.DeliveryAddress != nil {
+		t.Fatalf("clear pending order address: %+v, %v", cleared.DeliveryAddress, err)
+	}
+
+	// Completed and cancelled orders freeze their address snapshot.
+	if _, err := f.erp.UpdateOrderStatus(ctx, orderShop.ID, domain.OrderStatusCompleted); err != nil {
+		t.Fatalf("complete order: %v", err)
+	}
+	if _, err := f.erp.UpdateOrderAddress(ctx, orderShop.ID, nil); !errors.Is(err, domain.ErrOrderLocked) {
+		t.Fatalf("expected ErrOrderLocked editing completed order, got %v", err)
+	}
+	locked, _ := f.erp.GetOrder(ctx, orderShop.ID)
+	if locked.DeliveryAddress == nil || locked.DeliveryAddress.Line1 != "2 Shop St" {
+		t.Fatalf("completed order address changed: %+v", locked.DeliveryAddress)
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, manual.ID, domain.OrderStatusCancelled); err != nil {
+		t.Fatalf("cancel order: %v", err)
+	}
+	if _, err := f.erp.UpdateOrderAddress(ctx, manual.ID, &domain.OrderAddressRequest{Line1: "nope"}); !errors.Is(err, domain.ErrOrderLocked) {
+		t.Fatalf("expected ErrOrderLocked editing cancelled order, got %v", err)
+	}
+	cancelled, _ := f.erp.GetOrder(ctx, manual.ID)
+	if cancelled.DeliveryAddress == nil || cancelled.DeliveryAddress.Line1 != "5 New Rd" {
+		t.Fatalf("cancelled order address changed: %+v", cancelled.DeliveryAddress)
+	}
+
+	// Order lists include the snapshot too.
+	page, total, err := f.erp.ListOrders(ctx, "", "", 10, 0)
+	if err != nil || total != 4 || len(page) != 4 {
+		t.Fatalf("list orders: total=%d len=%d err=%v", total, len(page), err)
+	}
+	foundShop := false
+	for _, o := range page {
+		if o.ID == orderShop.ID && o.DeliveryAddress != nil && o.DeliveryAddress.Line1 == "2 Shop St" {
+			foundShop = true
+		}
+	}
+	if !foundShop {
+		t.Fatal("order list did not include delivery address snapshot")
+	}
+}

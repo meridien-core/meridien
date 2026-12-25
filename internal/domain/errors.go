@@ -37,6 +37,9 @@ var (
 	// ErrInvalidTransition is returned for an unsupported order status change.
 	ErrInvalidTransition = errors.New("invalid order status transition")
 
+	// ErrOrderLocked is returned when editing an order that is no longer pending.
+	ErrOrderLocked = errors.New("order is locked")
+
 	// ErrInvalidSettings is returned for invalid business settings.
 	ErrInvalidSettings = errors.New("invalid settings")
 )

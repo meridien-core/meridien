@@ -14,6 +14,7 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  MapPin,
   Plus,
   RefreshCw,
   Search,
@@ -134,12 +135,23 @@ export default function OrdersPage() {
             onClick={column.getToggleSortingHandler()}
           />
         ),
-        cell: ({ row }) =>
-          row.original.customerName ? (
-            <span className="text-sm font-medium">{row.original.customerName}</span>
-          ) : (
-            <span className="text-sm text-muted-foreground">Walk-in</span>
-          ),
+        cell: ({ row }) => (
+          <div>
+            {row.original.customerName ? (
+              <span className="text-sm font-medium">{row.original.customerName}</span>
+            ) : (
+              <span className="text-sm text-muted-foreground">Walk-in</span>
+            )}
+            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+              <MapPin className="h-3 w-3 shrink-0" />
+              <span className="max-w-[190px] truncate">
+                {row.original.deliveryAddress
+                  ? `${row.original.deliveryAddress.label ? `${row.original.deliveryAddress.label} · ` : ''}${row.original.deliveryAddress.line1}`
+                  : 'Pickup'}
+              </span>
+            </p>
+          </div>
+        ),
       },
       {
         accessorKey: 'itemCount',

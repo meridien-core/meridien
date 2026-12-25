@@ -1,0 +1,302 @@
+import { Building2, MapPin, Plus, Star } from 'lucide-react'
+import type {
+  AddressFieldDefinition,
+  Customer,
+  OrderAddress,
+  OrderAddressInput,
+} from '../../lib/types'
+import { cn } from '../../lib/utils'
+import { DynamicAddressField } from '../address/DynamicAddressField'
+import { Field } from '../shared'
+import { Badge } from '../ui/badge'
+import { Input } from '../ui/input'
+
+export type OrderAddressSelection =
+  | { mode: 'none' }
+  | { mode: 'saved'; addressId: string }
+  | {
+      mode: 'new'
+      label: string
+      line1: string
+      line2: string
+      attributes: Record<string, string>
+    }
+
+export function emptyNewAddressSelection(): OrderAddressSelection {
+  return { mode: 'new', label: '', line1: '', line2: '', attributes: {} }
+}
+
+export function selectionToInput(selection: OrderAddressSelection): OrderAddressInput | null {
+  if (selection.mode === 'none') return null
+  if (selection.mode === 'saved') {
+    return {
+      addressId: selection.addressId,
+      label: '',
+      line1: '',
+      line2: '',
+      attributes: {},
+    }
+  }
+  return {
+    addressId: '',
+    label: selection.label.trim(),
+    line1: selection.line1.trim(),
+    line2: selection.line2.trim(),
+    attributes: selection.attributes,
+  }
+}
+
+export function validateOrderAddressSelection(
+  selection: OrderAddressSelection,
+  fields: AddressFieldDefinition[],
+): string | null {
+  if (selection.mode !== 'new') return null
+  if (!selection.line1.trim()) return 'Delivery address line 1 is required.'
+  for (const def of fields) {
+    if (!def.enabled || !def.required) continue
+    const value = (selection.attributes[def.id] ?? '').trim()
+    if (def.fieldType === 'checkbox' ? value !== 'true' : !value) {
+      return `“${def.name}” is required for the delivery address.`
+    }
+  }
+  return null
+}
+
+/** Turns an existing order address snapshot into an editable draft. */
+export function selectionFromOrderAddress(
+  address: OrderAddress | null,
+  fields: AddressFieldDefinition[],
+): OrderAddressSelection {
+  if (!address) return { mode: 'none' }
+  const known = new Set(fields.map((field) => field.id))
+  const attributes: Record<string, string> = {}
+  for (const attr of address.attributes) {
+    if (known.has(attr.fieldId)) attributes[attr.fieldId] = attr.value
+  }
+  return {
+    mode: 'new',
+    label: address.label,
+    line1: address.line1,
+    line2: address.line2,
+    attributes,
+  }
+}
+
+/** Read-only renderer for an order's frozen delivery address snapshot. */
+export function OrderAddressSnapshot({ address }: { address: OrderAddress }) {
+  return (
+    <div className="rounded-[14px] border border-border bg-card/70 p-3.5">
+      <div className="mb-2 flex flex-wrap items-center gap-2">
+        {address.label && (
+          <Badge>
+            <MapPin className="h-3 w-3" />
+            {address.label}
+          </Badge>
+        )}
+      </div>
+      <p className="text-sm font-medium leading-relaxed">{address.line1}</p>
+      {address.line2 && <p className="mt-0.5 text-sm text-muted-foreground">{address.line2}</p>}
+      {address.attributes.length > 0 && (
+        <dl className="mt-3 grid gap-x-4 gap-y-1.5 border-t border-border/70 pt-2.5 text-xs sm:grid-cols-2">
+          {address.attributes.map((attr) => (
+            <div key={`${attr.fieldId}-${attr.name}`} className="min-w-0">
+              <dt className="text-muted-foreground">{attr.name}</dt>
+              <dd className="break-words font-medium text-foreground">{attr.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+    </div>
+  )
+}
+
+export function OrderAddressPicker({
+  customer,
+  value,
+  onChange,
+  fields,
+}: {
+  customer: Customer | null
+  value: OrderAddressSelection
+  onChange: (selection: OrderAddressSelection) => void
+  fields: AddressFieldDefinition[]
+}) {
+  const savedAddresses = customer?.addresses ?? []
+  const activeFields = fields.filter((field) => field.enabled)
+  const hasSaved = savedAddresses.length > 0
+
+  function pickSavedMode() {
+    const current = value.mode === 'saved' ? value.addressId : ''
+    const preferred =
+      savedAddresses.find((address) => address.id === current) ??
+      savedAddresses.find((address) => address.isDefault) ??
+      savedAddresses[0]
+    if (preferred) onChange({ mode: 'saved', addressId: preferred.id })
+  }
+
+  const modes: Array<{ key: OrderAddressSelection['mode']; label: string }> = [
+    { key: 'none', label: 'No address' },
+    ...(hasSaved ? [{ key: 'saved' as const, label: 'Saved address' }] : []),
+    { key: 'new', label: 'New address' },
+  ]
+
+  return (
+    <div className="space-y-3">
+      <div className="inline-flex flex-wrap gap-1 rounded-full border border-border bg-muted/50 p-1">
+        {modes.map((mode) => {
+          const active = value.mode === mode.key
+          return (
+            <button
+              key={mode.key}
+              type="button"
+              aria-pressed={active}
+              onClick={() => {
+                if (mode.key === 'none') onChange({ mode: 'none' })
+                else if (mode.key === 'saved') pickSavedMode()
+                else onChange(emptyNewAddressSelection())
+              }}
+              className={cn(
+                'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                active
+                  ? 'bg-card text-foreground shadow-sm'
+                  : 'text-muted-foreground hover:text-foreground',
+              )}
+            >
+              {mode.key === 'none' ? (
+                <Building2 className="h-3.5 w-3.5" />
+              ) : mode.key === 'saved' ? (
+                <Star className="h-3.5 w-3.5" />
+              ) : (
+                <Plus className="h-3.5 w-3.5" />
+              )}
+              {mode.label}
+            </button>
+          )
+        })}
+      </div>
+
+      {value.mode === 'none' && (
+        <p className="rounded-[12px] border border-dashed border-border bg-muted/20 px-3.5 py-3 text-xs text-muted-foreground">
+          {customer
+            ? 'No delivery address for this order — useful for pickup.'
+            : 'Walk-in / pickup order — no delivery address needed.'}
+        </p>
+      )}
+
+      {value.mode === 'saved' && (
+        <div className="grid gap-2.5 sm:grid-cols-2">
+          {[...savedAddresses]
+            .sort((a, b) => Number(b.isDefault) - Number(a.isDefault))
+            .map((address) => {
+              const selected = value.addressId === address.id
+              const attrs = activeFields
+                .map((def) => {
+                  const raw = address.attributes[def.id] ?? ''
+                  const display = def.fieldType === 'checkbox' ? (raw === 'true' ? 'Yes' : '') : raw
+                  return display ? { name: def.name, value: display } : null
+                })
+                .filter((entry): entry is { name: string; value: string } => entry !== null)
+              return (
+                <button
+                  key={address.id}
+                  type="button"
+                  onClick={() => onChange({ mode: 'saved', addressId: address.id })}
+                  aria-pressed={selected}
+                  className={cn(
+                    'rounded-[14px] border p-3.5 text-start transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                    selected
+                      ? 'border-primary/50 bg-primary/5 ring-1 ring-primary/25'
+                      : 'border-border bg-card/70 hover:border-primary/30',
+                  )}
+                >
+                  <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
+                    {address.label && <Badge>{address.label}</Badge>}
+                    {address.isDefault && (
+                      <Badge variant="secondary">
+                        <Star className="h-3 w-3 fill-current" />
+                        Default
+                      </Badge>
+                    )}
+                    <span
+                      className={cn(
+                        'ms-auto flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
+                        selected ? 'border-primary bg-primary' : 'border-border',
+                      )}
+                    >
+                      {selected && <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground" />}
+                    </span>
+                  </div>
+                  <p className="text-sm font-medium leading-relaxed">{address.line1}</p>
+                  {address.line2 && (
+                    <p className="mt-0.5 text-xs text-muted-foreground">{address.line2}</p>
+                  )}
+                  {attrs.length > 0 && (
+                    <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
+                      {attrs.map((entry) => `${entry.name}: ${entry.value}`).join(' · ')}
+                    </p>
+                  )}
+                </button>
+              )
+            })}
+        </div>
+      )}
+
+      {value.mode === 'new' && (
+        <div className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5 sm:p-4">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Label" htmlFor="order-address-label" hint="Optional — e.g. Home, Shop, Warehouse.">
+              <Input
+                id="order-address-label"
+                value={value.label}
+                onChange={(e) => onChange({ ...value, label: e.target.value })}
+                placeholder="Home"
+                maxLength={100}
+              />
+            </Field>
+            <Field label="Address line 1 *" htmlFor="order-address-line1">
+              <Input
+                id="order-address-line1"
+                value={value.line1}
+                onChange={(e) => onChange({ ...value, line1: e.target.value })}
+                placeholder="Street, building, apartment…"
+                maxLength={255}
+              />
+            </Field>
+            <Field
+              label="Address line 2 / Landmark"
+              htmlFor="order-address-line2"
+              hint="Optional nearby landmark or extra details."
+              className="sm:col-span-2"
+            >
+              <Input
+                id="order-address-line2"
+                value={value.line2}
+                onChange={(e) => onChange({ ...value, line2: e.target.value })}
+                placeholder="e.g. Next to the central pharmacy"
+                maxLength={255}
+              />
+            </Field>
+          </div>
+          {activeFields.length > 0 && (
+            <div className="grid gap-3 sm:grid-cols-2">
+              {activeFields.map((def) => (
+                <DynamicAddressField
+                  key={def.id}
+                  def={def}
+                  value={value.attributes[def.id] ?? ''}
+                  onChange={(next) =>
+                    onChange({ ...value, attributes: { ...value.attributes, [def.id]: next } })
+                  }
+                />
+              ))}
+            </div>
+          )}
+          <p className="text-[11px] text-muted-foreground">
+            This address is saved as a snapshot on the order only. To reuse it later, add it on the
+            customer’s profile.
+          </p>
+        </div>
+      )}
+    </div>
+  )
+}

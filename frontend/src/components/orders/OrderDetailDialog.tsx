@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Clock, Loader2, RotateCcw, XCircle } from 'lucide-react'
+import { CheckCircle2, Clock, Loader2, MapPin, Pencil, RotateCcw, XCircle } from 'lucide-react'
 import { useState } from 'react'
 import { api } from '../../lib/api'
 import { invalidateOrderData } from '../../lib/invalidate'
@@ -16,6 +16,14 @@ import {
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { useToast } from '../ui/toast'
+import {
+  OrderAddressPicker,
+  OrderAddressSnapshot,
+  selectionFromOrderAddress,
+  selectionToInput,
+  validateOrderAddressSelection,
+  type OrderAddressSelection,
+} from './OrderAddressPicker'
 
 const WALK_IN = '__walkin__'
 
@@ -31,6 +39,9 @@ export function OrderDetailDialog({
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [addressEditing, setAddressEditing] = useState(false)
+  const [addressSelection, setAddressSelection] = useState<OrderAddressSelection>({ mode: 'none' })
+  const [addressError, setAddressError] = useState('')
 
   const orderQuery = useQuery({
     queryKey: ['order', orderId],
@@ -40,11 +51,17 @@ export function OrderDetailDialog({
     queryKey: ['customers', ''],
     queryFn: () => api.listCustomers(''),
   })
+  const addressFieldsQuery = useQuery({
+    queryKey: ['address-fields'],
+    queryFn: () => api.listAddressFields(),
+  })
+  const addressFields = addressFieldsQuery.data ?? []
 
   const customerMutation = useMutation({
     mutationFn: (nextCustomerId: string) =>
       api.updateOrderCustomer(orderId, nextCustomerId === WALK_IN ? '' : nextCustomerId),
     onSuccess: (updated) => {
+      setAddressEditing(false)
       invalidateOrderData(queryClient)
       void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
       toast({
@@ -57,6 +74,30 @@ export function OrderDetailDialog({
     },
     onError: (error) => {
       toast({ title: 'Could not update customer', description: (error as Error).message, variant: 'error' })
+    },
+  })
+
+  const addressMutation = useMutation({
+    mutationFn: (selection: OrderAddressSelection) =>
+      selection.mode === 'none'
+        ? api.clearOrderAddress(orderId)
+        : api.updateOrderAddress(orderId, selectionToInput(selection)!),
+    onSuccess: (updated) => {
+      invalidateOrderData(queryClient)
+      void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
+      queryClient.setQueryData(['order', orderId], updated)
+      setAddressEditing(false)
+      setAddressError('')
+      toast({
+        title: updated.deliveryAddress ? 'Delivery address updated' : 'Delivery address removed',
+        description: updated.deliveryAddress
+          ? `Order #${shortId(updated.id)} will be delivered to ${updated.deliveryAddress.line1}.`
+          : `Order #${shortId(updated.id)} is now marked for pickup.`,
+        variant: 'success',
+      })
+    },
+    onError: (error) => {
+      toast({ title: 'Could not update address', description: (error as Error).message, variant: 'error' })
     },
   })
 
@@ -81,6 +122,25 @@ export function OrderDetailDialog({
   })
 
   const order = orderQuery.data
+  const selectedCustomer =
+    (customersQuery.data ?? []).find((customer) => customer.id === order?.customerId) ?? null
+
+  function startAddressEdit() {
+    if (!order) return
+    setAddressSelection(selectionFromOrderAddress(order.deliveryAddress, addressFields))
+    setAddressError('')
+    setAddressEditing(true)
+  }
+
+  function saveAddress() {
+    const error = validateOrderAddressSelection(addressSelection, addressFields)
+    if (error) {
+      setAddressError(error)
+      return
+    }
+    setAddressError('')
+    addressMutation.mutate(addressSelection)
+  }
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
@@ -150,6 +210,84 @@ export function OrderDetailDialog({
                   <p className="mt-1 whitespace-pre-wrap text-sm">{order.notes}</p>
                 </div>
               )}
+
+              <div className="border-t border-border/70 pt-3 sm:col-span-2">
+                <div className="flex items-center justify-between gap-2">
+                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <MapPin className="h-3.5 w-3.5" />
+                    Delivery address
+                  </p>
+                  {order.status === 'pending' && !addressEditing && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      onClick={startAddressEdit}
+                      disabled={addressFieldsQuery.isLoading}
+                    >
+                      <Pencil className="h-3.5 w-3.5" />
+                      {order.deliveryAddress ? 'Change address' : 'Add address'}
+                    </Button>
+                  )}
+                </div>
+
+                {addressEditing ? (
+                  <div className="mt-2 space-y-3">
+                    <OrderAddressPicker
+                      customer={selectedCustomer}
+                      value={addressSelection}
+                      onChange={(next) => {
+                        setAddressSelection(next)
+                        setAddressError('')
+                      }}
+                      fields={addressFields}
+                    />
+                    {addressError && (
+                      <p className="text-xs font-medium text-destructive">{addressError}</p>
+                    )}
+                    <div className="flex flex-wrap justify-end gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        disabled={addressMutation.isPending}
+                        onClick={() => {
+                          setAddressEditing(false)
+                          setAddressError('')
+                        }}
+                      >
+                        Cancel
+                      </Button>
+                      <Button
+                        type="button"
+                        size="sm"
+                        disabled={addressMutation.isPending}
+                        onClick={saveAddress}
+                      >
+                        {addressMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                        Save address
+                      </Button>
+                    </div>
+                  </div>
+                ) : order.deliveryAddress ? (
+                  <>
+                    <div className="mt-2">
+                      <OrderAddressSnapshot address={order.deliveryAddress} />
+                    </div>
+                    {order.status !== 'pending' && (
+                      <p className="mt-1.5 text-[11px] text-muted-foreground">
+                        Locked — completed and cancelled orders keep their address snapshot.
+                      </p>
+                    )}
+                  </>
+                ) : (
+                  <p className="mt-1.5 text-sm text-muted-foreground">
+                    {order.status === 'pending'
+                      ? 'No delivery address — pickup order. Add one if you plan to deliver.'
+                      : 'No delivery address — this was a pickup order.'}
+                  </p>
+                )}
+              </div>
             </div>
 
             <div className="overflow-hidden rounded-lg border border-border">

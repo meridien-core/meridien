@@ -29,17 +29,46 @@ const (
 )
 
 // Order is a customer order with its line items snapshotted at checkout.
+// DeliveryAddress is an immutable snapshot captured when the address is chosen.
 type Order struct {
-	ID           string
-	CustomerID   string
-	CustomerName string
-	ItemCount    int
-	TotalCents   int64
-	Status       OrderStatus
-	Notes        string
-	Items        []OrderItem
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID              string
+	CustomerID      string
+	CustomerName    string
+	ItemCount       int
+	TotalCents      int64
+	Status          OrderStatus
+	Notes           string
+	Items           []OrderItem
+	DeliveryAddress *OrderAddress
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+}
+
+// OrderAddressAttribute is one custom address field value frozen onto an order.
+// Name is snapshotted alongside the value so later field renames or removals
+// never rewrite historical orders.
+type OrderAddressAttribute struct {
+	FieldID string
+	Name    string
+	Value   string
+}
+
+// OrderAddress is the delivery address snapshot stored on an order.
+type OrderAddress struct {
+	Label      string
+	Line1      string
+	Line2      string
+	Attributes []OrderAddressAttribute
+}
+
+// OrderAddressRequest selects a saved customer address by ID, or supplies a
+// one-off address for this order only. An empty AddressID means manual entry.
+type OrderAddressRequest struct {
+	AddressID  string
+	Label      string
+	Line1      string
+	Line2      string
+	Attributes map[string]string
 }
 
 // OrderItem is a single line in an order. SKU, name and unit price are
@@ -58,9 +87,10 @@ type OrderItem struct {
 // PlaceOrderCommand is the intent passed into the order placement use case.
 // Callers submit only SKU and quantity; the catalog resolves all pricing.
 type PlaceOrderCommand struct {
-	CustomerID string
-	Notes      string
-	Lines      []OrderLine
+	CustomerID      string
+	Notes           string
+	Lines           []OrderLine
+	DeliveryAddress *OrderAddressRequest
 }
 
 // OrderLine is a requested product and quantity.

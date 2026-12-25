@@ -80,17 +80,76 @@ type OrderItemDTO struct {
 	UnitPriceCents int64  `json:"unitPriceCents"`
 }
 
+type OrderAddressAttributeDTO struct {
+	FieldID string `json:"fieldId"`
+	Name    string `json:"name"`
+	Value   string `json:"value"`
+}
+
+type OrderAddressDTO struct {
+	Label      string                     `json:"label"`
+	Line1      string                     `json:"line1"`
+	Line2      string                     `json:"line2"`
+	Attributes []OrderAddressAttributeDTO `json:"attributes"`
+}
+
+func OrderAddressFromDomain(a *domain.OrderAddress) *OrderAddressDTO {
+	if a == nil {
+		return nil
+	}
+	attrs := make([]OrderAddressAttributeDTO, 0, len(a.Attributes))
+	for _, attr := range a.Attributes {
+		attrs = append(attrs, OrderAddressAttributeDTO{
+			FieldID: attr.FieldID,
+			Name:    attr.Name,
+			Value:   attr.Value,
+		})
+	}
+	return &OrderAddressDTO{
+		Label:      a.Label,
+		Line1:      a.Line1,
+		Line2:      a.Line2,
+		Attributes: attrs,
+	}
+}
+
+type OrderAddressInput struct {
+	AddressID  string            `json:"addressId"`
+	Label      string            `json:"label"`
+	Line1      string            `json:"line1"`
+	Line2      string            `json:"line2"`
+	Attributes map[string]string `json:"attributes"`
+}
+
+func OrderAddressRequestFromInput(input *OrderAddressInput) *domain.OrderAddressRequest {
+	if input == nil {
+		return nil
+	}
+	attrs := make(map[string]string, len(input.Attributes))
+	for k, v := range input.Attributes {
+		attrs[k] = v
+	}
+	return &domain.OrderAddressRequest{
+		AddressID:  input.AddressID,
+		Label:      input.Label,
+		Line1:      input.Line1,
+		Line2:      input.Line2,
+		Attributes: attrs,
+	}
+}
+
 type OrderDTO struct {
-	ID           string         `json:"id"`
-	CustomerID   string         `json:"customerId"`
-	CustomerName string         `json:"customerName"`
-	ItemCount    int            `json:"itemCount"`
-	TotalCents   int64          `json:"totalCents"`
-	Status       string         `json:"status"`
-	Notes        string         `json:"notes"`
-	Items        []OrderItemDTO `json:"items"`
-	CreatedAt    string         `json:"createdAt"`
-	UpdatedAt    string         `json:"updatedAt"`
+	ID              string           `json:"id"`
+	CustomerID      string           `json:"customerId"`
+	CustomerName    string           `json:"customerName"`
+	ItemCount       int              `json:"itemCount"`
+	TotalCents      int64            `json:"totalCents"`
+	Status          string           `json:"status"`
+	Notes           string           `json:"notes"`
+	Items           []OrderItemDTO   `json:"items"`
+	DeliveryAddress *OrderAddressDTO `json:"deliveryAddress"`
+	CreatedAt       string           `json:"createdAt"`
+	UpdatedAt       string           `json:"updatedAt"`
 }
 
 func OrderFromDomain(o domain.Order) OrderDTO {
@@ -110,16 +169,17 @@ func OrderFromDomain(o domain.Order) OrderDTO {
 		itemCount = len(items)
 	}
 	return OrderDTO{
-		ID:           o.ID,
-		CustomerID:   o.CustomerID,
-		CustomerName: o.CustomerName,
-		ItemCount:    itemCount,
-		TotalCents:   o.TotalCents,
-		Status:       string(o.Status),
-		Notes:        o.Notes,
-		Items:        items,
-		CreatedAt:    formatTime(o.CreatedAt),
-		UpdatedAt:    formatTime(o.UpdatedAt),
+		ID:              o.ID,
+		CustomerID:      o.CustomerID,
+		CustomerName:    o.CustomerName,
+		ItemCount:       itemCount,
+		TotalCents:      o.TotalCents,
+		Status:          string(o.Status),
+		Notes:           o.Notes,
+		Items:           items,
+		DeliveryAddress: OrderAddressFromDomain(o.DeliveryAddress),
+		CreatedAt:       formatTime(o.CreatedAt),
+		UpdatedAt:       formatTime(o.UpdatedAt),
 	}
 }
 
@@ -142,9 +202,10 @@ type OrderLineInput struct {
 }
 
 type PlaceOrderInput struct {
-	CustomerID string           `json:"customerId"`
-	Notes      string           `json:"notes"`
-	Lines      []OrderLineInput `json:"lines"`
+	CustomerID      string             `json:"customerId"`
+	Notes           string             `json:"notes"`
+	Lines           []OrderLineInput   `json:"lines"`
+	DeliveryAddress *OrderAddressInput `json:"deliveryAddress"`
 }
 
 // ─── Customers ───────────────────────────────────────────────────────────────

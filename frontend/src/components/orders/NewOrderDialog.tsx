@@ -6,6 +6,12 @@ import { invalidateOrderData } from '../../lib/invalidate'
 import type { Product } from '../../lib/types'
 import { formatMoney, shortId } from '../../lib/utils'
 import { Field, LoadingState, ErrorState } from '../shared'
+import {
+  OrderAddressPicker,
+  selectionToInput,
+  validateOrderAddressSelection,
+  type OrderAddressSelection,
+} from './OrderAddressPicker'
 import { Button } from '../ui/button'
 import {
   Dialog,
@@ -50,9 +56,14 @@ export function NewOrderDialog({
     queryKey: ['customers', ''],
     queryFn: () => api.listCustomers(''),
   })
+  const addressFieldsQuery = useQuery({
+    queryKey: ['address-fields'],
+    queryFn: () => api.listAddressFields(),
+  })
 
   const products = productsQuery.data ?? []
   const customers = customersQuery.data ?? []
+  const addressFields = addressFieldsQuery.data ?? []
   const productBySku = useMemo(() => {
     const map = new Map<string, Product>()
     for (const product of products) map.set(product.sku, product)
@@ -60,9 +71,24 @@ export function NewOrderDialog({
   }, [products])
 
   const [customerId, setCustomerId] = useState(WALK_IN)
+  const [addressSelection, setAddressSelection] = useState<OrderAddressSelection>({ mode: 'none' })
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()])
   const [localError, setLocalError] = useState('')
+
+  const selectedCustomer = customers.find((customer) => customer.id === customerId) ?? null
+
+  function handleCustomerChange(nextId: string) {
+    setCustomerId(nextId)
+    if (nextId === WALK_IN) {
+      setAddressSelection({ mode: 'none' })
+      return
+    }
+    const customer = customers.find((entry) => entry.id === nextId)
+    const preferred =
+      customer?.addresses.find((address) => address.isDefault) ?? customer?.addresses[0]
+    setAddressSelection(preferred ? { mode: 'saved', addressId: preferred.id } : { mode: 'none' })
+  }
 
   const parsedLines = lines.map((line) => {
     const product = line.sku ? productBySku.get(line.sku) : undefined
@@ -87,10 +113,13 @@ export function NewOrderDialog({
           )
         }
       }
+      const addressError = validateOrderAddressSelection(addressSelection, addressFields)
+      if (addressError) throw new Error(addressError)
       return api.placeOrder({
         customerId: customerId === WALK_IN ? '' : customerId,
         notes: notes.trim(),
         lines: parsedLines.map((entry) => ({ sku: entry.product!.sku, quantity: entry.qty })),
+        deliveryAddress: selectionToInput(addressSelection),
       })
     },
     onSuccess: (order) => {
@@ -136,7 +165,7 @@ export function NewOrderDialog({
 
           <div className="grid gap-4 sm:grid-cols-2">
             <Field label="Customer" htmlFor="order-customer" hint="Optional — leave as walk-in for anonymous sales.">
-              <Select value={customerId} onValueChange={setCustomerId}>
+              <Select value={customerId} onValueChange={handleCustomerChange}>
                 <SelectTrigger id="order-customer">
                   <SelectValue placeholder="Select customer" />
                 </SelectTrigger>
@@ -160,6 +189,22 @@ export function NewOrderDialog({
               />
             </Field>
           </div>
+
+          <section className="space-y-2.5">
+            <div>
+              <p className="text-sm font-medium">Delivery address</p>
+              <p className="mt-0.5 text-xs text-muted-foreground">
+                Optional — pick one of the customer’s saved addresses, enter a new one, or leave
+                empty for pickup.
+              </p>
+            </div>
+            <OrderAddressPicker
+              customer={selectedCustomer}
+              value={addressSelection}
+              onChange={setAddressSelection}
+              fields={addressFields}
+            />
+          </section>
 
           <div>
             <div className="mb-2 flex items-center justify-between">

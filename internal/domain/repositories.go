@@ -19,6 +19,7 @@ type OrderRepository interface {
 	PlaceOrder(ctx context.Context, cmd PlaceOrderCommand) (*Order, error)
 	UpdateStatus(ctx context.Context, id string, status OrderStatus) (*Order, error)
 	SetCustomer(ctx context.Context, orderID, customerID string) (*Order, error)
+	SetAddress(ctx context.Context, orderID string, req *OrderAddressRequest) (*Order, error)
 }
 
 type CustomerRepository interface {

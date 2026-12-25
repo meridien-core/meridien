@@ -6,6 +6,7 @@ import (
 	"encoding/csv"
 	"fmt"
 	"strconv"
+	"strings"
 	"time"
 
 	"github.com/meridien-engine/meridien-desktop/internal/domain"
@@ -18,6 +19,7 @@ func OrdersCSV(orders []domain.Order, currency string) ([]byte, error) {
 
 	if err := w.Write([]string{
 		"Order ID", "Created At", "Status", "Customer", "Item Count", "Total", "Currency", "Notes",
+		"Delivery Label", "Delivery Address", "Delivery Line 2", "Delivery Details",
 	}); err != nil {
 		return nil, err
 	}
@@ -26,6 +28,17 @@ func OrdersCSV(orders []domain.Order, currency string) ([]byte, error) {
 		customer := o.CustomerName
 		if customer == "" {
 			customer = "Walk-in"
+		}
+		addressLabel, addressLine1, addressLine2, addressDetails := "", "", "", ""
+		if o.DeliveryAddress != nil {
+			addressLabel = o.DeliveryAddress.Label
+			addressLine1 = o.DeliveryAddress.Line1
+			addressLine2 = o.DeliveryAddress.Line2
+			parts := make([]string, 0, len(o.DeliveryAddress.Attributes))
+			for _, attr := range o.DeliveryAddress.Attributes {
+				parts = append(parts, fmt.Sprintf("%s: %s", attr.Name, attr.Value))
+			}
+			addressDetails = strings.Join(parts, "; ")
 		}
 		record := []string{
 			o.ID,
@@ -36,6 +49,10 @@ func OrdersCSV(orders []domain.Order, currency string) ([]byte, error) {
 			formatCents(o.TotalCents),
 			currency,
 			o.Notes,
+			addressLabel,
+			addressLine1,
+			addressLine2,
+			addressDetails,
 		}
 		if err := w.Write(record); err != nil {
 			return nil, fmt.Errorf("write order row: %w", err)

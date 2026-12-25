@@ -320,22 +320,25 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                 </div>
                 <p className="text-sm font-medium">Inventory looks healthy</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Every active product is above the low-stock threshold.
+                  Every active variant is above the low-stock threshold.
                 </p>
               </div>
             ) : (
               <ul className="space-y-2">
-                {lowStock.slice(0, 6).map((product) => (
+                {lowStock.slice(0, 6).map((item) => (
                   <li
-                    key={product.id}
+                    key={item.variantId}
                     className="flex items-center justify-between gap-3 rounded-lg border border-border/70 px-3 py-2.5"
                   >
                     <div className="min-w-0">
-                      <p className="truncate text-sm font-medium">{product.name}</p>
-                      <p className="font-mono text-[11px] text-muted-foreground">{product.sku}</p>
+                      <p className="truncate text-sm font-medium">
+                        {item.productName}
+                        {item.variantLabel ? ` · ${item.variantLabel}` : ''}
+                      </p>
+                      <p className="font-mono text-[11px] text-muted-foreground">{item.sku}</p>
                     </div>
-                    <Badge variant={product.stockQty === 0 ? 'destructive' : 'warning'}>
-                      {product.stockQty} left
+                    <Badge variant={item.stockQty === 0 ? 'destructive' : 'warning'}>
+                      {item.stockQty} left
                     </Badge>
                   </li>
                 ))}

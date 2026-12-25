@@ -43,7 +43,8 @@ const orderSelect = `
 	LEFT JOIN order_addresses oa ON oa.order_id = o.id`
 
 const orderItemsSelect = `
-	SELECT id, order_id, product_id, sku, name, quantity, unit_price_cents
+	SELECT id, order_id, product_id, COALESCE(variant_id, ''), sku, name,
+	       variant_label, variant_options_json, quantity, unit_price_cents
 	FROM order_items
 	WHERE order_id = ?
 	ORDER BY rowid ASC`
@@ -100,13 +101,26 @@ func scanOrderItems(ctx context.Context, q DBTX, orderID string) ([]domain.Order
 
 	items := make([]domain.OrderItem, 0)
 	for rows.Next() {
-		var item domain.OrderItem
+		var (
+			item       domain.OrderItem
+			optionsRaw string
+		)
 		if err := rows.Scan(
-			&item.ID, &item.OrderID, &item.ProductID, &item.SKU, &item.Name,
-			&item.Quantity, &item.UnitPriceCents,
+			&item.ID, &item.OrderID, &item.ProductID, &item.VariantID, &item.SKU,
+			&item.Name, &item.VariantLabel, &optionsRaw, &item.Quantity, &item.UnitPriceCents,
 		); err != nil {
 			return nil, fmt.Errorf("scan order item: %w", err)
 		}
+		options := make([]domain.OrderItemOption, 0)
+		if strings.TrimSpace(optionsRaw) != "" {
+			if err := json.Unmarshal([]byte(optionsRaw), &options); err != nil {
+				return nil, fmt.Errorf("decode order item options: %w", err)
+			}
+			if options == nil {
+				options = make([]domain.OrderItemOption, 0)
+			}
+		}
+		item.VariantOptions = options
 		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
@@ -247,46 +261,57 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 				return fmt.Errorf("%w: quantity must be greater than zero for SKU %q", domain.ErrInvalidOrder, line.SKU)
 			}
 
-			product, err := getProductBySKU(ctx, tx, strings.TrimSpace(line.SKU))
+			variant, product, err := getActiveVariantBySKU(ctx, tx, strings.TrimSpace(line.SKU))
 			if err != nil {
 				if errors.Is(err, domain.ErrNotFound) {
 					return fmt.Errorf("%w: SKU %q not found in catalog", domain.ErrInvalidSKU, line.SKU)
 				}
 				return err
 			}
-			if !product.IsActive {
+			if !product.IsActive || !variant.IsActive {
 				return fmt.Errorf("%w: product %q is not available", domain.ErrInvalidSKU, line.SKU)
 			}
-			if product.StockQty < line.Quantity {
+			if variant.StockQty < line.Quantity {
 				return fmt.Errorf("%w: requested %d of %q but only %d in stock",
-					domain.ErrInsufficientStock, line.Quantity, product.SKU, product.StockQty)
+					domain.ErrInsufficientStock, line.Quantity, variant.SKU, variant.StockQty)
 			}
 
 			// Overflow-safe line total.
-			if product.PriceCents > 0 && int64(line.Quantity) > math.MaxInt64/product.PriceCents {
-				return fmt.Errorf("%w: order total overflow for SKU %q", domain.ErrInvalidOrder, product.SKU)
+			if variant.PriceCents > 0 && int64(line.Quantity) > math.MaxInt64/variant.PriceCents {
+				return fmt.Errorf("%w: order total overflow for SKU %q", domain.ErrInvalidOrder, variant.SKU)
 			}
-			lineTotal := product.PriceCents * int64(line.Quantity)
+			lineTotal := variant.PriceCents * int64(line.Quantity)
 			if order.TotalCents > math.MaxInt64-lineTotal {
 				return fmt.Errorf("%w: order total overflow", domain.ErrInvalidOrder)
 			}
 
 			res, err := tx.ExecContext(ctx, `
-				UPDATE products
+				UPDATE product_variants
 				SET stock_qty = stock_qty - ?, updated_at = ?
 				WHERE id = ? AND deleted_at IS NULL AND stock_qty >= ?`,
-				line.Quantity, nowRaw, product.ID, line.Quantity,
+				line.Quantity, nowRaw, variant.ID, line.Quantity,
 			)
 			if err != nil {
-				return fmt.Errorf("decrement stock for %q: %w", product.SKU, err)
+				return fmt.Errorf("decrement stock for %q: %w", variant.SKU, err)
 			}
 			affected, err := res.RowsAffected()
 			if err != nil {
-				return fmt.Errorf("decrement stock for %q: %w", product.SKU, err)
+				return fmt.Errorf("decrement stock for %q: %w", variant.SKU, err)
 			}
 			if affected == 0 {
 				return fmt.Errorf("%w: requested %d of %q but only %d in stock",
-					domain.ErrInsufficientStock, line.Quantity, product.SKU, product.StockQty)
+					domain.ErrInsufficientStock, line.Quantity, variant.SKU, variant.StockQty)
+			}
+
+			itemOptions := make([]domain.OrderItemOption, 0, len(product.Options))
+			for _, option := range product.Options {
+				if value := variant.Options[option.Key]; value != "" {
+					itemOptions = append(itemOptions, domain.OrderItemOption{
+						Key:   option.Key,
+						Name:  option.Name,
+						Value: value,
+					})
+				}
 			}
 
 			order.TotalCents += lineTotal
@@ -294,10 +319,13 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 				ID:             uuid.NewString(),
 				OrderID:        orderID,
 				ProductID:      product.ID,
-				SKU:            product.SKU,
+				VariantID:      variant.ID,
+				SKU:            variant.SKU,
 				Name:           product.Name,
+				VariantLabel:   variant.Label,
+				VariantOptions: itemOptions,
 				Quantity:       line.Quantity,
-				UnitPriceCents: product.PriceCents, // sealed from the catalog
+				UnitPriceCents: variant.PriceCents, // sealed from the catalog
 			})
 		}
 
@@ -311,10 +339,21 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 		}
 
 		for _, item := range order.Items {
+			optionsRaw := "[]"
+			if len(item.VariantOptions) > 0 {
+				data, err := json.Marshal(item.VariantOptions)
+				if err != nil {
+					return fmt.Errorf("encode order item options: %w", err)
+				}
+				optionsRaw = string(data)
+			}
 			if _, err := tx.ExecContext(ctx, `
-				INSERT INTO order_items (id, order_id, product_id, sku, name, quantity, unit_price_cents)
-				VALUES (?, ?, ?, ?, ?, ?, ?)`,
-				item.ID, item.OrderID, item.ProductID, item.SKU, item.Name, item.Quantity, item.UnitPriceCents,
+				INSERT INTO order_items (
+					id, order_id, product_id, variant_id, sku, name,
+					variant_label, variant_options_json, quantity, unit_price_cents
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				item.ID, item.OrderID, item.ProductID, item.VariantID, item.SKU, item.Name,
+				item.VariantLabel, optionsRaw, item.Quantity, item.UnitPriceCents,
 			); err != nil {
 				return fmt.Errorf("create order item for SKU %q: %w", item.SKU, err)
 			}
@@ -440,19 +479,29 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 		nowRaw := formatTime(time.Now().UTC())
 		if status == domain.OrderStatusCancelled {
 			for _, item := range order.Items {
-				res, err := tx.ExecContext(ctx,
-					`UPDATE products SET stock_qty = stock_qty + ?, updated_at = ? WHERE id = ?`,
-					item.Quantity, nowRaw, item.ProductID,
-				)
+				var res sql.Result
+				var err error
+				if item.VariantID != "" {
+					res, err = tx.ExecContext(ctx,
+						`UPDATE product_variants SET stock_qty = stock_qty + ?, updated_at = ? WHERE id = ?`,
+						item.Quantity, nowRaw, item.VariantID,
+					)
+				} else {
+					// Legacy safety for rows that predate variant migration.
+					res, err = tx.ExecContext(ctx,
+						`UPDATE products SET stock_qty = stock_qty + ?, updated_at = ? WHERE id = ?`,
+						item.Quantity, nowRaw, item.ProductID,
+					)
+				}
 				if err != nil {
-					return fmt.Errorf("restock product %q: %w", item.SKU, err)
+					return fmt.Errorf("restock order item %q: %w", item.SKU, err)
 				}
 				affected, err := res.RowsAffected()
 				if err != nil {
-					return fmt.Errorf("restock product %q: %w", item.SKU, err)
+					return fmt.Errorf("restock order item %q: %w", item.SKU, err)
 				}
 				if affected == 0 {
-					return fmt.Errorf("restock product %q: product no longer exists", item.SKU)
+					return fmt.Errorf("restock order item %q: variant no longer exists", item.SKU)
 				}
 			}
 		}

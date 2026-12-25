@@ -305,7 +305,24 @@ export function OrderDetailDialog({
                     <TableRow key={item.id} className="hover:bg-transparent">
                       <TableCell>
                         <p className="text-sm font-medium">{item.name}</p>
-                        <p className="font-mono text-[11px] text-muted-foreground">{item.sku}</p>
+                        {item.variantLabel && (
+                          <p className="mt-0.5 text-xs font-medium text-foreground/80">
+                            {item.variantLabel}
+                          </p>
+                        )}
+                        {item.variantOptions.length > 0 && (
+                          <div className="mt-1 flex flex-wrap gap-1">
+                            {item.variantOptions.map((option) => (
+                              <span
+                                key={`${option.key}:${option.value}`}
+                                className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
+                              >
+                                {option.name}: {option.value}
+                              </span>
+                            ))}
+                          </div>
+                        )}
+                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{item.sku}</p>
                       </TableCell>
                       <TableCell className="text-end">{item.quantity}</TableCell>
                       <TableCell className="text-end text-muted-foreground">

@@ -118,12 +118,11 @@ func (a *App) CreateProduct(input dto.CreateProductInput) (dto.ProductDTO, error
 		return dto.ProductDTO{}, err
 	}
 	p, err := a.erp.CreateProduct(ctx, &domain.Product{
-		SKU:         input.SKU,
 		Name:        input.Name,
 		Description: input.Description,
-		PriceCents:  input.PriceCents,
-		StockQty:    input.StockQty,
 		IsActive:    input.IsActive,
+		Options:     dto.ProductOptionsFromInput(input.Options),
+		Variants:    dto.ProductVariantsFromInput(input.Variants),
 	})
 	if err != nil {
 		return dto.ProductDTO{}, err
@@ -138,11 +137,11 @@ func (a *App) UpdateProduct(input dto.UpdateProductInput) (dto.ProductDTO, error
 	}
 	p, err := a.erp.UpdateProduct(ctx, &domain.Product{
 		ID:          input.ID,
-		SKU:         input.SKU,
 		Name:        input.Name,
 		Description: input.Description,
-		PriceCents:  input.PriceCents,
 		IsActive:    input.IsActive,
+		Options:     dto.ProductOptionsFromInput(input.Options),
+		Variants:    dto.ProductVariantsFromInput(input.Variants),
 	})
 	if err != nil {
 		return dto.ProductDTO{}, err
@@ -158,12 +157,12 @@ func (a *App) ArchiveProduct(id string) error {
 	return a.erp.ArchiveProduct(ctx, id)
 }
 
-func (a *App) AdjustStock(id string, delta int) (dto.ProductDTO, error) {
+func (a *App) AdjustVariantStock(variantID string, delta int) (dto.ProductDTO, error) {
 	ctx, err := a.requireCtx()
 	if err != nil {
 		return dto.ProductDTO{}, err
 	}
-	p, err := a.erp.AdjustStock(ctx, id, delta)
+	p, err := a.erp.AdjustVariantStock(ctx, variantID, delta)
 	if err != nil {
 		return dto.ProductDTO{}, err
 	}
@@ -437,7 +436,7 @@ func (a *App) GetRevenueSeries(days int) ([]dto.RevenuePointDTO, error) {
 	return out, nil
 }
 
-func (a *App) GetLowStock(threshold int) ([]dto.ProductDTO, error) {
+func (a *App) GetLowStock(threshold int) ([]dto.LowStockItemDTO, error) {
 	ctx, err := a.requireCtx()
 	if err != nil {
 		return nil, err
@@ -449,11 +448,11 @@ func (a *App) GetLowStock(threshold int) ([]dto.ProductDTO, error) {
 		}
 		threshold = settings.LowStockThreshold
 	}
-	products, err := a.analytics.LowStock(ctx, threshold)
+	items, err := a.analytics.LowStock(ctx, threshold)
 	if err != nil {
 		return nil, err
 	}
-	return dto.ProductsFromDomain(products), nil
+	return dto.LowStockItemsFromDomain(items), nil
 }
 
 // ─── Settings & data ─────────────────────────────────────────────────────────

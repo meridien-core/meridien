@@ -13,6 +13,10 @@ import {
   ArrowUp,
   ArrowUpDown,
   Boxes,
+  ChevronDown,
+  ChevronRight,
+  ChevronUp,
+  Layers,
   Loader2,
   PackagePlus,
   Pencil,
@@ -20,8 +24,9 @@ import {
   RefreshCw,
   Search,
   SlidersHorizontal,
+  Trash2,
 } from 'lucide-react'
-import { useMemo, useState, type FormEvent } from 'react'
+import { Fragment, useMemo, useState, type FormEvent } from 'react'
 import {
   EmptyState,
   ErrorState,
@@ -56,7 +61,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { useToast } from '../components/ui/toast'
 import { api } from '../lib/api'
 import { useDebouncedValue } from '../lib/hooks'
-import type { Product } from '../lib/types'
+import type { Product, ProductOptionInput, ProductVariant, ProductVariantInput } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { centsToInput, cn, formatMoney, parseMoneyToCents } from '../lib/utils'
 
@@ -92,6 +97,151 @@ function SortButton({
   )
 }
 
+// ─── Product form helpers ────────────────────────────────────────────────────
+
+const SIMPLE_KEY = '__simple__'
+
+interface OptionDraft {
+  key: string
+  name: string
+  valuesText: string
+}
+
+interface VariantDraft {
+  id?: string
+  options: Record<string, string>
+  sku: string
+  price: string
+  stock: string
+  stockLocked: boolean
+  isActive: boolean
+  skuTouched: boolean
+  priceTouched: boolean
+}
+
+interface NormalizedOption {
+  key: string
+  name: string
+  values: string[]
+}
+
+interface Combination {
+  key: string
+  label: string
+  values: string[]
+  optionMap: Record<string, string>
+}
+
+let optionKeySeed = 0
+function newOptionKey() {
+  optionKeySeed += 1
+  return `option-${Date.now().toString(36)}-${optionKeySeed}`
+}
+
+/** Parses comma-separated option values, trimming and de-duplicating. */
+function parseValues(text: string): string[] {
+  const seen = new Set<string>()
+  const values: string[] = []
+  for (const raw of text.split(',')) {
+    const value = raw.trim()
+    if (!value) continue
+    const key = value.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    values.push(value)
+  }
+  return values
+}
+
+function mappingKey(keys: string[], selections: Record<string, string>): string {
+  // Sort by option key so reordering option groups keeps variant identity.
+  return JSON.stringify(
+    keys
+      .map((key) => [key, selections[key] ?? ''] as const)
+      .sort(([a], [b]) => a.localeCompare(b)),
+  )
+}
+
+function buildCombinations(options: NormalizedOption[]): Combination[] {
+  if (options.length === 0 || options.some((opt) => opt.values.length === 0)) return []
+  let combos: Array<{ values: string[]; optionMap: Record<string, string> }> = [
+    { values: [], optionMap: {} },
+  ]
+  for (const option of options) {
+    const next: typeof combos = []
+    for (const combo of combos) {
+      for (const value of option.values) {
+        next.push({
+          values: [...combo.values, value],
+          optionMap: { ...combo.optionMap, [option.key]: value },
+        })
+      }
+    }
+    combos = next
+  }
+  return combos.map((combo) => ({
+    key: mappingKey(
+      options.map((opt) => opt.key),
+      combo.optionMap,
+    ),
+    label: combo.values.join(' / '),
+    values: combo.values,
+    optionMap: combo.optionMap,
+  }))
+}
+
+function sanitizeSkuPart(value: string): string {
+  return value
+    .trim()
+    .replace(/[^A-Za-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+}
+
+function suggestedSku(baseSku: string, values: string[]): string {
+  const base = baseSku.trim()
+  if (!base) return ''
+  const parts = values.map(sanitizeSkuPart).filter(Boolean)
+  return parts.length > 0 ? `${base}-${parts.join('-')}` : base
+}
+
+function initialVariantDrafts(product: Product | null): Record<string, VariantDraft> {
+  if (!product) return {}
+  const drafts: Record<string, VariantDraft> = {}
+  if (product.options.length === 0) {
+    const variant = product.variants[0]
+    if (variant) {
+      drafts[SIMPLE_KEY] = {
+        id: variant.id,
+        options: {},
+        sku: variant.sku,
+        price: centsToInput(variant.priceCents),
+        stock: String(variant.stockQty),
+        stockLocked: true,
+        isActive: true,
+        skuTouched: true,
+        priceTouched: true,
+      }
+    }
+    return drafts
+  }
+  const keys = product.options.map((opt) => opt.key)
+  for (const variant of product.variants) {
+    const key = mappingKey(keys, variant.options)
+    drafts[key] = {
+      id: variant.id,
+      options: variant.options,
+      sku: variant.sku,
+      price: centsToInput(variant.priceCents),
+      stock: String(variant.stockQty),
+      stockLocked: true,
+      isActive: variant.isActive,
+      skuTouched: true,
+      priceTouched: true,
+    }
+  }
+  return drafts
+}
+
 function ProductFormDialog({
   product,
   currency,
@@ -103,42 +253,188 @@ function ProductFormDialog({
 }) {
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const [sku, setSku] = useState(product?.sku ?? '')
+  const isEditing = product !== null
+
   const [name, setName] = useState(product?.name ?? '')
   const [description, setDescription] = useState(product?.description ?? '')
-  const [price, setPrice] = useState(product ? centsToInput(product.priceCents) : '')
-  const [stock, setStock] = useState(product ? String(product.stockQty) : '0')
   const [isActive, setIsActive] = useState(product?.isActive ?? true)
+  const [optionDrafts, setOptionDrafts] = useState<OptionDraft[]>(() =>
+    (product?.options ?? []).map((opt) => ({
+      key: opt.key,
+      name: opt.name,
+      valuesText: opt.values.join(', '),
+    })),
+  )
+  const [baseSku, setBaseSku] = useState('')
+  const [basePrice, setBasePrice] = useState(
+    product && product.options.length > 0
+      ? centsToInput(product.variants[0]?.priceCents ?? 0)
+      : '',
+  )
+  const [variantDrafts, setVariantDrafts] = useState<Record<string, VariantDraft>>(() =>
+    initialVariantDrafts(product),
+  )
+  const [excluded, setExcluded] = useState<Set<string>>(() => new Set())
   const [localError, setLocalError] = useState('')
+
+  const activeOptions = optionDrafts.filter(
+    (opt) => opt.name.trim() !== '' || opt.valuesText.trim() !== '',
+  )
+  const hasOptions = activeOptions.length > 0
+  const normalizedOptions: NormalizedOption[] = activeOptions.map((opt) => ({
+    key: opt.key,
+    name: opt.name.trim(),
+    values: parseValues(opt.valuesText),
+  }))
+  const combinations = hasOptions ? buildCombinations(normalizedOptions) : []
+  const removedCount = combinations.filter((combo) => excluded.has(combo.key)).length
+
+  function simpleDraft(): VariantDraft {
+    return (
+      variantDrafts[SIMPLE_KEY] ?? {
+        options: {},
+        sku: '',
+        price: '',
+        stock: '0',
+        stockLocked: false,
+        isActive: true,
+        skuTouched: true,
+        priceTouched: true,
+      }
+    )
+  }
+
+  function draftForCombo(combo: Combination): VariantDraft {
+    const existing = variantDrafts[combo.key]
+    const autoSku = suggestedSku(baseSku, combo.values)
+    if (existing) {
+      return {
+        ...existing,
+        options: combo.optionMap,
+        sku: existing.skuTouched ? existing.sku : autoSku,
+        price: existing.priceTouched ? existing.price : basePrice,
+      }
+    }
+    return {
+      options: combo.optionMap,
+      sku: autoSku,
+      price: basePrice,
+      stock: '0',
+      stockLocked: false,
+      isActive: true,
+      skuTouched: false,
+      priceTouched: false,
+    }
+  }
+
+  function patchComboDraft(combo: Combination, patch: Partial<VariantDraft>) {
+    const current = draftForCombo(combo)
+    setVariantDrafts((drafts) => ({
+      ...drafts,
+      [combo.key]: { ...current, ...patch, options: combo.optionMap },
+    }))
+    setLocalError('')
+  }
+
+  function patchSimpleDraft(patch: Partial<VariantDraft>) {
+    const current = simpleDraft()
+    setVariantDrafts((drafts) => ({
+      ...drafts,
+      [SIMPLE_KEY]: { ...current, ...patch, options: {} },
+    }))
+    setLocalError('')
+  }
 
   const mutation = useMutation({
     mutationFn: async () => {
-      const priceCents = parseMoneyToCents(price)
-      if (!sku.trim()) throw new Error('SKU is required.')
       if (!name.trim()) throw new Error('Product name is required.')
-      if (priceCents === null) throw new Error('Enter a valid price with up to 2 decimal places.')
-      if (product) {
-        return api.updateProduct({
-          id: product.id,
-          sku: sku.trim(),
-          name: name.trim(),
-          description: description.trim(),
+
+      const trimmedOptions = optionDrafts.filter(
+        (opt) => opt.name.trim() !== '' || opt.valuesText.trim() !== '',
+      )
+      const optionsInput: ProductOptionInput[] = []
+      for (const opt of trimmedOptions) {
+        const optionName = opt.name.trim()
+        const values = parseValues(opt.valuesText)
+        if (!optionName) throw new Error('Every option needs a name (e.g. Color or Size).')
+        if (values.length === 0) {
+          throw new Error(`Add at least one comma-separated value for option “${optionName}”.`)
+        }
+        optionsInput.push({ key: opt.key, name: optionName, values })
+      }
+
+      const variantsInput: ProductVariantInput[] = []
+      if (optionsInput.length === 0) {
+        const draft = simpleDraft()
+        const sku = draft.sku.trim()
+        if (!sku) throw new Error('SKU is required.')
+        const priceCents = parseMoneyToCents(draft.price)
+        if (priceCents === null) {
+          throw new Error('Enter a valid price with up to 2 decimal places.')
+        }
+        let stockQty = Number(draft.stock)
+        if (!draft.stockLocked) {
+          if (draft.stock.trim() === '' || !Number.isInteger(stockQty) || stockQty < 0) {
+            throw new Error('Opening stock must be a whole number of zero or more.')
+          }
+        } else {
+          stockQty = Number.isFinite(stockQty) ? stockQty : 0
+        }
+        variantsInput.push({
+          id: draft.id,
+          options: {},
+          sku,
           priceCents,
-          isActive,
+          stockQty,
+          isActive: true,
         })
+      } else {
+        const activeCombos = combinations.filter((combo) => !excluded.has(combo.key))
+        if (activeCombos.length === 0) {
+          throw new Error('Add at least one variant combination.')
+        }
+        const seenSkus = new Set<string>()
+        for (const combo of activeCombos) {
+          const draft = draftForCombo(combo)
+          const sku = draft.sku.trim()
+          if (!sku) throw new Error(`SKU is required for ${combo.label}.`)
+          const skuKey = sku.toLowerCase()
+          if (seenSkus.has(skuKey)) {
+            throw new Error(`SKU “${sku}” is used by more than one variant.`)
+          }
+          seenSkus.add(skuKey)
+          const priceCents = parseMoneyToCents(draft.price)
+          if (priceCents === null) {
+            throw new Error(`Enter a valid price for ${combo.label}.`)
+          }
+          let stockQty = Number(draft.stock)
+          if (!draft.stockLocked) {
+            if (draft.stock.trim() === '' || !Number.isInteger(stockQty) || stockQty < 0) {
+              throw new Error(`Opening stock for ${combo.label} must be a whole number of zero or more.`)
+            }
+          } else {
+            stockQty = Number.isFinite(stockQty) ? stockQty : 0
+          }
+          variantsInput.push({
+            id: draft.id,
+            options: combo.optionMap,
+            sku,
+            priceCents,
+            stockQty,
+            isActive: draft.isActive,
+          })
+        }
       }
-      const stockQty = Number(stock)
-      if (!Number.isInteger(stockQty) || stockQty < 0) {
-        throw new Error('Initial stock must be a whole number of zero or more.')
-      }
-      return api.createProduct({
-        sku: sku.trim(),
+
+      const common = {
         name: name.trim(),
         description: description.trim(),
-        priceCents,
-        stockQty,
         isActive,
-      })
+        options: optionsInput,
+        variants: variantsInput,
+      }
+      if (product) return api.updateProduct({ id: product.id, ...common })
+      return api.createProduct(common)
     },
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['products'] })
@@ -146,7 +442,10 @@ function ProductFormDialog({
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
       toast({
         title: product ? 'Product updated' : 'Product added',
-        description: `${saved.name} (${saved.sku}) has been saved.`,
+        description:
+          saved.variants.length === 1
+            ? `${saved.name} (${saved.variants[0].sku}) has been saved.`
+            : `${saved.name} with ${saved.variants.length} variants has been saved.`,
         variant: 'success',
       })
       onOpenChange(false)
@@ -161,15 +460,17 @@ function ProductFormDialog({
     mutation.mutate()
   }
 
+  const simple = simpleDraft()
+
   return (
     <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent>
+      <DialogContent className="max-w-3xl">
         <DialogHeader>
           <DialogTitle>{product ? 'Edit product' : 'Add product'}</DialogTitle>
           <DialogDescription>
             {product
-              ? 'Update catalog details. Stock changes are tracked separately.'
-              : 'Create a catalog item with its price and opening stock.'}
+              ? 'Update catalog details, options and variants. Stock moves through Adjust stock and orders.'
+              : 'Create a simple product, or define up to three options and let variants generate automatically.'}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -179,25 +480,27 @@ function ProductFormDialog({
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="SKU" htmlFor="product-sku" hint="Unique code used to identify the product.">
-              <Input
-                id="product-sku"
-                value={sku}
-                onChange={(e) => setSku(e.target.value)}
-                placeholder="e.g. WIDGET-001"
-                maxLength={100}
-                autoFocus
-              />
-            </Field>
             <Field label="Product name" htmlFor="product-name">
               <Input
                 id="product-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Premium Widget"
+                placeholder="e.g. Cotton T-Shirt"
                 maxLength={255}
+                autoFocus
               />
             </Field>
+            <div className="flex items-end pb-1">
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={isActive}
+                  onChange={(e) => setIsActive(e.target.checked)}
+                  className="h-4 w-4 rounded border-input accent-[var(--primary)]"
+                />
+                Product is active and available for sale
+              </label>
+            </div>
           </div>
           <Field label="Description" htmlFor="product-description" hint="Optional details shown in the catalog.">
             <Textarea
@@ -205,54 +508,337 @@ function ProductFormDialog({
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Short description…"
-              rows={3}
+              rows={2}
             />
           </Field>
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Field label={`Price (${currency})`} htmlFor="product-price" hint="Up to 2 decimal places.">
-              <Input
-                id="product-price"
-                value={price}
-                onChange={(e) => setPrice(e.target.value)}
-                placeholder="0.00"
-                inputMode="decimal"
-              />
-            </Field>
-            {!product ? (
-              <Field label="Opening stock" htmlFor="product-stock" hint="Whole units available now.">
-                <Input
-                  id="product-stock"
-                  value={stock}
-                  onChange={(e) => setStock(e.target.value)}
-                  inputMode="numeric"
-                  placeholder="0"
-                />
-              </Field>
-            ) : (
-              <div className="flex items-end pb-1">
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={isActive}
-                    onChange={(e) => setIsActive(e.target.checked)}
-                    className="h-4 w-4 rounded border-input accent-[var(--primary)]"
-                  />
-                  Product is active and available for sale
-                </label>
+
+          <section className="space-y-3 rounded-[14px] border border-border bg-muted/20 p-3.5">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p className="text-sm font-medium">Options and variants</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  Add up to 3 options. Enter values comma-separated and every combination generates below.
+                  Leave empty for a simple single-SKU product.
+                </p>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                disabled={optionDrafts.length >= 3}
+                onClick={() => {
+                  setOptionDrafts((current) => [
+                    ...current,
+                    { key: newOptionKey(), name: '', valuesText: '' },
+                  ])
+                  setLocalError('')
+                }}
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Add option
+              </Button>
+            </div>
+
+            {optionDrafts.length > 0 && (
+              <div className="space-y-2">
+                {optionDrafts.map((opt, index) => (
+                  <div
+                    key={opt.key}
+                    className="grid gap-2 rounded-[12px] border border-border bg-card/70 p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_auto]"
+                  >
+                    <Input
+                      value={opt.name}
+                      aria-label={`Option ${index + 1} name`}
+                      placeholder="Option name, e.g. Color"
+                      maxLength={100}
+                      onChange={(e) => {
+                        const nextName = e.target.value
+                        setOptionDrafts((current) =>
+                          current.map((entry) =>
+                            entry.key === opt.key ? { ...entry, name: nextName } : entry,
+                          ),
+                        )
+                        setLocalError('')
+                      }}
+                    />
+                    <Input
+                      value={opt.valuesText}
+                      aria-label={`Option ${index + 1} values`}
+                      placeholder="Values, comma separated: Red, Blue"
+                      onChange={(e) => {
+                        const nextValues = e.target.value
+                        setOptionDrafts((current) =>
+                          current.map((entry) =>
+                            entry.key === opt.key ? { ...entry, valuesText: nextValues } : entry,
+                          ),
+                        )
+                        setLocalError('')
+                      }}
+                    />
+                    <div className="flex items-center justify-end gap-0.5">
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground"
+                        title="Move option up"
+                        aria-label={`Move option ${index + 1} up`}
+                        disabled={index === 0}
+                        onClick={() => {
+                          setOptionDrafts((current) => {
+                            if (index === 0) return current
+                            const next = [...current]
+                            ;[next[index - 1], next[index]] = [next[index], next[index - 1]]
+                            return next
+                          })
+                          setLocalError('')
+                        }}
+                      >
+                        <ChevronUp className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground"
+                        title="Move option down"
+                        aria-label={`Move option ${index + 1} down`}
+                        disabled={index === optionDrafts.length - 1}
+                        onClick={() => {
+                          setOptionDrafts((current) => {
+                            if (index >= current.length - 1) return current
+                            const next = [...current]
+                            ;[next[index], next[index + 1]] = [next[index + 1], next[index]]
+                            return next
+                          })
+                          setLocalError('')
+                        }}
+                      >
+                        <ChevronDown className="h-4 w-4" />
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="text-muted-foreground hover:text-destructive"
+                        title="Remove option"
+                        aria-label={`Remove option ${index + 1}`}
+                        onClick={() => {
+                          setOptionDrafts((current) => current.filter((entry) => entry.key !== opt.key))
+                          setLocalError('')
+                        }}
+                      >
+                        <Trash2 className="h-4 w-4" />
+                      </Button>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
-          </div>
-          {!product && (
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={isActive}
-                onChange={(e) => setIsActive(e.target.checked)}
-                className="h-4 w-4 rounded border-input accent-[var(--primary)]"
-              />
-              Product is active and available for sale
-            </label>
+          </section>
+
+          {!hasOptions ? (
+            <section className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5">
+              <p className="text-sm font-medium">Product details</p>
+              <div className="grid gap-4 sm:grid-cols-3">
+                <Field label="SKU" htmlFor="product-sku" hint="Unique code used to identify the product.">
+                  <Input
+                    id="product-sku"
+                    value={simple.sku}
+                    onChange={(e) => patchSimpleDraft({ sku: e.target.value })}
+                    placeholder="e.g. WIDGET-001"
+                    maxLength={100}
+                  />
+                </Field>
+                <Field label={`Price (${currency})`} htmlFor="product-price" hint="Up to 2 decimal places.">
+                  <Input
+                    id="product-price"
+                    value={simple.price}
+                    onChange={(e) => patchSimpleDraft({ price: e.target.value })}
+                    placeholder="0.00"
+                    inputMode="decimal"
+                  />
+                </Field>
+                {!isEditing ? (
+                  <Field label="Opening stock" htmlFor="product-stock" hint="Whole units available now.">
+                    <Input
+                      id="product-stock"
+                      value={simple.stock}
+                      onChange={(e) => patchSimpleDraft({ stock: e.target.value })}
+                      inputMode="numeric"
+                      placeholder="0"
+                    />
+                  </Field>
+                ) : (
+                  <Field label="Stock" hint="Change stock with Adjust stock.">
+                    <div className="flex h-9 items-center rounded-[12px] border border-border bg-muted/40 px-3 text-sm">
+                      {simple.stock} in stock
+                    </div>
+                  </Field>
+                )}
+              </div>
+            </section>
+          ) : (
+            <section className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5">
+              <div>
+                <p className="text-sm font-medium">Variants</p>
+                <p className="mt-0.5 text-xs text-muted-foreground">
+                  {combinations.length} combination{combinations.length === 1 ? '' : 's'} generated.
+                  Editing SKUs and prices is per variant. Removing a combination keeps it on past
+                  orders and archives sold variants.
+                </p>
+              </div>
+
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field
+                  label="Base SKU"
+                  htmlFor="variant-base-sku"
+                  hint="Used to suggest variant SKUs until you edit a row."
+                >
+                  <Input
+                    id="variant-base-sku"
+                    value={baseSku}
+                    onChange={(e) => {
+                      setBaseSku(e.target.value)
+                      setLocalError('')
+                    }}
+                    placeholder="e.g. TS"
+                    maxLength={60}
+                  />
+                </Field>
+                <Field
+                  label={`Default price (${currency})`}
+                  htmlFor="variant-base-price"
+                  hint="Fills new variant rows until you edit their price."
+                >
+                  <Input
+                    id="variant-base-price"
+                    value={basePrice}
+                    onChange={(e) => {
+                      setBasePrice(e.target.value)
+                      setLocalError('')
+                    }}
+                    placeholder="0.00"
+                    inputMode="decimal"
+                  />
+                </Field>
+              </div>
+
+              {normalizedOptions.some((opt) => opt.name === '') && (
+                <p className="text-xs font-medium text-destructive">Every option needs a name.</p>
+              )}
+              {normalizedOptions.some((opt) => opt.values.length === 0) && (
+                <p className="text-xs font-medium text-destructive">
+                  Every option needs at least one comma-separated value.
+                </p>
+              )}
+
+              {combinations.length > 0 && (
+                <div className="overflow-x-auto rounded-[12px] border border-border bg-card">
+                  <div className="min-w-[640px]">
+                    <div className="grid grid-cols-[minmax(120px,1.1fr)_minmax(130px,1.2fr)_100px_110px_58px_36px] gap-2 border-b border-border bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                      <span>Variant</span>
+                      <span>SKU</span>
+                      <span>Price</span>
+                      <span>Stock</span>
+                      <span>Active</span>
+                      <span />
+                    </div>
+                    {combinations
+                      .filter((combo) => !excluded.has(combo.key))
+                      .map((combo) => {
+                        const draft = draftForCombo(combo)
+                        return (
+                          <div
+                            key={combo.key}
+                            className="grid grid-cols-[minmax(120px,1.1fr)_minmax(130px,1.2fr)_100px_110px_58px_36px] items-center gap-2 border-b border-border/70 px-3 py-2 last:border-b-0"
+                          >
+                            <span className="truncate text-sm font-medium" title={combo.label}>
+                              {combo.label}
+                            </span>
+                            <Input
+                              value={draft.sku}
+                              onChange={(e) =>
+                                patchComboDraft(combo, { sku: e.target.value, skuTouched: true })
+                              }
+                              aria-label={`SKU for ${combo.label}`}
+                              placeholder="SKU"
+                              maxLength={100}
+                              className="h-8 font-mono text-xs"
+                            />
+                            <Input
+                              value={draft.price}
+                              onChange={(e) =>
+                                patchComboDraft(combo, { price: e.target.value, priceTouched: true })
+                              }
+                              aria-label={`Price for ${combo.label}`}
+                              placeholder="0.00"
+                              inputMode="decimal"
+                              className="h-8"
+                            />
+                            {draft.stockLocked ? (
+                              <span className="text-xs text-muted-foreground">
+                                {draft.stock} in stock
+                              </span>
+                            ) : (
+                              <Input
+                                value={draft.stock}
+                                onChange={(e) => patchComboDraft(combo, { stock: e.target.value })}
+                                aria-label={`Opening stock for ${combo.label}`}
+                                inputMode="numeric"
+                                className="h-8"
+                              />
+                            )}
+                            <label className="flex items-center justify-center">
+                              <input
+                                type="checkbox"
+                                checked={draft.isActive}
+                                onChange={(e) =>
+                                  patchComboDraft(combo, { isActive: e.target.checked })
+                                }
+                                aria-label={`Active for ${combo.label}`}
+                                className="h-4 w-4 rounded border-input accent-[var(--primary)]"
+                              />
+                            </label>
+                            <Button
+                              type="button"
+                              variant="ghost"
+                              size="icon-sm"
+                              className="text-muted-foreground hover:text-destructive"
+                              title="Remove variant"
+                              aria-label={`Remove variant ${combo.label}`}
+                              onClick={() => {
+                                setExcluded((current) => new Set(current).add(combo.key))
+                                setLocalError('')
+                              }}
+                            >
+                              <Trash2 className="h-3.5 w-3.5" />
+                            </Button>
+                          </div>
+                        )
+                      })}
+                    {removedCount === combinations.length && (
+                      <p className="px-3 py-4 text-center text-xs text-muted-foreground">
+                        Every combination is removed. Restore some or add values.
+                      </p>
+                    )}
+                  </div>
+                </div>
+              )}
+
+              {removedCount > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => setExcluded(new Set())}
+                >
+                  Restore {removedCount} removed combination{removedCount === 1 ? '' : 's'}
+                </Button>
+              )}
+            </section>
           )}
+
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
               Cancel
@@ -270,9 +856,11 @@ function ProductFormDialog({
 
 function AdjustStockDialog({
   product,
+  variant,
   onOpenChange,
 }: {
   product: Product
+  variant: ProductVariant
   onOpenChange: (open: boolean) => void
 }) {
   const queryClient = useQueryClient()
@@ -282,7 +870,7 @@ function AdjustStockDialog({
 
   const parsed = Number(delta)
   const validNumber = delta.trim() !== '' && Number.isInteger(parsed) && parsed !== 0
-  const projected = product.stockQty + (Number.isFinite(parsed) ? parsed : 0)
+  const projected = variant.stockQty + (Number.isFinite(parsed) ? parsed : 0)
 
   const mutation = useMutation({
     mutationFn: async () => {
@@ -290,18 +878,20 @@ function AdjustStockDialog({
       if (!Number.isInteger(value) || value === 0) {
         throw new Error('Enter a non-zero whole number for the stock change.')
       }
-      if (product.stockQty + value < 0) {
-        throw new Error(`Stock cannot go below zero. Current stock is ${product.stockQty}.`)
+      if (variant.stockQty + value < 0) {
+        throw new Error(`Stock cannot go below zero. Current stock is ${variant.stockQty}.`)
       }
-      return api.adjustStock(product.id, value)
+      return api.adjustVariantStock(variant.id, value)
     },
-    onSuccess: (updated) => {
+    onSuccess: () => {
       void queryClient.invalidateQueries({ queryKey: ['products'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
       toast({
         title: 'Stock adjusted',
-        description: `${updated.name} now has ${updated.stockQty} units in stock.`,
+        description: `${product.name}${variant.label ? ` · ${variant.label}` : ''} now has ${
+          variant.stockQty + Number(delta)
+        } units in stock.`,
         variant: 'success',
       })
       onOpenChange(false)
@@ -322,7 +912,9 @@ function AdjustStockDialog({
         <DialogHeader>
           <DialogTitle>Adjust stock</DialogTitle>
           <DialogDescription>
-            {product.name} · <span className="font-mono">{product.sku}</span>
+            {product.name}
+            {variant.label ? ` · ${variant.label}` : ''} ·{' '}
+            <span className="font-mono">{variant.sku}</span>
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
@@ -334,7 +926,7 @@ function AdjustStockDialog({
           <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-4 py-3">
             <div>
               <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Current stock</p>
-              <p className="mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em]">{product.stockQty}</p>
+              <p className="mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em]">{variant.stockQty}</p>
             </div>
             <div className="text-end">
               <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">New stock</p>
@@ -344,7 +936,7 @@ function AdjustStockDialog({
                   validNumber && projected < 0 ? 'text-destructive' : 'text-primary',
                 )}
               >
-                {validNumber ? projected : product.stockQty}
+                {validNumber ? projected : variant.stockQty}
               </p>
             </div>
           </div>
@@ -392,7 +984,7 @@ function AdjustStockDialog({
                 return
               }
               if (projected < 0) {
-                setLocalError(`Stock cannot go below zero. Current stock is ${product.stockQty}.`)
+                setLocalError(`Stock cannot go below zero. Current stock is ${variant.stockQty}.`)
                 return
               }
               mutation.mutate()
@@ -405,6 +997,15 @@ function AdjustStockDialog({
       </DialogContent>
     </Dialog>
   )
+}
+
+function priceSummary(product: Product, currency: string): string {
+  if (product.variants.length === 0) return '—'
+  const prices = product.variants.map((variant) => variant.priceCents)
+  const min = Math.min(...prices)
+  const max = Math.max(...prices)
+  if (min === max) return formatMoney(min, currency)
+  return `${formatMoney(min, currency)} – ${formatMoney(max, currency)}`
 }
 
 export default function ProductsPage() {
@@ -421,8 +1022,9 @@ export default function ProductsPage() {
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
-  const [adjusting, setAdjusting] = useState<Product | null>(null)
+  const [adjusting, setAdjusting] = useState<{ product: Product; variant: ProductVariant } | null>(null)
   const [archiving, setArchiving] = useState<Product | null>(null)
+  const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
 
   const productsQuery = useQuery({
     queryKey: ['products', debouncedSearch, includeInactive],
@@ -442,19 +1044,17 @@ export default function ProductsPage() {
     },
   })
 
+  function toggleExpanded(productId: string) {
+    setExpandedIds((current) => {
+      const next = new Set(current)
+      if (next.has(productId)) next.delete(productId)
+      else next.add(productId)
+      return next
+    })
+  }
+
   const columns = useMemo<ColumnDef<Product>[]>(
     () => [
-      {
-        accessorKey: 'sku',
-        header: ({ column }) => (
-          <SortButton
-            label="SKU"
-            sorted={column.getIsSorted()}
-            onClick={column.getToggleSortingHandler()}
-          />
-        ),
-        cell: ({ row }) => <span className="font-mono text-xs font-semibold">{row.original.sku}</span>,
-      },
       {
         accessorKey: 'name',
         header: ({ column }) => (
@@ -464,17 +1064,78 @@ export default function ProductsPage() {
             onClick={column.getToggleSortingHandler()}
           />
         ),
-        cell: ({ row }) => (
-          <div className="min-w-[180px] max-w-[360px]">
-            <p className="truncate font-medium text-foreground">{row.original.name}</p>
-            {row.original.description && (
-              <p className="mt-0.5 truncate text-xs text-muted-foreground">{row.original.description}</p>
-            )}
-          </div>
-        ),
+        cell: ({ row }) => {
+          const product = row.original
+          const expandable = product.variants.length > 1
+          const expanded = expandedIds.has(product.id)
+          return (
+            <div className="flex min-w-[200px] max-w-[380px] items-start gap-2">
+              {expandable ? (
+                <button
+                  type="button"
+                  onClick={() => toggleExpanded(product.id)}
+                  aria-label={expanded ? `Collapse ${product.name}` : `Expand ${product.name}`}
+                  aria-expanded={expanded}
+                  className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                >
+                  {expanded ? (
+                    <ChevronDown className="h-3.5 w-3.5" />
+                  ) : (
+                    <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" />
+                  )}
+                </button>
+              ) : (
+                <span className="mt-0.5 h-6 w-6 shrink-0" />
+              )}
+              <div className="min-w-0">
+                <p className="truncate font-medium text-foreground">{product.name}</p>
+                {product.description && (
+                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{product.description}</p>
+                )}
+                {product.options.length > 0 && (
+                  <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
+                    <Layers className="h-3 w-3" />
+                    {product.options.map((option) => option.name).join(' · ')}
+                  </p>
+                )}
+              </div>
+            </div>
+          )
+        },
       },
       {
-        accessorKey: 'priceCents',
+        id: 'sku',
+        accessorFn: (row) => row.variants.map((variant) => variant.sku).join(' '),
+        header: ({ column }) => (
+          <SortButton
+            label="SKU"
+            sorted={column.getIsSorted()}
+            onClick={column.getToggleSortingHandler()}
+          />
+        ),
+        cell: ({ row }) => {
+          const variants = row.original.variants
+          if (variants.length === 1) {
+            return <span className="font-mono text-xs font-semibold">{variants[0].sku}</span>
+          }
+          return (
+            <div>
+              <span className="text-sm font-medium">{variants.length} variants</span>
+              <p className="font-mono text-[11px] text-muted-foreground">
+                {variants
+                  .slice(0, 2)
+                  .map((variant) => variant.sku)
+                  .join(', ')}
+                {variants.length > 2 ? '…' : ''}
+              </p>
+            </div>
+          )
+        },
+      },
+      {
+        id: 'priceCents',
+        accessorFn: (row) =>
+          row.variants.length > 0 ? Math.min(...row.variants.map((variant) => variant.priceCents)) : 0,
         header: ({ column }) => (
           <div className="flex justify-end">
             <SortButton
@@ -486,7 +1147,9 @@ export default function ProductsPage() {
           </div>
         ),
         cell: ({ row }) => (
-          <div className="text-end font-medium">{formatMoney(row.original.priceCents, currency)}</div>
+          <div className="whitespace-nowrap text-end font-medium">
+            {priceSummary(row.original, currency)}
+          </div>
         ),
       },
       {
@@ -498,7 +1161,16 @@ export default function ProductsPage() {
             onClick={column.getToggleSortingHandler()}
           />
         ),
-        cell: ({ row }) => <StockBadge stock={row.original.stockQty} threshold={lowStockThreshold} />,
+        cell: ({ row }) => (
+          <div className="space-y-1">
+            <StockBadge stock={row.original.stockQty} threshold={lowStockThreshold} />
+            {row.original.variants.length > 1 && (
+              <p className="text-[11px] text-muted-foreground">
+                total across {row.original.variants.length} variants
+              </p>
+            )}
+          </div>
+        ),
       },
       {
         accessorKey: 'isActive',
@@ -513,41 +1185,51 @@ export default function ProductsPage() {
       {
         id: 'actions',
         header: () => <div className="text-end">Actions</div>,
-        cell: ({ row }) => (
-          <div className="flex items-center justify-end gap-1">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title="Edit product"
-              aria-label={`Edit ${row.original.name}`}
-              onClick={() => setEditing(row.original)}
-            >
-              <Pencil className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title="Adjust stock"
-              aria-label={`Adjust stock for ${row.original.name}`}
-              onClick={() => setAdjusting(row.original)}
-            >
-              <SlidersHorizontal className="h-4 w-4" />
-            </Button>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              title="Archive product"
-              aria-label={`Archive ${row.original.name}`}
-              className="text-muted-foreground hover:text-destructive"
-              onClick={() => setArchiving(row.original)}
-            >
-              <Archive className="h-4 w-4" />
-            </Button>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const product = row.original
+          const singleVariant = product.variants.length === 1
+          return (
+            <div className="flex items-center justify-end gap-1">
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Edit product"
+                aria-label={`Edit ${product.name}`}
+                onClick={() => setEditing(product)}
+              >
+                <Pencil className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title={singleVariant ? 'Adjust stock' : 'Expand to adjust variant stock'}
+                aria-label={`Adjust stock for ${product.name}`}
+                onClick={() => {
+                  if (singleVariant && product.variants[0]) {
+                    setAdjusting({ product, variant: product.variants[0] })
+                  } else {
+                    toggleExpanded(product.id)
+                  }
+                }}
+              >
+                <SlidersHorizontal className="h-4 w-4" />
+              </Button>
+              <Button
+                variant="ghost"
+                size="icon-sm"
+                title="Archive product"
+                aria-label={`Archive ${product.name}`}
+                className="text-muted-foreground hover:text-destructive"
+                onClick={() => setArchiving(product)}
+              >
+                <Archive className="h-4 w-4" />
+              </Button>
+            </div>
+          )
+        },
       },
     ],
-    [currency, lowStockThreshold],
+    [currency, expandedIds, lowStockThreshold],
   )
 
   const products = productsQuery.data ?? []
@@ -564,7 +1246,7 @@ export default function ProductsPage() {
     <div>
       <PageHeader
         title="Products"
-        description="Manage your catalog, pricing and stock levels. Prices are always resolved from this catalog at checkout."
+        description="Manage your catalog, variant pricing and stock levels. Prices are always resolved from this catalog at checkout."
         actions={
           <Button
             onClick={() => {
@@ -586,7 +1268,7 @@ export default function ProductsPage() {
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search SKU or product name…"
+                placeholder="Search product, variant or SKU…"
                 className="ps-9"
               />
             </div>
@@ -628,7 +1310,7 @@ export default function ProductsPage() {
             title={search ? 'No matching products' : 'No products yet'}
             description={
               search
-                ? 'Try a different SKU or product name, or include inactive products.'
+                ? 'Try a different name, variant or SKU, or include inactive products.'
                 : 'Add your first product to start building your catalog and taking orders.'
             }
             action={
@@ -661,15 +1343,73 @@ export default function ProductsPage() {
               ))}
             </TableHeader>
             <TableBody>
-              {table.getRowModel().rows.map((row) => (
-                <TableRow key={row.id}>
-                  {row.getVisibleCells().map((cell) => (
-                    <TableCell key={cell.id}>
-                      {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                    </TableCell>
-                  ))}
-                </TableRow>
-              ))}
+              {table.getRowModel().rows.map((row) => {
+                const product = row.original
+                const expanded = expandedIds.has(product.id)
+                return (
+                  <Fragment key={row.id}>
+                    <TableRow>
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell key={cell.id}>
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                    {expanded && product.variants.length > 1 && (
+                      <TableRow className="bg-muted/20 hover:bg-muted/20">
+                        <TableCell colSpan={columns.length} className="p-0">
+                          <div className="space-y-2 px-4 py-3">
+                            <div className="flex items-center justify-between gap-2">
+                              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                                {product.name} variants
+                              </p>
+                              <Button
+                                type="button"
+                                variant="ghost"
+                                size="sm"
+                                onClick={() => toggleExpanded(product.id)}
+                              >
+                                Collapse
+                              </Button>
+                            </div>
+                            <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                              {product.variants.map((variant) => (
+                                <div
+                                  key={variant.id}
+                                  className="flex items-center justify-between gap-3 rounded-[12px] border border-border bg-card px-3 py-2.5"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="flex flex-wrap items-center gap-1.5">
+                                      <p className="truncate text-sm font-medium">
+                                        {variant.label || 'Default'}
+                                      </p>
+                                      {!variant.isActive && <Badge variant="outline">Inactive</Badge>}
+                                    </div>
+                                    <p className="font-mono text-[11px] text-muted-foreground">
+                                      {variant.sku} · {formatMoney(variant.priceCents, currency)}
+                                    </p>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-2">
+                                    <StockBadge stock={variant.stockQty} threshold={lowStockThreshold} />
+                                    <Button
+                                      type="button"
+                                      variant="outline"
+                                      size="sm"
+                                      onClick={() => setAdjusting({ product, variant })}
+                                    >
+                                      Adjust
+                                    </Button>
+                                  </div>
+                                </div>
+                              ))}
+                            </div>
+                          </div>
+                        </TableCell>
+                      </TableRow>
+                    )}
+                  </Fragment>
+                )
+              })}
             </TableBody>
           </Table>
         )}
@@ -687,7 +1427,11 @@ export default function ProductsPage() {
       )}
 
       {adjusting && (
-        <AdjustStockDialog product={adjusting} onOpenChange={(open) => !open && setAdjusting(null)} />
+        <AdjustStockDialog
+          product={adjusting.product}
+          variant={adjusting.variant}
+          onOpenChange={(open) => !open && setAdjusting(null)}
+        />
       )}
 
       <AlertDialog
@@ -701,7 +1445,9 @@ export default function ProductsPage() {
             <AlertDialogTitle>Archive product?</AlertDialogTitle>
             <AlertDialogDescription>
               {archiving
-                ? `${archiving.name} (${archiving.sku}) will be hidden from the catalog and can no longer be ordered. Existing orders keep their historical snapshots.`
+                ? `${archiving.name}${
+                    archiving.variants.length > 1 ? ` and its ${archiving.variants.length} variants` : ''
+                  } will be hidden from the catalog and can no longer be ordered. Existing orders keep their historical snapshots.`
                 : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>

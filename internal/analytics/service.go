@@ -42,7 +42,7 @@ func (s *Service) RevenueSeries(ctx context.Context, days int) ([]domain.Revenue
 	return s.repo.RevenueSeries(ctx, days)
 }
 
-func (s *Service) LowStock(ctx context.Context, threshold int) ([]domain.Product, error) {
+func (s *Service) LowStock(ctx context.Context, threshold int) ([]domain.LowStockItem, error) {
 	if threshold < 0 {
 		return nil, fmt.Errorf("%w: low stock threshold cannot be negative", domain.ErrInvalidSettings)
 	}

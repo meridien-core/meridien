@@ -2,41 +2,84 @@ export type PageKey = 'dashboard' | 'products' | 'orders' | 'customers' | 'setti
 
 export type OrderStatus = 'pending' | 'completed' | 'cancelled'
 
-export interface Product {
-  id: string
-  sku: string
+export interface ProductOption {
+  key: string
   name: string
-  description: string
+  values: string[]
+}
+
+export interface ProductVariant {
+  id: string
+  productId: string
+  label: string
+  options: Record<string, string>
+  sku: string
   priceCents: number
   stockQty: number
   isActive: boolean
+  sortOrder: number
   createdAt: string
   updatedAt: string
 }
 
-export interface CreateProductInput {
-  sku: string
+export interface Product {
+  id: string
   name: string
   description: string
+  isActive: boolean
+  options: ProductOption[]
+  variants: ProductVariant[]
+  stockQty: number
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ProductOptionInput {
+  key?: string
+  name: string
+  values: string[]
+}
+
+export interface ProductVariantInput {
+  id?: string
+  options: Record<string, string>
+  sku: string
   priceCents: number
   stockQty: number
   isActive: boolean
 }
 
-export interface UpdateProductInput {
-  id: string
-  sku: string
+export interface CreateProductInput {
   name: string
   description: string
-  priceCents: number
   isActive: boolean
+  options: ProductOptionInput[]
+  variants: ProductVariantInput[]
+}
+
+export interface UpdateProductInput {
+  id: string
+  name: string
+  description: string
+  isActive: boolean
+  options: ProductOptionInput[]
+  variants: ProductVariantInput[]
+}
+
+export interface OrderItemOption {
+  key: string
+  name: string
+  value: string
 }
 
 export interface OrderItem {
   id: string
   productId: string
+  variantId: string
   sku: string
   name: string
+  variantLabel: string
+  variantOptions: OrderItemOption[]
   quantity: number
   unitPriceCents: number
 }
@@ -168,6 +211,15 @@ export interface AddressFieldInput {
 
 export interface UpdateAddressFieldInput extends AddressFieldInput {
   id: string
+}
+
+export interface LowStockItem {
+  productId: string
+  productName: string
+  variantId: string
+  variantLabel: string
+  sku: string
+  stockQty: number
 }
 
 export interface Overview {

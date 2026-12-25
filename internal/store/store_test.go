@@ -2,7 +2,9 @@ package store_test
 
 import (
 	"context"
+	"database/sql"
 	"errors"
+	"os"
 	"path/filepath"
 	"testing"
 
@@ -56,13 +58,32 @@ func newFixture(t *testing.T) *fixture {
 func (f *fixture) createProduct(t *testing.T, sku, name string, priceCents int64, stock int) domain.Product {
 	t.Helper()
 	p, err := f.erp.CreateProduct(context.Background(), &domain.Product{
-		SKU: sku, Name: name, Description: "test product",
-		PriceCents: priceCents, StockQty: stock, IsActive: true,
+		Name: name, Description: "test product", IsActive: true,
+		Variants: []domain.ProductVariant{
+			{SKU: sku, PriceCents: priceCents, StockQty: stock, IsActive: true},
+		},
 	})
 	if err != nil {
 		t.Fatalf("create product %s: %v", sku, err)
 	}
 	return *p
+}
+
+// updateSimpleProduct replaces catalog fields for a single-variant product
+// while keeping its variant ID (and therefore its stock) intact.
+func (f *fixture) updateSimpleProduct(t *testing.T, p domain.Product, sku, name, description string, priceCents int64, active bool) domain.Product {
+	t.Helper()
+	v := p.Variants[0]
+	updated, err := f.erp.UpdateProduct(context.Background(), &domain.Product{
+		ID: p.ID, Name: name, Description: description, IsActive: active,
+		Variants: []domain.ProductVariant{
+			{ID: v.ID, SKU: sku, PriceCents: priceCents, IsActive: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("update product %s: %v", sku, err)
+	}
+	return *updated
 }
 
 func (f *fixture) createCustomer(t *testing.T, name string) domain.Customer {
@@ -85,48 +106,62 @@ func TestProductCRUDAndValidation(t *testing.T) {
 		t.Fatalf("created product missing fields: %+v", p)
 	}
 
-	// Duplicate SKU is rejected case-insensitively.
-	_, err := f.erp.CreateProduct(ctx, &domain.Product{SKU: "widget-01", Name: "Dup", PriceCents: 100, IsActive: true})
+	// Duplicate SKU is rejected case-insensitively across products.
+	_, err := f.erp.CreateProduct(ctx, &domain.Product{
+		Name: "Dup", IsActive: true,
+		Variants: []domain.ProductVariant{{SKU: "widget-01", PriceCents: 100, IsActive: true}},
+	})
 	if !errors.Is(err, domain.ErrDuplicateSKU) {
 		t.Fatalf("expected ErrDuplicateSKU, got %v", err)
 	}
 
 	// Validation rejects negative price and missing name.
-	if _, err := f.erp.CreateProduct(ctx, &domain.Product{SKU: "X", Name: "X", PriceCents: -1, IsActive: true}); !errors.Is(err, domain.ErrInvalidProduct) {
+	if _, err := f.erp.CreateProduct(ctx, &domain.Product{
+		Name: "X", IsActive: true,
+		Variants: []domain.ProductVariant{{SKU: "X", PriceCents: -1, IsActive: true}},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
 		t.Fatalf("expected ErrInvalidProduct for negative price, got %v", err)
 	}
-	if _, err := f.erp.CreateProduct(ctx, &domain.Product{SKU: "X", Name: " ", PriceCents: 1, IsActive: true}); !errors.Is(err, domain.ErrInvalidProduct) {
+	if _, err := f.erp.CreateProduct(ctx, &domain.Product{
+		Name: " ", IsActive: true,
+		Variants: []domain.ProductVariant{{SKU: "X", PriceCents: 1, IsActive: true}},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
 		t.Fatalf("expected ErrInvalidProduct for empty name, got %v", err)
 	}
 
 	// Update changes editable fields but not stock.
 	updated, err := f.erp.UpdateProduct(ctx, &domain.Product{
-		ID: p.ID, SKU: "WIDGET-02", Name: "Deluxe Widget", Description: "updated",
-		PriceCents: 2000, IsActive: true,
+		ID: p.ID, Name: "Deluxe Widget", Description: "updated", IsActive: true,
+		Variants: []domain.ProductVariant{
+			{ID: p.Variants[0].ID, SKU: "WIDGET-02", PriceCents: 2000, IsActive: true},
+		},
 	})
 	if err != nil {
 		t.Fatalf("update product: %v", err)
 	}
-	if updated.SKU != "WIDGET-02" || updated.PriceCents != 2000 || updated.StockQty != 10 {
+	if updated.Variants[0].SKU != "WIDGET-02" || updated.Variants[0].PriceCents != 2000 || updated.StockQty != 10 {
 		t.Fatalf("unexpected updated product: %+v", updated)
 	}
 
-	// Stock adjustments are explicit and cannot go negative.
-	adjusted, err := f.erp.AdjustStock(ctx, p.ID, 5)
-	if err != nil || adjusted.StockQty != 15 {
+	// Stock adjustments are explicit, per variant, and cannot go negative.
+	adjusted, err := f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, 5)
+	if err != nil || adjusted.StockQty != 15 || adjusted.Variants[0].StockQty != 15 {
 		t.Fatalf("adjust stock +5: %+v, %v", adjusted, err)
 	}
-	adjusted, err = f.erp.AdjustStock(ctx, p.ID, -15)
+	adjusted, err = f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, -15)
 	if err != nil || adjusted.StockQty != 0 {
 		t.Fatalf("adjust stock -15: %+v, %v", adjusted, err)
 	}
-	if _, err := f.erp.AdjustStock(ctx, p.ID, -1); !errors.Is(err, domain.ErrInsufficientStock) {
+	if _, err := f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, -1); !errors.Is(err, domain.ErrInsufficientStock) {
 		t.Fatalf("expected ErrInsufficientStock, got %v", err)
 	}
 
 	// Inactive products are hidden unless requested.
 	inactive, err := f.erp.UpdateProduct(ctx, &domain.Product{
-		ID: p.ID, SKU: "WIDGET-02", Name: "Deluxe Widget", PriceCents: 2000, IsActive: false,
+		ID: p.ID, Name: "Deluxe Widget", Description: "updated", IsActive: false,
+		Variants: []domain.ProductVariant{
+			{ID: p.Variants[0].ID, SKU: "WIDGET-02", PriceCents: 2000, IsActive: true},
+		},
 	})
 	if err != nil || inactive.IsActive {
 		t.Fatalf("deactivate product: %+v, %v", inactive, err)
@@ -193,11 +228,7 @@ func TestPlaceOrderAtomicStockAndSnapshots(t *testing.T) {
 	}
 
 	// Editing the catalog after the sale must not rewrite order history.
-	if _, err := f.erp.UpdateProduct(ctx, &domain.Product{
-		ID: a.ID, SKU: "A-1", Name: "Alpha v2", PriceCents: 9999, IsActive: true,
-	}); err != nil {
-		t.Fatalf("update product: %v", err)
-	}
+	f.updateSimpleProduct(t, a, "A-1", "Alpha v2", "updated", 9999, true)
 	reloaded, err := f.erp.GetOrder(ctx, order.ID)
 	if err != nil {
 		t.Fatalf("reload order: %v", err)
@@ -262,9 +293,7 @@ func TestCancelRestocksOnceAndRollbackIsAtomic(t *testing.T) {
 	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{Lines: []domain.OrderLine{{SKU: "NOPE", Quantity: 1}}}); !errors.Is(err, domain.ErrInvalidSKU) {
 		t.Fatalf("expected ErrInvalidSKU, got %v", err)
 	}
-	if _, err := f.erp.UpdateProduct(ctx, &domain.Product{ID: b.ID, SKU: "B", Name: "Beta", PriceCents: 700, IsActive: false}); err != nil {
-		t.Fatalf("deactivate B: %v", err)
-	}
+	f.updateSimpleProduct(t, b, "B", "Beta", "updated", 700, false)
 	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{Lines: []domain.OrderLine{{SKU: "B", Quantity: 1}}}); !errors.Is(err, domain.ErrInvalidSKU) {
 		t.Fatalf("expected ErrInvalidSKU for inactive product, got %v", err)
 	}
@@ -402,11 +431,11 @@ func TestSettingsAnalyticsAndExport(t *testing.T) {
 	}
 
 	lowStock, err := f.analyticsSvc.LowStock(ctx, 3)
-	if err != nil || len(lowStock) != 1 || lowStock[0].ID != low.ID {
+	if err != nil || len(lowStock) != 1 || lowStock[0].ProductID != low.ID {
 		t.Fatalf("low stock: %+v, %v", lowStock, err)
 	}
-	if lowStock[0].StockQty != 1 {
-		t.Fatalf("expected order to decrement low stock to 1, got %d", lowStock[0].StockQty)
+	if lowStock[0].StockQty != 1 || lowStock[0].SKU != "LOW" || lowStock[0].VariantLabel != "" {
+		t.Fatalf("expected order to decrement low stock variant to 1, got %+v", lowStock[0])
 	}
 	_ = ok
 
@@ -507,9 +536,9 @@ func TestBackupToProducesUsableDatabase(t *testing.T) {
 		t.Fatalf("open backup: %v", err)
 	}
 	defer backup.Close()
-	p, err := store.NewProductRepository(backup).GetBySKU(ctx, "BAK-1")
-	if err != nil || p.PriceCents != 4200 || p.StockQty != 7 {
-		t.Fatalf("backup missing product: %+v, %v", p, err)
+	products, err := store.NewProductRepository(backup).List(ctx, "BAK-1", true)
+	if err != nil || len(products) != 1 || products[0].Variants[0].PriceCents != 4200 || products[0].StockQty != 7 {
+		t.Fatalf("backup missing product: %+v, %v", products, err)
 	}
 }
 
@@ -995,5 +1024,381 @@ func TestOrderDeliveryAddressSnapshots(t *testing.T) {
 	}
 	if !foundShop {
 		t.Fatal("order list did not include delivery address snapshot")
+	}
+}
+
+func TestStructuredVariantsCatalogStockAndHistory(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+
+	product, err := f.erp.CreateProduct(ctx, &domain.Product{
+		Name: "Tee", Description: "Cotton", IsActive: true,
+		Options: []domain.ProductOption{
+			{Name: "Color", Values: []string{"Red", "Blue"}},
+			{Name: "Size", Values: []string{"S", "M"}},
+		},
+		Variants: []domain.ProductVariant{
+			{SKU: "TS-RED-S", Options: map[string]string{"color": "Red", "size": "S"}, PriceCents: 1200, StockQty: 5, IsActive: true},
+			{SKU: "TS-RED-M", Options: map[string]string{"color": "Red", "size": "M"}, PriceCents: 1300, StockQty: 2, IsActive: true},
+			{SKU: "TS-BLUE-S", Options: map[string]string{"color": "Blue", "size": "S"}, PriceCents: 1200, StockQty: 3, IsActive: true},
+			{SKU: "TS-BLUE-M", Options: map[string]string{"color": "Blue", "size": "M"}, PriceCents: 1300, StockQty: 1, IsActive: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create variant product: %v", err)
+	}
+	if len(product.Options) != 2 || product.Options[0].Key != "color" || product.Options[1].Key != "size" {
+		t.Fatalf("unexpected normalized options: %+v", product.Options)
+	}
+	if len(product.Variants) != 4 || product.StockQty != 11 {
+		t.Fatalf("unexpected variants/stock: %+v stock=%d", product.Variants, product.StockQty)
+	}
+	labels := []string{"Red / S", "Red / M", "Blue / S", "Blue / M"}
+	for i, want := range labels {
+		if product.Variants[i].Label != want {
+			t.Fatalf("variant %d label = %q, want %q", i, product.Variants[i].Label, want)
+		}
+	}
+	byID := func(sku string) domain.ProductVariant {
+		for _, v := range product.Variants {
+			if v.SKU == sku {
+				return v
+			}
+		}
+		t.Fatalf("variant %s not found in %+v", sku, product.Variants)
+		return domain.ProductVariant{}
+	}
+	redS, redM, blueS, blueM := byID("TS-RED-S"), byID("TS-RED-M"), byID("TS-BLUE-S"), byID("TS-BLUE-M")
+	if blueS.ID == "" {
+		t.Fatal("blueS missing id")
+	}
+
+	// Search matches variant SKU and variant label.
+	if found, err := f.erp.ListProducts(ctx, "ts-blue", false); err != nil || len(found) != 1 || found[0].ID != product.ID {
+		t.Fatalf("search by variant SKU: %+v, %v", found, err)
+	}
+	if found, err := f.erp.ListProducts(ctx, "blue / m", false); err != nil || len(found) != 1 || found[0].ID != product.ID {
+		t.Fatalf("search by variant label: %+v, %v", found, err)
+	}
+
+	// Low stock tracks variants individually.
+	overview, err := f.analyticsSvc.Overview(ctx, 2)
+	if err != nil || overview.LowStockCount != 2 {
+		t.Fatalf("expected 2 low-stock variants, got %+v err=%v", overview, err)
+	}
+	low, err := f.analyticsSvc.LowStock(ctx, 2)
+	if err != nil || len(low) != 2 {
+		t.Fatalf("low stock variants: %+v, %v", low, err)
+	}
+	if low[0].SKU != "TS-BLUE-M" || low[0].VariantLabel != "Blue / M" || low[0].ProductName != "Tee" {
+		t.Fatalf("unexpected low stock item: %+v", low[0])
+	}
+
+	// Explicit variant stock adjustments.
+	adjusted, err := f.erp.AdjustVariantStock(ctx, redM.ID, 3)
+	if err != nil || adjusted.StockQty != 14 {
+		t.Fatalf("adjust redM +3: %+v, %v", adjusted, err)
+	}
+	if _, err := f.erp.AdjustVariantStock(ctx, blueM.ID, -2); !errors.Is(err, domain.ErrInsufficientStock) {
+		t.Fatalf("expected ErrInsufficientStock, got %v", err)
+	}
+
+	// Ordering resolves the variant SKU and decrements only that variant's stock.
+	order, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: f.createCustomer(t, "Buyer").ID,
+		Lines: []domain.OrderLine{
+			{SKU: "ts-red-s", Quantity: 2},
+			{SKU: "TS-BLUE-M", Quantity: 1},
+		},
+	})
+	if err != nil {
+		t.Fatalf("place variant order: %v", err)
+	}
+	if order.TotalCents != 2*1200+1300 || len(order.Items) != 2 {
+		t.Fatalf("unexpected order totals/items: %+v", order)
+	}
+	item := order.Items[0]
+	if item.VariantID != redS.ID || item.VariantLabel != "Red / S" || item.SKU != "TS-RED-S" ||
+		item.Name != "Tee" || item.UnitPriceCents != 1200 {
+		t.Fatalf("unexpected item snapshot: %+v", item)
+	}
+	if len(item.VariantOptions) != 2 ||
+		item.VariantOptions[0].Key != "color" || item.VariantOptions[0].Name != "Color" || item.VariantOptions[0].Value != "Red" ||
+		item.VariantOptions[1].Key != "size" || item.VariantOptions[1].Name != "Size" || item.VariantOptions[1].Value != "S" {
+		t.Fatalf("unexpected option snapshot: %+v", item.VariantOptions)
+	}
+	reloaded, _ := f.erp.GetProduct(ctx, product.ID)
+	for _, v := range reloaded.Variants {
+		switch v.SKU {
+		case "TS-RED-S":
+			if v.StockQty != 3 {
+				t.Fatalf("redS stock should be 3, got %d", v.StockQty)
+			}
+		case "TS-RED-M":
+			if v.StockQty != 5 {
+				t.Fatalf("redM stock should stay 5, got %d", v.StockQty)
+			}
+		case "TS-BLUE-S":
+			if v.StockQty != 3 {
+				t.Fatalf("blueS stock should stay 3, got %d", v.StockQty)
+			}
+		case "TS-BLUE-M":
+			if v.StockQty != 0 {
+				t.Fatalf("blueM stock should be 0, got %d", v.StockQty)
+			}
+		}
+	}
+
+	// Update: rename option value, change prices, drop unused + used variants,
+	// add a new variant and pass a bogus stock for an existing one. Existing
+	// stock must remain untouched, history must stay frozen.
+	declaredStock := 999
+	updated, err := f.erp.UpdateProduct(ctx, &domain.Product{
+		ID: product.ID, Name: "Tee Premium", Description: "Soft cotton", IsActive: true,
+		Options: []domain.ProductOption{
+			{Key: "color", Name: "Colour", Values: []string{"Crimson", "Blue"}},
+			{Key: "size", Name: "Size", Values: []string{"S", "M", "L"}},
+		},
+		Variants: []domain.ProductVariant{
+			{ID: redS.ID, SKU: "TS-RED-S", Options: map[string]string{"color": "Crimson", "size": "S"}, PriceCents: 9999, StockQty: declaredStock, IsActive: true},
+			{ID: blueM.ID, SKU: "TS-BLUE-M", Options: map[string]string{"color": "Blue", "size": "M"}, PriceCents: 1500, StockQty: declaredStock, IsActive: true},
+			{SKU: "TS-BLUE-L", Options: map[string]string{"color": "Blue", "size": "L"}, PriceCents: 1600, StockQty: 7, IsActive: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("update variant product: %v", err)
+	}
+	if len(updated.Variants) != 3 {
+		t.Fatalf("expected 3 remaining variants, got %+v", updated.Variants)
+	}
+	for _, v := range updated.Variants {
+		switch v.SKU {
+		case "TS-RED-S":
+			if v.StockQty != 3 || v.PriceCents != 9999 || v.Label != "Crimson / S" {
+				t.Fatalf("redS update wrong: %+v", v)
+			}
+		case "TS-BLUE-M":
+			if v.StockQty != 0 || v.PriceCents != 1500 || v.Label != "Blue / M" {
+				t.Fatalf("blueM update wrong: %+v", v)
+			}
+		case "TS-BLUE-L":
+			if v.StockQty != 7 || v.Label != "Blue / L" {
+				t.Fatalf("blueL new variant wrong: %+v", v)
+			}
+		default:
+			t.Fatalf("unexpected variant after update: %+v", v)
+		}
+	}
+	// Removed unused variants are hard-deleted; their SKUs can be reused.
+	if _, err := f.erp.CreateProduct(ctx, &domain.Product{
+		Name: "Reuse SKUs", IsActive: true,
+		Options: []domain.ProductOption{{Name: "Size", Values: []string{"S", "M"}}},
+		Variants: []domain.ProductVariant{
+			{SKU: "TS-RED-M", Options: map[string]string{"size": "S"}, PriceCents: 1, IsActive: true},
+			{SKU: "TS-BLUE-S", Options: map[string]string{"size": "M"}, PriceCents: 1, IsActive: true},
+		},
+	}); err != nil {
+		t.Fatalf("reuse removed variant SKUs: %v", err)
+	}
+
+	// Old order still shows the original snapshot even after catalog edits.
+	reloadedOrder, err := f.erp.GetOrder(ctx, order.ID)
+	if err != nil {
+		t.Fatalf("reload order: %v", err)
+	}
+	item = reloadedOrder.Items[0]
+	if item.VariantLabel != "Red / S" || item.Name != "Tee" || item.UnitPriceCents != 1200 ||
+		item.VariantOptions[0].Name != "Color" || item.VariantOptions[0].Value != "Red" {
+		t.Fatalf("order history was rewritten: %+v", item)
+	}
+
+	// Removing a variant that appears in orders archives it instead of deleting.
+	removed, err := f.erp.UpdateProduct(ctx, &domain.Product{
+		ID: product.ID, Name: "Tee Premium", IsActive: true,
+		Options: []domain.ProductOption{
+			{Key: "color", Name: "Colour", Values: []string{"Crimson", "Blue"}},
+			{Key: "size", Name: "Size", Values: []string{"S", "M", "L"}},
+		},
+		Variants: []domain.ProductVariant{
+			{ID: blueM.ID, SKU: "TS-BLUE-M", Options: map[string]string{"color": "Blue", "size": "M"}, PriceCents: 1500, IsActive: true},
+			{SKU: "TS-BLUE-L", Options: map[string]string{"color": "Blue", "size": "L"}, PriceCents: 1600, StockQty: 7, IsActive: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("remove used variant: %v", err)
+	}
+	if len(removed.Variants) != 2 {
+		t.Fatalf("expected used variant hidden, got %+v", removed.Variants)
+	}
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{Lines: []domain.OrderLine{{SKU: "TS-RED-S", Quantity: 1}}}); !errors.Is(err, domain.ErrInvalidSKU) {
+		t.Fatalf("archived variant should not be orderable, got %v", err)
+	}
+	// Archived variant's SKU is freed for future products too.
+	if _, err := f.erp.CreateProduct(ctx, &domain.Product{
+		Name: "Reuse archived SKU", IsActive: true,
+		Variants: []domain.ProductVariant{{SKU: "TS-RED-S", PriceCents: 1, IsActive: true}},
+	}); err != nil {
+		t.Fatalf("reuse archived variant SKU: %v", err)
+	}
+
+	// Cancelling restores stock on the archived variant without needing it listed.
+	cancelled, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusCancelled)
+	if err != nil || cancelled.Status != domain.OrderStatusCancelled {
+		t.Fatalf("cancel variant order: %+v, %v", cancelled, err)
+	}
+
+	// Inactive variants cannot be ordered and do not count as low stock.
+	inactiveProduct, err := f.erp.CreateProduct(ctx, &domain.Product{
+		Name: "Inactive Variant Product", IsActive: true,
+		Options: []domain.ProductOption{{Name: "Edition", Values: []string{"A", "B"}}},
+		Variants: []domain.ProductVariant{
+			{SKU: "IV-A", Options: map[string]string{"edition": "A"}, PriceCents: 100, StockQty: 10, IsActive: true},
+			{SKU: "IV-B", Options: map[string]string{"edition": "B"}, PriceCents: 100, StockQty: 1, IsActive: false},
+		},
+	})
+	if err != nil {
+		t.Fatalf("create inactive variant product: %v", err)
+	}
+	if _, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{Lines: []domain.OrderLine{{SKU: "IV-B", Quantity: 1}}}); !errors.Is(err, domain.ErrInvalidSKU) {
+		t.Fatalf("inactive variant should not be orderable, got %v", err)
+	}
+	overview, err = f.analyticsSvc.Overview(ctx, 2)
+	if err != nil {
+		t.Fatalf("overview after inactive variant: %v", err)
+	}
+	activeLow, err := f.analyticsSvc.LowStock(ctx, 2)
+	if err != nil {
+		t.Fatalf("low stock after inactive variant: %v", err)
+	}
+	for _, entry := range activeLow {
+		if entry.VariantID == inactiveProduct.Variants[1].ID || entry.SKU == "IV-B" {
+			t.Fatalf("inactive variant counted as low stock: %+v", entry)
+		}
+	}
+}
+
+func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "legacy.sqlite")
+
+	// Build a database at the schema version before product variants existed,
+	// with a live product, an archived product and historical order items.
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatalf("open legacy sqlite: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		CREATE TABLE schema_migrations (
+			version    INTEGER PRIMARY KEY,
+			applied_at TEXT NOT NULL
+		)`); err != nil {
+		t.Fatalf("create schema_migrations: %v", err)
+	}
+	for _, item := range []struct {
+		version int
+		file    string
+	}{
+		{1, "0001_init.sql"},
+		{2, "0002_customer_addresses.sql"},
+		{3, "0003_order_addresses.sql"},
+	} {
+		content, err := os.ReadFile(filepath.Join("migrations", item.file))
+		if err != nil {
+			t.Fatalf("read %s: %v", item.file, err)
+		}
+		if _, err := db.ExecContext(ctx, string(content)); err != nil {
+			t.Fatalf("apply %s: %v", item.file, err)
+		}
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO schema_migrations (version, applied_at) VALUES (?, '2025-01-01T00:00:00Z')`,
+			item.version,
+		); err != nil {
+			t.Fatalf("record %s: %v", item.file, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO products (
+			id, sku, name, description, price_cents, stock_qty, is_active,
+			created_at, updated_at, deleted_at
+		) VALUES
+		('p-live', 'OLD-1', 'Old Widget', 'legacy desc', 4200, 7, 1,
+		 '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', NULL),
+		('p-arch', 'OLD-2', 'Old Archived', '', 100, 3, 1,
+		 '2025-01-01T00:00:00Z', '2025-01-01T00:00:00Z', '2025-01-03T00:00:00Z');
+
+		INSERT INTO orders (id, customer_id, total_cents, status, notes, created_at, updated_at)
+		VALUES ('o-1', NULL, 8400, 'completed', 'legacy order',
+		 '2025-01-02T00:00:00Z', '2025-01-02T00:00:00Z');
+
+		INSERT INTO order_items (id, order_id, product_id, sku, name, quantity, unit_price_cents)
+		VALUES ('oi-1', 'o-1', 'p-live', 'OLD-1', 'Old Widget', 2, 4200);
+	`); err != nil {
+		t.Fatalf("seed legacy data: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close legacy db: %v", err)
+	}
+
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("open migrated store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	products := store.NewProductRepository(st)
+	orders := store.NewOrderRepository(st)
+
+	live, err := products.GetByID(ctx, "p-live")
+	if err != nil {
+		t.Fatalf("get migrated product: %v", err)
+	}
+	if len(live.Options) != 0 || len(live.Variants) != 1 {
+		t.Fatalf("legacy product should have one default variant: %+v", live)
+	}
+	variant := live.Variants[0]
+	if variant.SKU != "OLD-1" || variant.PriceCents != 4200 || variant.StockQty != 7 ||
+		variant.Label != "" || len(variant.Options) != 0 || !variant.IsActive {
+		t.Fatalf("legacy variant fields not preserved: %+v", variant)
+	}
+	if _, err := products.GetByID(ctx, "p-arch"); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("archived legacy product should stay archived, got %v", err)
+	}
+	if listed, err := products.List(ctx, "", true); err != nil || len(listed) != 1 || listed[0].ID != "p-live" {
+		t.Fatalf("list migrated products: %+v, %v", listed, err)
+	}
+
+	historical, err := orders.GetByID(ctx, "o-1")
+	if err != nil {
+		t.Fatalf("get migrated order: %v", err)
+	}
+	if len(historical.Items) != 1 {
+		t.Fatalf("migrated order items: %+v", historical.Items)
+	}
+	item := historical.Items[0]
+	if item.VariantID != variant.ID || item.VariantLabel != "" || len(item.VariantOptions) != 0 ||
+		item.SKU != "OLD-1" || item.Name != "Old Widget" || item.Quantity != 2 || item.UnitPriceCents != 4200 {
+		t.Fatalf("legacy order item not backfilled correctly: %+v", item)
+	}
+
+	// The migrated catalog can still be ordered and cancelled normally.
+	svc := erp.NewService(products, orders)
+	placed, err := svc.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines: []domain.OrderLine{{SKU: "old-1", Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("place order on migrated product: %v", err)
+	}
+	if len(placed.Items) != 1 || placed.Items[0].VariantID != variant.ID || placed.Items[0].UnitPriceCents != 4200 {
+		t.Fatalf("new order did not resolve legacy variant: %+v", placed.Items)
+	}
+	afterOrder, _ := products.GetByID(ctx, "p-live")
+	if afterOrder.StockQty != 6 {
+		t.Fatalf("legacy stock should decrement to 6, got %d", afterOrder.StockQty)
+	}
+	if _, err := svc.UpdateOrderStatus(ctx, placed.ID, domain.OrderStatusCancelled); err != nil {
+		t.Fatalf("cancel order on migrated product: %v", err)
+	}
+	afterCancel, _ := products.GetByID(ctx, "p-live")
+	if afterCancel.StockQty != 7 {
+		t.Fatalf("legacy stock should restore to 7, got %d", afterCancel.StockQty)
 	}
 }

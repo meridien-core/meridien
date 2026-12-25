@@ -36,58 +36,233 @@ func (s *Service) GetProduct(ctx context.Context, id string) (*domain.Product, e
 	return s.products.GetByID(ctx, id)
 }
 
-// CreateProduct validates a new catalog product and persists it.
+// CreateProduct validates a new catalog product and its variants and persists them.
 func (s *Service) CreateProduct(ctx context.Context, p *domain.Product) (*domain.Product, error) {
 	if p == nil {
 		return nil, fmt.Errorf("%w: product is required", domain.ErrInvalidProduct)
 	}
 	clean := *p
 	clean.ID = ""
-	clean.SKU = strings.TrimSpace(clean.SKU)
-	clean.Name = strings.TrimSpace(clean.Name)
-	clean.Description = strings.TrimSpace(clean.Description)
-	if err := validateProduct(&clean); err != nil {
+	clean.Variants = append([]domain.ProductVariant(nil), p.Variants...)
+	for i := range clean.Variants {
+		clean.Variants[i].ID = ""
+		clean.Variants[i].ProductID = ""
+	}
+	if err := normalizeProduct(&clean); err != nil {
 		return nil, err
 	}
 	return s.products.Create(ctx, &clean)
 }
 
-// UpdateProduct validates editable product fields (stock is changed only via
-// AdjustStock so stock movements are explicit).
+// UpdateProduct validates editable product, option and variant fields. Existing
+// variant stock is preserved by the repository (use AdjustVariantStock).
 func (s *Service) UpdateProduct(ctx context.Context, p *domain.Product) (*domain.Product, error) {
 	if p == nil || strings.TrimSpace(p.ID) == "" {
 		return nil, fmt.Errorf("%w: product id is required", domain.ErrInvalidProduct)
 	}
 	clean := *p
 	clean.ID = strings.TrimSpace(clean.ID)
-	clean.SKU = strings.TrimSpace(clean.SKU)
-	clean.Name = strings.TrimSpace(clean.Name)
-	clean.Description = strings.TrimSpace(clean.Description)
-	if err := validateProduct(&clean); err != nil {
+	clean.Variants = append([]domain.ProductVariant(nil), p.Variants...)
+	for i := range clean.Variants {
+		clean.Variants[i].ID = strings.TrimSpace(clean.Variants[i].ID)
+	}
+	if err := normalizeProduct(&clean); err != nil {
 		return nil, err
 	}
 	return s.products.Update(ctx, &clean)
 }
 
-func validateProduct(p *domain.Product) error {
-	if p.SKU == "" {
-		return fmt.Errorf("%w: SKU is required", domain.ErrInvalidProduct)
+func normalizeOptionKey(raw string) string {
+	s := strings.ToLower(strings.TrimSpace(raw))
+	var b strings.Builder
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '-' || r == '_' {
+			b.WriteRune(r)
+		}
 	}
-	if len(p.SKU) > 100 {
-		return fmt.Errorf("%w: SKU must be at most 100 characters", domain.ErrInvalidProduct)
+	key := b.String()
+	if len(key) > 40 {
+		key = key[:40]
 	}
+	return key
+}
+
+func slugifyOptionKey(name string) string {
+	s := strings.ToLower(strings.TrimSpace(name))
+	var b strings.Builder
+	lastDash := false
+	for _, r := range s {
+		if (r >= 'a' && r <= 'z') || (r >= '0' && r <= '9') || r == '_' {
+			b.WriteRune(r)
+			lastDash = false
+			continue
+		}
+		if !lastDash && b.Len() > 0 {
+			b.WriteByte('-')
+			lastDash = true
+		}
+	}
+	key := strings.Trim(b.String(), "-")
+	if len(key) > 40 {
+		key = strings.TrimRight(key[:40], "-")
+	}
+	return key
+}
+
+func normalizeProduct(p *domain.Product) error {
+	p.Name = strings.TrimSpace(p.Name)
+	p.Description = strings.TrimSpace(p.Description)
 	if p.Name == "" {
 		return fmt.Errorf("%w: name is required", domain.ErrInvalidProduct)
 	}
 	if len(p.Name) > 255 {
 		return fmt.Errorf("%w: name must be at most 255 characters", domain.ErrInvalidProduct)
 	}
-	if p.PriceCents < 0 {
-		return fmt.Errorf("%w: price cannot be negative", domain.ErrInvalidProduct)
+	if len(p.Description) > 4000 {
+		return fmt.Errorf("%w: description must be at most 4000 characters", domain.ErrInvalidProduct)
 	}
-	if p.StockQty < 0 {
-		return fmt.Errorf("%w: stock cannot be negative", domain.ErrInvalidProduct)
+	if len(p.Options) > 3 {
+		return fmt.Errorf("%w: a product can have at most 3 options", domain.ErrInvalidProduct)
 	}
+
+	seenNames := make(map[string]bool, len(p.Options))
+	seenKeys := make(map[string]bool, len(p.Options))
+	options := make([]domain.ProductOption, 0, len(p.Options))
+	for i, rawOpt := range p.Options {
+		name := strings.TrimSpace(rawOpt.Name)
+		if name == "" {
+			return fmt.Errorf("%w: option %d needs a name", domain.ErrInvalidProduct, i+1)
+		}
+		if len(name) > 100 {
+			return fmt.Errorf("%w: option name must be at most 100 characters", domain.ErrInvalidProduct)
+		}
+		nameKey := strings.ToLower(name)
+		if seenNames[nameKey] {
+			return fmt.Errorf("%w: option name %q is duplicated", domain.ErrInvalidProduct, name)
+		}
+		seenNames[nameKey] = true
+
+		values := make([]string, 0, len(rawOpt.Values))
+		seenValues := make(map[string]bool, len(rawOpt.Values))
+		for _, rawValue := range rawOpt.Values {
+			value := strings.TrimSpace(rawValue)
+			if value == "" {
+				continue
+			}
+			if len(value) > 100 {
+				return fmt.Errorf("%w: option values must be at most 100 characters", domain.ErrInvalidProduct)
+			}
+			valueKey := strings.ToLower(value)
+			if seenValues[valueKey] {
+				continue
+			}
+			seenValues[valueKey] = true
+			values = append(values, value)
+		}
+		if len(values) == 0 {
+			return fmt.Errorf("%w: option %q needs at least one value", domain.ErrInvalidProduct, name)
+		}
+		key := normalizeOptionKey(rawOpt.Key)
+		if key == "" {
+			key = slugifyOptionKey(name)
+		}
+		if key == "" {
+			key = fmt.Sprintf("option-%d", i+1)
+		}
+		baseKey := key
+		for n := 2; seenKeys[key]; n++ {
+			key = fmt.Sprintf("%s-%d", baseKey, n)
+		}
+		seenKeys[key] = true
+		options = append(options, domain.ProductOption{Key: key, Name: name, Values: values})
+	}
+	p.Options = options
+
+	if len(p.Variants) == 0 {
+		return fmt.Errorf("%w: at least one variant is required", domain.ErrInvalidProduct)
+	}
+	if len(options) == 0 && len(p.Variants) != 1 {
+		return fmt.Errorf("%w: a simple product must have exactly one variant", domain.ErrInvalidProduct)
+	}
+
+	seenSKUs := make(map[string]bool, len(p.Variants))
+	seenCombos := make(map[string]bool, len(p.Variants))
+	variants := make([]domain.ProductVariant, 0, len(p.Variants))
+	for i, rawVariant := range p.Variants {
+		v := rawVariant
+		v.ID = strings.TrimSpace(v.ID)
+		v.SKU = strings.TrimSpace(v.SKU)
+		if v.SKU == "" {
+			return fmt.Errorf("%w: SKU is required for variant %d", domain.ErrInvalidProduct, i+1)
+		}
+		if len(v.SKU) > 100 {
+			return fmt.Errorf("%w: SKU must be at most 100 characters", domain.ErrInvalidProduct)
+		}
+		skuKey := strings.ToLower(v.SKU)
+		if seenSKUs[skuKey] {
+			return fmt.Errorf("%w: SKU %q already exists", domain.ErrDuplicateSKU, v.SKU)
+		}
+		seenSKUs[skuKey] = true
+		if v.PriceCents < 0 {
+			return fmt.Errorf("%w: price cannot be negative", domain.ErrInvalidProduct)
+		}
+		if v.StockQty < 0 {
+			return fmt.Errorf("%w: stock cannot be negative", domain.ErrInvalidProduct)
+		}
+
+		if len(options) == 0 {
+			if len(v.Options) > 0 {
+				return fmt.Errorf("%w: a simple product variant cannot select options", domain.ErrInvalidProduct)
+			}
+			v.Options = map[string]string{}
+			v.Label = ""
+		} else {
+			if len(v.Options) != len(options) {
+				return fmt.Errorf("%w: every variant must select a value for each option", domain.ErrInvalidProduct)
+			}
+			cleanOptions := make(map[string]string, len(options))
+			labelParts := make([]string, 0, len(options))
+			comboParts := make([]string, 0, len(options))
+			for _, opt := range options {
+				raw, ok := v.Options[opt.Key]
+				if !ok {
+					return fmt.Errorf("%w: variant %d is missing option %q", domain.ErrInvalidProduct, i+1, opt.Name)
+				}
+				value := strings.TrimSpace(raw)
+				canonical := ""
+				for _, allowed := range opt.Values {
+					if allowed == value {
+						canonical = allowed
+						break
+					}
+				}
+				if canonical == "" {
+					for _, allowed := range opt.Values {
+						if strings.EqualFold(allowed, value) {
+							canonical = allowed
+							break
+						}
+					}
+				}
+				if canonical == "" {
+					return fmt.Errorf("%w: %q is not a valid value for option %q", domain.ErrInvalidProduct, value, opt.Name)
+				}
+				cleanOptions[opt.Key] = canonical
+				labelParts = append(labelParts, canonical)
+				comboParts = append(comboParts, strings.ToLower(canonical))
+			}
+			comboKey := strings.Join(comboParts, "\x1f")
+			if seenCombos[comboKey] {
+				return fmt.Errorf("%w: duplicate variant combination %q", domain.ErrInvalidProduct, strings.Join(labelParts, " / "))
+			}
+			seenCombos[comboKey] = true
+			v.Options = cleanOptions
+			v.Label = strings.Join(labelParts, " / ")
+		}
+		v.SortOrder = i
+		variants = append(variants, v)
+	}
+	p.Variants = variants
 	return nil
 }
 
@@ -98,14 +273,12 @@ func (s *Service) ArchiveProduct(ctx context.Context, id string) error {
 	return s.products.Archive(ctx, id)
 }
 
-func (s *Service) AdjustStock(ctx context.Context, id string, delta int) (*domain.Product, error) {
-	if strings.TrimSpace(id) == "" {
+// AdjustVariantStock applies an explicit stock delta to one sellable variant.
+func (s *Service) AdjustVariantStock(ctx context.Context, variantID string, delta int) (*domain.Product, error) {
+	if strings.TrimSpace(variantID) == "" {
 		return nil, domain.ErrNotFound
 	}
-	if delta == 0 {
-		return s.products.GetByID(ctx, id)
-	}
-	return s.products.AdjustStock(ctx, id, delta)
+	return s.products.AdjustVariantStock(ctx, strings.TrimSpace(variantID), delta)
 }
 
 // ─── Orders ──────────────────────────────────────────────────────────────────
@@ -130,7 +303,8 @@ func (s *Service) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderCommand) 
 		if line.Quantity > maxLineQuantity {
 			return nil, fmt.Errorf("%w: quantity too large for SKU %q", domain.ErrInvalidOrder, sku)
 		}
-		if i, ok := index[sku]; ok {
+		key := strings.ToLower(sku)
+		if i, ok := index[key]; ok {
 			total := merged[i].Quantity + line.Quantity
 			if total > maxLineQuantity {
 				return nil, fmt.Errorf("%w: quantity too large for SKU %q", domain.ErrInvalidOrder, sku)
@@ -138,7 +312,7 @@ func (s *Service) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderCommand) 
 			merged[i].Quantity = total
 			continue
 		}
-		index[sku] = len(merged)
+		index[key] = len(merged)
 		merged = append(merged, domain.OrderLine{SKU: sku, Quantity: line.Quantity})
 	}
 

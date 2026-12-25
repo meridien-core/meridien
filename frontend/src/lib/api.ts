@@ -3,6 +3,7 @@ import type {
   Customer,
   CustomerInput,
   DatabaseInfo,
+  LowStockItem,
   Order,
   OrderAddressInput,
   OrderPage,
@@ -53,7 +54,8 @@ export const api = {
   createProduct: (input: CreateProductInput) => call<Product>('CreateProduct', input),
   updateProduct: (input: UpdateProductInput) => call<Product>('UpdateProduct', input),
   archiveProduct: (id: string) => call<void>('ArchiveProduct', id),
-  adjustStock: (id: string, delta: number) => call<Product>('AdjustStock', id, delta),
+  adjustVariantStock: (variantId: string, delta: number) =>
+    call<Product>('AdjustVariantStock', variantId, delta),
 
   listOrders: (query = '', status = '', limit = 50, offset = 0) =>
     call<OrderPage>('ListOrders', query, status, limit, offset),
@@ -84,7 +86,7 @@ export const api = {
 
   getOverview: () => call<Overview>('GetOverview'),
   getRevenueSeries: (days: number) => call<RevenuePoint[]>('GetRevenueSeries', days),
-  getLowStock: (threshold = 0) => call<Product[]>('GetLowStock', threshold),
+  getLowStock: (threshold = 0) => call<LowStockItem[]>('GetLowStock', threshold),
 
   getSettings: () => call<Settings>('GetSettings'),
   saveSettings: (input: Settings) => call<Settings>('SaveSettings', input),

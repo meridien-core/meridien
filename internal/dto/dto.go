@@ -17,27 +17,81 @@ func formatTime(t time.Time) string {
 
 // ─── Products ────────────────────────────────────────────────────────────────
 
+type ProductOptionDTO struct {
+	Key    string   `json:"key"`
+	Name   string   `json:"name"`
+	Values []string `json:"values"`
+}
+
+type ProductVariantDTO struct {
+	ID         string            `json:"id"`
+	ProductID  string            `json:"productId"`
+	Label      string            `json:"label"`
+	Options    map[string]string `json:"options"`
+	SKU        string            `json:"sku"`
+	PriceCents int64             `json:"priceCents"`
+	StockQty   int               `json:"stockQty"`
+	IsActive   bool              `json:"isActive"`
+	SortOrder  int               `json:"sortOrder"`
+	CreatedAt  string            `json:"createdAt"`
+	UpdatedAt  string            `json:"updatedAt"`
+}
+
 type ProductDTO struct {
-	ID          string `json:"id"`
-	SKU         string `json:"sku"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	PriceCents  int64  `json:"priceCents"`
-	StockQty    int    `json:"stockQty"`
-	IsActive    bool   `json:"isActive"`
-	CreatedAt   string `json:"createdAt"`
-	UpdatedAt   string `json:"updatedAt"`
+	ID          string              `json:"id"`
+	Name        string              `json:"name"`
+	Description string              `json:"description"`
+	IsActive    bool                `json:"isActive"`
+	Options     []ProductOptionDTO  `json:"options"`
+	Variants    []ProductVariantDTO `json:"variants"`
+	StockQty    int                 `json:"stockQty"`
+	CreatedAt   string              `json:"createdAt"`
+	UpdatedAt   string              `json:"updatedAt"`
 }
 
 func ProductFromDomain(p domain.Product) ProductDTO {
+	options := make([]ProductOptionDTO, 0, len(p.Options))
+	for _, opt := range p.Options {
+		values := make([]string, len(opt.Values))
+		copy(values, opt.Values)
+		options = append(options, ProductOptionDTO{
+			Key:    opt.Key,
+			Name:   opt.Name,
+			Values: values,
+		})
+	}
+	variants := make([]ProductVariantDTO, 0, len(p.Variants))
+	totalStock := 0
+	for _, v := range p.Variants {
+		opts := make(map[string]string, len(v.Options))
+		for k, value := range v.Options {
+			opts[k] = value
+		}
+		if v.IsActive {
+			totalStock += v.StockQty
+		}
+		variants = append(variants, ProductVariantDTO{
+			ID:         v.ID,
+			ProductID:  v.ProductID,
+			Label:      v.Label,
+			Options:    opts,
+			SKU:        v.SKU,
+			PriceCents: v.PriceCents,
+			StockQty:   v.StockQty,
+			IsActive:   v.IsActive,
+			SortOrder:  v.SortOrder,
+			CreatedAt:  formatTime(v.CreatedAt),
+			UpdatedAt:  formatTime(v.UpdatedAt),
+		})
+	}
 	return ProductDTO{
 		ID:          p.ID,
-		SKU:         p.SKU,
 		Name:        p.Name,
 		Description: p.Description,
-		PriceCents:  p.PriceCents,
-		StockQty:    p.StockQty,
 		IsActive:    p.IsActive,
+		Options:     options,
+		Variants:    variants,
+		StockQty:    totalStock,
 		CreatedAt:   formatTime(p.CreatedAt),
 		UpdatedAt:   formatTime(p.UpdatedAt),
 	}
@@ -51,33 +105,89 @@ func ProductsFromDomain(products []domain.Product) []ProductDTO {
 	return out
 }
 
+type ProductOptionInput struct {
+	Key    string   `json:"key"`
+	Name   string   `json:"name"`
+	Values []string `json:"values"`
+}
+
+type ProductVariantInput struct {
+	ID         string            `json:"id"`
+	Options    map[string]string `json:"options"`
+	SKU        string            `json:"sku"`
+	PriceCents int64             `json:"priceCents"`
+	StockQty   int               `json:"stockQty"`
+	IsActive   bool              `json:"isActive"`
+}
+
 type CreateProductInput struct {
-	SKU         string `json:"sku"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	PriceCents  int64  `json:"priceCents"`
-	StockQty    int    `json:"stockQty"`
-	IsActive    bool   `json:"isActive"`
+	Name        string                `json:"name"`
+	Description string                `json:"description"`
+	IsActive    bool                  `json:"isActive"`
+	Options     []ProductOptionInput  `json:"options"`
+	Variants    []ProductVariantInput `json:"variants"`
 }
 
 type UpdateProductInput struct {
-	ID          string `json:"id"`
-	SKU         string `json:"sku"`
-	Name        string `json:"name"`
-	Description string `json:"description"`
-	PriceCents  int64  `json:"priceCents"`
-	IsActive    bool   `json:"isActive"`
+	ID          string                `json:"id"`
+	Name        string                `json:"name"`
+	Description string                `json:"description"`
+	IsActive    bool                  `json:"isActive"`
+	Options     []ProductOptionInput  `json:"options"`
+	Variants    []ProductVariantInput `json:"variants"`
+}
+
+func ProductOptionsFromInput(inputs []ProductOptionInput) []domain.ProductOption {
+	out := make([]domain.ProductOption, 0, len(inputs))
+	for _, in := range inputs {
+		values := make([]string, len(in.Values))
+		copy(values, in.Values)
+		out = append(out, domain.ProductOption{
+			Key:    in.Key,
+			Name:   in.Name,
+			Values: values,
+		})
+	}
+	return out
+}
+
+func ProductVariantsFromInput(inputs []ProductVariantInput) []domain.ProductVariant {
+	out := make([]domain.ProductVariant, 0, len(inputs))
+	for _, in := range inputs {
+		options := make(map[string]string, len(in.Options))
+		for k, v := range in.Options {
+			options[k] = v
+		}
+		out = append(out, domain.ProductVariant{
+			ID:         in.ID,
+			Options:    options,
+			SKU:        in.SKU,
+			PriceCents: in.PriceCents,
+			StockQty:   in.StockQty,
+			IsActive:   in.IsActive,
+		})
+	}
+	return out
 }
 
 // ─── Orders ──────────────────────────────────────────────────────────────────
 
+type OrderItemOptionDTO struct {
+	Key   string `json:"key"`
+	Name  string `json:"name"`
+	Value string `json:"value"`
+}
+
 type OrderItemDTO struct {
-	ID             string `json:"id"`
-	ProductID      string `json:"productId"`
-	SKU            string `json:"sku"`
-	Name           string `json:"name"`
-	Quantity       int    `json:"quantity"`
-	UnitPriceCents int64  `json:"unitPriceCents"`
+	ID             string               `json:"id"`
+	ProductID      string               `json:"productId"`
+	VariantID      string               `json:"variantId"`
+	SKU            string               `json:"sku"`
+	Name           string               `json:"name"`
+	VariantLabel   string               `json:"variantLabel"`
+	VariantOptions []OrderItemOptionDTO `json:"variantOptions"`
+	Quantity       int                  `json:"quantity"`
+	UnitPriceCents int64                `json:"unitPriceCents"`
 }
 
 type OrderAddressAttributeDTO struct {
@@ -155,11 +265,22 @@ type OrderDTO struct {
 func OrderFromDomain(o domain.Order) OrderDTO {
 	items := make([]OrderItemDTO, 0, len(o.Items))
 	for _, it := range o.Items {
+		options := make([]OrderItemOptionDTO, 0, len(it.VariantOptions))
+		for _, opt := range it.VariantOptions {
+			options = append(options, OrderItemOptionDTO{
+				Key:   opt.Key,
+				Name:  opt.Name,
+				Value: opt.Value,
+			})
+		}
 		items = append(items, OrderItemDTO{
 			ID:             it.ID,
 			ProductID:      it.ProductID,
+			VariantID:      it.VariantID,
 			SKU:            it.SKU,
 			Name:           it.Name,
+			VariantLabel:   it.VariantLabel,
+			VariantOptions: options,
 			Quantity:       it.Quantity,
 			UnitPriceCents: it.UnitPriceCents,
 		})
@@ -387,6 +508,30 @@ type UpdateAddressFieldInput struct {
 }
 
 // ─── Dashboard & settings ────────────────────────────────────────────────────
+
+type LowStockItemDTO struct {
+	ProductID    string `json:"productId"`
+	ProductName  string `json:"productName"`
+	VariantID    string `json:"variantId"`
+	VariantLabel string `json:"variantLabel"`
+	SKU          string `json:"sku"`
+	StockQty     int    `json:"stockQty"`
+}
+
+func LowStockItemsFromDomain(items []domain.LowStockItem) []LowStockItemDTO {
+	out := make([]LowStockItemDTO, 0, len(items))
+	for _, item := range items {
+		out = append(out, LowStockItemDTO{
+			ProductID:    item.ProductID,
+			ProductName:  item.ProductName,
+			VariantID:    item.VariantID,
+			VariantLabel: item.VariantLabel,
+			SKU:          item.SKU,
+			StockQty:     item.StockQty,
+		})
+	}
+	return out
+}
 
 type OverviewDTO struct {
 	TotalRevenueCents int64 `json:"totalRevenueCents"`

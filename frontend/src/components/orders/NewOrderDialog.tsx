@@ -3,7 +3,7 @@ import { Loader2, Plus, ShoppingCart, Trash2 } from 'lucide-react'
 import { useMemo, useState, type FormEvent } from 'react'
 import { api } from '../../lib/api'
 import { invalidateOrderData } from '../../lib/invalidate'
-import type { Product } from '../../lib/types'
+import type { Product, ProductOption, ProductVariant } from '../../lib/types'
 import { formatMoney, shortId } from '../../lib/utils'
 import { Field, LoadingState, ErrorState } from '../shared'
 import {
@@ -21,22 +21,83 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog'
-import { Input, Textarea } from '../ui/input'
+import { Input } from '../ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 import { useToast } from '../ui/toast'
 
 interface LineDraft {
   key: number
-  sku: string
+  productId: string
+  selections: Record<string, string>
   quantity: string
 }
 
 let lineKeySeed = 1
 function newLine(): LineDraft {
-  return { key: lineKeySeed++, sku: '', quantity: '1' }
+  return { key: lineKeySeed++, productId: '', selections: {}, quantity: '1' }
 }
 
 const WALK_IN = '__walkin__'
+
+function activeVariants(product: Product): ProductVariant[] {
+  return product.variants.filter((variant) => variant.isActive)
+}
+
+/** Variants that match the selections made for options before optionIndex. */
+function branchVariants(
+  product: Product,
+  optionIndex: number,
+  selections: Record<string, string>,
+): ProductVariant[] {
+  const earlier = product.options.slice(0, optionIndex)
+  return activeVariants(product).filter((variant) =>
+    earlier.every((option) => variant.options[option.key] === selections[option.key]),
+  )
+}
+
+/**
+ * Resolves the sellable variant for a line. Simple products resolve to their
+ * single default variant; structured products need every option selected.
+ */
+function resolveVariant(product: Product | undefined, selections: Record<string, string>): ProductVariant | undefined {
+  if (!product) return undefined
+  const active = activeVariants(product)
+  if (product.options.length === 0) return active[0]
+  if (!product.options.every((option) => !!selections[option.key])) return undefined
+  return active.find((variant) =>
+    product.options.every((option) => variant.options[option.key] === selections[option.key]),
+  )
+}
+
+interface OptionChoice {
+  value: string
+  disabled: boolean
+  suffix: string
+}
+
+/** Values available under the current branch, in the option's declared order. */
+function choicesForOption(
+  product: Product,
+  option: ProductOption,
+  optionIndex: number,
+  selections: Record<string, string>,
+): OptionChoice[] {
+  const branch = branchVariants(product, optionIndex, selections)
+  const isLast = optionIndex === product.options.length - 1
+  const choices: OptionChoice[] = []
+  for (const value of option.values) {
+    const matching = branch.filter((variant) => variant.options[option.key] === value)
+    // Hide values that have no active variant under the current branch.
+    if (matching.length === 0) continue
+    const outOfStock = matching.every((variant) => variant.stockQty <= 0)
+    choices.push({
+      value,
+      disabled: isLast && outOfStock,
+      suffix: isLast && outOfStock ? ' — Out of stock' : '',
+    })
+  }
+  return choices
+}
 
 export function NewOrderDialog({
   currency,
@@ -64,9 +125,9 @@ export function NewOrderDialog({
   const products = productsQuery.data ?? []
   const customers = customersQuery.data ?? []
   const addressFields = addressFieldsQuery.data ?? []
-  const productBySku = useMemo(() => {
+  const productByID = useMemo(() => {
     const map = new Map<string, Product>()
-    for (const product of products) map.set(product.sku, product)
+    for (const product of products) map.set(product.id, product)
     return map
   }, [products])
 
@@ -91,13 +152,14 @@ export function NewOrderDialog({
   }
 
   const parsedLines = lines.map((line) => {
-    const product = line.sku ? productBySku.get(line.sku) : undefined
+    const product = line.productId ? productByID.get(line.productId) : undefined
+    const variant = resolveVariant(product, line.selections)
     const rawQty = line.quantity.trim()
     const qty = /^\d+$/.test(rawQty) ? Number(rawQty) : 0
-    return { line, product, qty, valid: !!product && qty > 0 }
+    return { line, product, variant, qty, valid: !!variant && qty > 0 }
   })
   const previewTotal = parsedLines.reduce(
-    (sum, entry) => sum + (entry.product ? entry.product.priceCents * entry.qty : 0),
+    (sum, entry) => sum + (entry.variant ? entry.variant.priceCents * entry.qty : 0),
     0,
   )
 
@@ -106,10 +168,15 @@ export function NewOrderDialog({
       if (lines.length === 0) throw new Error('Add at least one product to the order.')
       for (const entry of parsedLines) {
         if (!entry.product) throw new Error('Select a product for every line item.')
-        if (entry.qty <= 0) throw new Error(`Enter a positive whole quantity for ${entry.product.sku}.`)
-        if (entry.qty > entry.product.stockQty) {
+        if (!entry.variant) throw new Error(`Select all options for ${entry.product.name}.`)
+        if (entry.qty <= 0) {
+          throw new Error(`Enter a positive whole quantity for ${entry.variant.sku}.`)
+        }
+        if (entry.qty > entry.variant.stockQty) {
           throw new Error(
-            `Only ${entry.product.stockQty} unit${entry.product.stockQty === 1 ? '' : 's'} of ${entry.product.name} are in stock.`,
+            `Only ${entry.variant.stockQty} unit${entry.variant.stockQty === 1 ? '' : 's'} of ${
+              entry.product.name
+            }${entry.variant.label ? ` (${entry.variant.label})` : ''} are in stock.`,
           )
         }
       }
@@ -118,7 +185,7 @@ export function NewOrderDialog({
       return api.placeOrder({
         customerId: customerId === WALK_IN ? '' : customerId,
         notes: notes.trim(),
-        lines: parsedLines.map((entry) => ({ sku: entry.product!.sku, quantity: entry.qty })),
+        lines: parsedLines.map((entry) => ({ sku: entry.variant!.sku, quantity: entry.qty })),
         deliveryAddress: selectionToInput(addressSelection),
       })
     },
@@ -140,6 +207,23 @@ export function NewOrderDialog({
     setLocalError('')
   }
 
+  function selectProduct(line: LineDraft, productId: string) {
+    updateLine(line.key, { productId, selections: {} })
+  }
+
+  function selectOption(line: LineDraft, product: Product, optionIndex: number, value: string) {
+    const option = product.options[optionIndex]
+    if (!option) return
+    // Changing an option invalidates later cascade levels.
+    const nextSelections: Record<string, string> = {}
+    for (let i = 0; i < optionIndex; i += 1) {
+      const earlier = product.options[i]
+      if (line.selections[earlier.key]) nextSelections[earlier.key] = line.selections[earlier.key]
+    }
+    nextSelections[option.key] = value
+    updateLine(line.key, { selections: nextSelections })
+  }
+
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setLocalError('')
@@ -152,7 +236,7 @@ export function NewOrderDialog({
         <DialogHeader>
           <DialogTitle>New order</DialogTitle>
           <DialogDescription>
-            Choose products and quantities. Prices and stock are resolved from the catalog when the order is placed.
+            Choose products and variant options. Prices and stock are resolved from the catalog when the order is placed.
           </DialogDescription>
         </DialogHeader>
 
@@ -239,61 +323,143 @@ export function NewOrderDialog({
               </div>
             ) : (
               <div className="space-y-2">
-                <div className="grid grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  <div className="col-span-7">Product</div>
+                <div className="hidden grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground lg:grid">
+                  <div className="col-span-7">Product &amp; options</div>
                   <div className="col-span-2">Quantity</div>
-                  <div className="col-span-3 text-end">Line total</div>
+                  <div className="col-span-2 text-end">Line total</div>
+                  <div className="col-span-1" />
                 </div>
                 {lines.map((line, index) => {
                   const entry = parsedLines[index]
-                  const lineTotal = entry?.product ? entry.product.priceCents * entry.qty : 0
+                  const product = entry?.product
+                  const variant = entry?.variant
+                  const lineTotal = variant ? variant.priceCents * entry.qty : 0
                   return (
-                    <div key={line.key} className="grid grid-cols-12 items-start gap-2">
-                      <div className="col-span-7">
-                        <Select value={line.sku} onValueChange={(value) => updateLine(line.key, { sku: value })}>
-                          <SelectTrigger aria-label={`Product for line ${index + 1}`}>
-                            <SelectValue placeholder="Select a product…" />
-                          </SelectTrigger>
-                          <SelectContent>
-                            {products.map((product) => (
-                              <SelectItem
-                                key={product.id}
-                                value={product.sku}
-                                disabled={product.stockQty <= 0}
-                              >
-                                {product.name} · {product.sku} — {formatMoney(product.priceCents, currency)}
-                                {product.stockQty <= 0
-                                  ? ' (out of stock)'
-                                  : ` (${product.stockQty} in stock)`}
-                              </SelectItem>
-                            ))}
-                          </SelectContent>
-                        </Select>
+                    <div
+                      key={line.key}
+                      className="rounded-[14px] border border-border bg-card/60 p-2.5 lg:border-0 lg:bg-transparent lg:p-0"
+                    >
+                      <div className="grid grid-cols-12 items-start gap-2">
+                        <div className="col-span-12 flex flex-wrap gap-2 lg:col-span-7">
+                          <Select
+                            value={line.productId || undefined}
+                            onValueChange={(value) => selectProduct(line, value)}
+                          >
+                            <SelectTrigger
+                              className="min-w-[180px] flex-1"
+                              aria-label={`Product for line ${index + 1}`}
+                            >
+                              <SelectValue placeholder="Select a product…" />
+                            </SelectTrigger>
+                            <SelectContent>
+                              {products.map((productOption) => {
+                                const active = activeVariants(productOption)
+                                const totalStock = active.reduce((sum, v) => sum + v.stockQty, 0)
+                                const simple = productOption.options.length === 0
+                                // Structured products stay selectable so users can
+                                // reach their out-of-stock variant leaves; simple
+                                // products are their own single leaf.
+                                const outOfStock =
+                                  active.length === 0 || (simple && active[0].stockQty <= 0)
+                                return (
+                                  <SelectItem
+                                    key={productOption.id}
+                                    value={productOption.id}
+                                    disabled={outOfStock}
+                                  >
+                                    {productOption.name}
+                                    {simple && active[0] ? ` · ${active[0].sku}` : ''}
+                                    {outOfStock
+                                      ? ' — Out of stock'
+                                      : simple
+                                        ? ` — ${formatMoney(active[0].priceCents, currency)} (${active[0].stockQty} in stock)`
+                                        : ` — ${active.length} variant${active.length === 1 ? '' : 's'} (${totalStock} in stock)`}
+                                  </SelectItem>
+                                )
+                              })}
+                            </SelectContent>
+                          </Select>
+
+                          {product &&
+                            product.options.map((option, optionIndex) => {
+                              const choices = choicesForOption(
+                                product,
+                                option,
+                                optionIndex,
+                                line.selections,
+                              )
+                              return (
+                                <Select
+                                  key={option.key}
+                                  value={line.selections[option.key] || undefined}
+                                  onValueChange={(value) =>
+                                    selectOption(line, product, optionIndex, value)
+                                  }
+                                >
+                                  <SelectTrigger
+                                    className="min-w-[130px] flex-1"
+                                    aria-label={`${option.name} for line ${index + 1}`}
+                                  >
+                                    <SelectValue placeholder={option.name} />
+                                  </SelectTrigger>
+                                  <SelectContent>
+                                    {choices.map((choice) => (
+                                      <SelectItem
+                                        key={choice.value}
+                                        value={choice.value}
+                                        disabled={choice.disabled}
+                                      >
+                                        {choice.value}
+                                        {choice.suffix}
+                                      </SelectItem>
+                                    ))}
+                                  </SelectContent>
+                                </Select>
+                              )
+                            })}
+                        </div>
+                        <div className="col-span-4 lg:col-span-2">
+                          <Input
+                            value={line.quantity}
+                            onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
+                            inputMode="numeric"
+                            aria-label={`Quantity for line ${index + 1}`}
+                          />
+                        </div>
+                        <div className="col-span-5 flex h-10 flex-col items-end justify-center lg:col-span-2">
+                          <span className="text-sm font-medium">
+                            {variant ? formatMoney(lineTotal, currency) : '—'}
+                          </span>
+                          {variant && (
+                            <span className="max-w-full truncate font-mono text-[10px] text-muted-foreground">
+                              {variant.sku} · {variant.stockQty} in stock
+                            </span>
+                          )}
+                        </div>
+                        <div className="col-span-3 flex h-10 items-center justify-end lg:col-span-1">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon-sm"
+                            className="text-muted-foreground hover:text-destructive"
+                            title="Remove line"
+                            aria-label={`Remove line ${index + 1}`}
+                            onClick={() =>
+                              setLines((current) => current.filter((item) => item.key !== line.key))
+                            }
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </Button>
+                        </div>
                       </div>
-                      <div className="col-span-2">
-                        <Input
-                          value={line.quantity}
-                          onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
-                          inputMode="numeric"
-                          aria-label={`Quantity for line ${index + 1}`}
-                        />
-                      </div>
-                      <div className="col-span-2 flex h-9 items-center justify-end text-sm font-medium">
-                        {entry?.product ? formatMoney(lineTotal, currency) : '—'}
-                      </div>
-                      <div className="col-span-1 flex h-9 items-center justify-end">
-                        <Button
-                          type="button"
-                          variant="ghost"
-                          size="icon-sm"
-                          className="text-muted-foreground hover:text-destructive"
-                          title="Remove line"
-                          aria-label={`Remove line ${index + 1}`}
-                          onClick={() => setLines((current) => current.filter((item) => item.key !== line.key))}
-                        >
-                          <Trash2 className="h-4 w-4" />
-                        </Button>
-                      </div>
+                      {product &&
+                        product.options.length > 0 &&
+                        !variant &&
+                        product.options.every((option) => !!line.selections[option.key]) && (
+                          <p className="mt-1 px-1 text-[11px] text-muted-foreground">
+                            This combination is not available.
+                          </p>
+                        )}
                     </div>
                   )
                 })}

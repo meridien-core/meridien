@@ -10,10 +10,12 @@ import (
 )
 
 type stubProductRepo struct {
-	created *domain.Product
-	updated *domain.Product
-	gotID   string
-	listN   int
+	created      *domain.Product
+	updated      *domain.Product
+	adjustedID   string
+	adjustedDiff int
+	gotID        string
+	listN        int
 }
 
 func (s *stubProductRepo) List(_ context.Context, _ string, _ bool) ([]domain.Product, error) {
@@ -22,9 +24,6 @@ func (s *stubProductRepo) List(_ context.Context, _ string, _ bool) ([]domain.Pr
 func (s *stubProductRepo) GetByID(_ context.Context, id string) (*domain.Product, error) {
 	s.gotID = id
 	return &domain.Product{ID: id}, nil
-}
-func (s *stubProductRepo) GetBySKU(_ context.Context, _ string) (*domain.Product, error) {
-	return nil, domain.ErrNotFound
 }
 func (s *stubProductRepo) Create(_ context.Context, p *domain.Product) (*domain.Product, error) {
 	s.created = p
@@ -35,8 +34,10 @@ func (s *stubProductRepo) Update(_ context.Context, p *domain.Product) (*domain.
 	return p, nil
 }
 func (s *stubProductRepo) Archive(_ context.Context, _ string) error { return nil }
-func (s *stubProductRepo) AdjustStock(_ context.Context, _ string, _ int) (*domain.Product, error) {
-	return nil, nil
+func (s *stubProductRepo) AdjustVariantStock(_ context.Context, variantID string, delta int) (*domain.Product, error) {
+	s.adjustedID = variantID
+	s.adjustedDiff = delta
+	return &domain.Product{ID: "p1"}, nil
 }
 
 type stubOrderRepo struct {
@@ -121,18 +122,36 @@ func TestProductAndOrderValidation(t *testing.T) {
 		t.Fatalf("nil product: expected ErrInvalidProduct, got %v", err)
 	}
 	created, err := svc.CreateProduct(ctx, &domain.Product{
-		SKU: "  SKU-1 ", Name: " Widget ", PriceCents: 100, StockQty: 2, IsActive: true,
+		Name: " Widget ", IsActive: true,
+		Variants: []domain.ProductVariant{
+			{SKU: "  SKU-1 ", PriceCents: 100, StockQty: 2, IsActive: true},
+		},
 	})
-	if err != nil || created.SKU != "SKU-1" || created.Name != "Widget" {
+	if err != nil || created.Name != "Widget" || len(created.Variants) != 1 || created.Variants[0].SKU != "SKU-1" {
 		t.Fatalf("create product not trimmed: %+v, %v", created, err)
 	}
-	if _, err := svc.CreateProduct(ctx, &domain.Product{SKU: "SKU", Name: "N", PriceCents: 1, StockQty: -1}); !errors.Is(err, domain.ErrInvalidProduct) {
+	if _, err := svc.CreateProduct(ctx, &domain.Product{
+		Name: "N",
+		Variants: []domain.ProductVariant{
+			{SKU: "SKU", PriceCents: 1, StockQty: -1},
+		},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
 		t.Fatalf("negative stock: expected ErrInvalidProduct, got %v", err)
 	}
-	if _, err := svc.UpdateProduct(ctx, &domain.Product{SKU: "SKU", Name: "N"}); !errors.Is(err, domain.ErrInvalidProduct) {
+	if _, err := svc.UpdateProduct(ctx, &domain.Product{
+		Name: "N",
+		Variants: []domain.ProductVariant{
+			{SKU: "SKU", PriceCents: 1},
+		},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
 		t.Fatalf("missing id: expected ErrInvalidProduct, got %v", err)
 	}
-	updated, err := svc.UpdateProduct(ctx, &domain.Product{ID: " p1 ", SKU: "SKU", Name: "N", PriceCents: 1, IsActive: true})
+	updated, err := svc.UpdateProduct(ctx, &domain.Product{
+		ID: " p1 ", Name: "N", IsActive: true,
+		Variants: []domain.ProductVariant{
+			{SKU: "SKU", PriceCents: 1, IsActive: true},
+		},
+	})
 	if err != nil || updated.ID != "p1" || products.updated == nil {
 		t.Fatalf("update product: %+v, %v", updated, err)
 	}
@@ -140,8 +159,11 @@ func TestProductAndOrderValidation(t *testing.T) {
 	if _, err := svc.GetProduct(ctx, " "); !errors.Is(err, domain.ErrInvalidProduct) {
 		t.Fatalf("blank product id: expected ErrInvalidProduct, got %v", err)
 	}
-	if _, err := svc.AdjustStock(ctx, "p1", 0); err != nil || products.gotID != "p1" {
-		t.Fatalf("zero stock adjustment should fetch product: %q, %v", products.gotID, err)
+	if _, err := svc.AdjustVariantStock(ctx, " v1 ", 3); err != nil || products.adjustedID != "v1" || products.adjustedDiff != 3 {
+		t.Fatalf("adjust variant stock: %q %d, %v", products.adjustedID, products.adjustedDiff, err)
+	}
+	if _, err := svc.AdjustVariantStock(ctx, " ", 3); !errors.Is(err, domain.ErrNotFound) {
+		t.Fatalf("blank variant id: expected ErrNotFound, got %v", err)
 	}
 	if err := svc.ArchiveProduct(ctx, " "); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("blank archive id: expected ErrNotFound, got %v", err)
@@ -166,5 +188,138 @@ func TestProductAndOrderValidation(t *testing.T) {
 	relinked, err := svc.UpdateOrderCustomer(ctx, " o1 ", " cust-1 ")
 	if err != nil || relinked.ID != "o1" || relinked.CustomerID != "cust-1" {
 		t.Fatalf("update order customer: %+v, %v", relinked, err)
+	}
+}
+
+func variant(name string, opts map[string]string) domain.ProductVariant {
+	return domain.ProductVariant{SKU: name, Options: opts, PriceCents: 100, StockQty: 1, IsActive: true}
+}
+
+func TestStructuredVariantGenerationAndValidation(t *testing.T) {
+	ctx := context.Background()
+	products := &stubProductRepo{}
+	orders := &stubOrderRepo{}
+	svc := erp.NewService(products, orders)
+
+	options := []domain.ProductOption{
+		{Name: "Color", Values: []string{" Red ", "Blue", "red", ""}},
+		{Name: "Size", Values: []string{"S", "M"}},
+	}
+
+	// Missing combination value, unknown value and duplicate combination are rejected.
+	if _, err := svc.CreateProduct(ctx, &domain.Product{
+		Name: "Tee", Options: options,
+		Variants: []domain.ProductVariant{variant("T1", map[string]string{"color": "Red"})},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
+		t.Fatalf("missing option value: expected ErrInvalidProduct, got %v", err)
+	}
+	if _, err := svc.CreateProduct(ctx, &domain.Product{
+		Name: "Tee", Options: options,
+		Variants: []domain.ProductVariant{variant("T1", map[string]string{"color": "Green", "size": "S"})},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
+		t.Fatalf("unknown option value: expected ErrInvalidProduct, got %v", err)
+	}
+	if _, err := svc.CreateProduct(ctx, &domain.Product{
+		Name: "Tee", Options: options,
+		Variants: []domain.ProductVariant{
+			variant("T1", map[string]string{"color": "Red", "size": "S"}),
+			variant("T2", map[string]string{"color": "red", "size": "s"}),
+		},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
+		t.Fatalf("duplicate combination: expected ErrInvalidProduct, got %v", err)
+	}
+	if _, err := svc.CreateProduct(ctx, &domain.Product{
+		Name: "Tee", Options: options,
+		Variants: []domain.ProductVariant{
+			variant("DUP", map[string]string{"color": "Red", "size": "S"}),
+			variant("dup", map[string]string{"color": "Blue", "size": "S"}),
+		},
+	}); !errors.Is(err, domain.ErrDuplicateSKU) {
+		t.Fatalf("duplicate SKU: expected ErrDuplicateSKU, got %v", err)
+	}
+
+	// Too many options, duplicate option names and empty values are rejected.
+	if _, err := svc.CreateProduct(ctx, &domain.Product{
+		Name: "Too Many",
+		Options: []domain.ProductOption{
+			{Name: "A", Values: []string{"1"}},
+			{Name: "B", Values: []string{"1"}},
+			{Name: "C", Values: []string{"1"}},
+			{Name: "D", Values: []string{"1"}},
+		},
+		Variants: []domain.ProductVariant{variant("X", map[string]string{"a": "1", "b": "1", "c": "1", "d": "1"})},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
+		t.Fatalf("too many options: expected ErrInvalidProduct, got %v", err)
+	}
+	if _, err := svc.CreateProduct(ctx, &domain.Product{
+		Name: "Dup Options",
+		Options: []domain.ProductOption{
+			{Name: "Color", Values: []string{"Red"}},
+			{Name: " color ", Values: []string{"Blue"}},
+		},
+		Variants: []domain.ProductVariant{variant("X", map[string]string{"color": "Red"})},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
+		t.Fatalf("duplicate option names: expected ErrInvalidProduct, got %v", err)
+	}
+	if _, err := svc.CreateProduct(ctx, &domain.Product{
+		Name:     "Empty Values",
+		Options:  []domain.ProductOption{{Name: "Color", Values: []string{" ", ""}}},
+		Variants: []domain.ProductVariant{variant("X", map[string]string{"color": "Red"})},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
+		t.Fatalf("empty option values: expected ErrInvalidProduct, got %v", err)
+	}
+
+	// Simple products must have exactly one optionless variant.
+	if _, err := svc.CreateProduct(ctx, &domain.Product{
+		Name: "Simple",
+		Variants: []domain.ProductVariant{
+			variant("S1", nil), variant("S2", nil),
+		},
+	}); !errors.Is(err, domain.ErrInvalidProduct) {
+		t.Fatalf("simple product multiple variants: expected ErrInvalidProduct, got %v", err)
+	}
+
+	// Valid product: options normalized, keys generated, labels derived in option order.
+	created, err := svc.CreateProduct(ctx, &domain.Product{
+		Name: " Tee ", Description: " cotton ", IsActive: true,
+		Options: options,
+		Variants: []domain.ProductVariant{
+			variant(" TS-RED-S ", map[string]string{"color": " red ", "size": "s"}),
+			variant("TS-BLUE-M", map[string]string{"color": "Blue", "size": "M"}),
+		},
+	})
+	if err != nil {
+		t.Fatalf("create structured product: %v", err)
+	}
+	if created.Name != "Tee" || len(created.Options) != 2 {
+		t.Fatalf("product not normalized: %+v", created)
+	}
+	if created.Options[0].Key != "color" || created.Options[1].Key != "size" ||
+		len(created.Options[0].Values) != 2 || created.Options[0].Values[0] != "Red" {
+		t.Fatalf("options not normalized: %+v", created.Options)
+	}
+	if created.Variants[0].Label != "Red / S" || created.Variants[0].SKU != "TS-RED-S" ||
+		created.Variants[0].Options["color"] != "Red" || created.Variants[0].Options["size"] != "S" {
+		t.Fatalf("first variant not normalized: %+v", created.Variants[0])
+	}
+	if created.Variants[1].Label != "Blue / M" {
+		t.Fatalf("second variant label: %+v", created.Variants[1])
+	}
+
+	// Updating preserves explicit option keys even when the name changes.
+	updated, err := svc.UpdateProduct(ctx, &domain.Product{
+		ID: " p1 ", Name: "Tee 2", IsActive: true,
+		Options: []domain.ProductOption{
+			{Key: "color", Name: "Colour", Values: []string{"Red", "Blue"}},
+		},
+		Variants: []domain.ProductVariant{
+			{ID: " v1 ", SKU: "TS-RED", Options: map[string]string{"color": "Red"}, PriceCents: 50, IsActive: true},
+		},
+	})
+	if err != nil {
+		t.Fatalf("update structured product: %v", err)
+	}
+	if updated.Options[0].Key != "color" || updated.Variants[0].Label != "Red" || updated.Variants[0].ID != "v1" {
+		t.Fatalf("updated product not normalized: %+v", updated)
 	}
 }

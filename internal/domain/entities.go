@@ -5,18 +5,41 @@ package domain
 
 import "time"
 
-// Product is an item in the merchant's catalog. Prices are stored in integer
-// minor units (cents) so monetary arithmetic never uses floating point.
+// Product is the shared catalog item. Every sellable unit is a ProductVariant
+// with its own SKU, price and stock. Simple products have no options and one
+// default variant. Prices are stored in integer minor units (cents).
 type Product struct {
 	ID          string
-	SKU         string
 	Name        string
 	Description string
-	PriceCents  int64
-	StockQty    int
 	IsActive    bool
+	Options     []ProductOption
+	Variants    []ProductVariant
+	StockQty    int // derived total across active, non-archived variants
 	CreatedAt   time.Time
 	UpdatedAt   time.Time
+}
+
+// ProductOption is an ordered variation axis such as Color or Size.
+type ProductOption struct {
+	Key    string
+	Name   string
+	Values []string
+}
+
+// ProductVariant is a sellable combination of option values.
+type ProductVariant struct {
+	ID         string
+	ProductID  string
+	Label      string            // derived, e.g. "Red / M"; empty for simple products
+	Options    map[string]string // option key -> selected value; empty for simple products
+	SKU        string
+	PriceCents int64
+	StockQty   int
+	IsActive   bool
+	SortOrder  int
+	CreatedAt  time.Time
+	UpdatedAt  time.Time
 }
 
 // OrderStatus is the lifecycle state of an order.
@@ -71,15 +94,25 @@ type OrderAddressRequest struct {
 	Attributes map[string]string
 }
 
-// OrderItem is a single line in an order. SKU, name and unit price are
-// snapshotted at placement time so historical orders never change when the
-// product catalog is edited.
+// OrderItemOption is one option name/value pair frozen onto an order item.
+type OrderItemOption struct {
+	Key   string
+	Name  string
+	Value string
+}
+
+// OrderItem is a single line in an order. SKU, product name, variant label,
+// option values and unit price are snapshotted at placement time so historical
+// orders never change when the product catalog is edited.
 type OrderItem struct {
 	ID             string
 	OrderID        string
 	ProductID      string
+	VariantID      string
 	SKU            string
 	Name           string
+	VariantLabel   string
+	VariantOptions []OrderItemOption
 	Quantity       int
 	UnitPriceCents int64
 }
@@ -162,6 +195,16 @@ type Customer struct {
 	OrderCount int
 	CreatedAt  time.Time
 	UpdatedAt  time.Time
+}
+
+// LowStockItem identifies one active variant at or below the threshold.
+type LowStockItem struct {
+	ProductID    string
+	ProductName  string
+	VariantID    string
+	VariantLabel string
+	SKU          string
+	StockQty     int
 }
 
 // Overview aggregates the headline metrics shown on the dashboard.

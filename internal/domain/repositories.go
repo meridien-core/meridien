@@ -5,11 +5,10 @@ import "context"
 type ProductRepository interface {
 	List(ctx context.Context, query string, includeInactive bool) ([]Product, error)
 	GetByID(ctx context.Context, id string) (*Product, error)
-	GetBySKU(ctx context.Context, sku string) (*Product, error)
 	Create(ctx context.Context, p *Product) (*Product, error)
 	Update(ctx context.Context, p *Product) (*Product, error)
 	Archive(ctx context.Context, id string) error
-	AdjustStock(ctx context.Context, id string, delta int) (*Product, error)
+	AdjustVariantStock(ctx context.Context, variantID string, delta int) (*Product, error)
 }
 
 type OrderRepository interface {
@@ -42,7 +41,7 @@ type AddressFieldRepository interface {
 type AnalyticsRepository interface {
 	Overview(ctx context.Context, lowStockThreshold int) (*Overview, error)
 	RevenueSeries(ctx context.Context, days int) ([]RevenuePoint, error)
-	LowStock(ctx context.Context, threshold int) ([]Product, error)
+	LowStock(ctx context.Context, threshold int) ([]LowStockItem, error)
 }
 
 type SettingsRepository interface {

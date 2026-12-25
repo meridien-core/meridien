@@ -26,7 +26,7 @@ func (s *stubRepo) RevenueSeries(_ context.Context, days int) ([]domain.RevenueP
 	s.days = days
 	return nil, nil
 }
-func (s *stubRepo) LowStock(_ context.Context, threshold int) ([]domain.Product, error) {
+func (s *stubRepo) LowStock(_ context.Context, threshold int) ([]domain.LowStockItem, error) {
 	s.threshold = threshold
 	return nil, nil
 }

@@ -44,8 +44,11 @@ func (r *AnalyticsRepository) Overview(ctx context.Context, lowStockThreshold in
 		return nil, fmt.Errorf("overview customers count: %w", err)
 	}
 	if err := r.store.db.QueryRowContext(ctx, `
-		SELECT COUNT(*) FROM products
-		WHERE deleted_at IS NULL AND is_active = 1 AND stock_qty <= ?`,
+		SELECT COUNT(*)
+		FROM product_variants v
+		JOIN products p ON p.id = v.product_id
+		WHERE v.deleted_at IS NULL AND p.deleted_at IS NULL
+		  AND p.is_active = 1 AND v.is_active = 1 AND v.stock_qty <= ?`,
 		lowStockThreshold,
 	).Scan(&o.LowStockCount); err != nil {
 		return nil, fmt.Errorf("overview low stock count: %w", err)
@@ -101,27 +104,32 @@ func (r *AnalyticsRepository) RevenueSeries(ctx context.Context, days int) ([]do
 	return series, nil
 }
 
-func (r *AnalyticsRepository) LowStock(ctx context.Context, threshold int) ([]domain.Product, error) {
+func (r *AnalyticsRepository) LowStock(ctx context.Context, threshold int) ([]domain.LowStockItem, error) {
 	rows, err := r.store.db.QueryContext(ctx, `
-		SELECT `+productColumns+`
-		FROM products
-		WHERE deleted_at IS NULL AND is_active = 1 AND stock_qty <= ?
-		ORDER BY stock_qty ASC, name COLLATE NOCASE ASC`, threshold)
+		SELECT p.id, p.name, v.id, v.label, v.sku, v.stock_qty
+		FROM product_variants v
+		JOIN products p ON p.id = v.product_id
+		WHERE v.deleted_at IS NULL AND p.deleted_at IS NULL
+		  AND p.is_active = 1 AND v.is_active = 1 AND v.stock_qty <= ?
+		ORDER BY v.stock_qty ASC, p.name COLLATE NOCASE ASC, v.sort_order ASC`, threshold)
 	if err != nil {
-		return nil, fmt.Errorf("list low stock products: %w", err)
+		return nil, fmt.Errorf("list low stock variants: %w", err)
 	}
 	defer rows.Close()
 
-	products := make([]domain.Product, 0)
+	items := make([]domain.LowStockItem, 0)
 	for rows.Next() {
-		p, err := scanProduct(rows)
-		if err != nil {
-			return nil, fmt.Errorf("scan low stock product: %w", err)
+		var item domain.LowStockItem
+		if err := rows.Scan(
+			&item.ProductID, &item.ProductName, &item.VariantID,
+			&item.VariantLabel, &item.SKU, &item.StockQty,
+		); err != nil {
+			return nil, fmt.Errorf("scan low stock variant: %w", err)
 		}
-		products = append(products, *p)
+		items = append(items, item)
 	}
 	if err := rows.Err(); err != nil {
-		return nil, fmt.Errorf("iterate low stock products: %w", err)
+		return nil, fmt.Errorf("iterate low stock variants: %w", err)
 	}
-	return products, nil
+	return items, nil
 }

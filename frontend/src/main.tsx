@@ -3,7 +3,10 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { ToastProvider } from './components/ui/toast'
+import { initDirection } from './lib/direction'
 import './styles.css'
+
+initDirection()
 
 const queryClient = new QueryClient({
   defaultOptions: {

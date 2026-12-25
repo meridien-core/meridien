@@ -208,7 +208,7 @@ function CustomerOrdersDialog({
                     <TableHead>Order</TableHead>
                     <TableHead>Date</TableHead>
                     <TableHead>Status</TableHead>
-                    <TableHead className="text-right">Total</TableHead>
+                    <TableHead className="text-end">Total</TableHead>
                     <TableHead />
                   </TableRow>
                 </TableHeader>
@@ -224,10 +224,10 @@ function CustomerOrdersDialog({
                       <TableCell>
                         <StatusBadge status={order.status} />
                       </TableCell>
-                      <TableCell className="text-right text-sm font-medium">
+                      <TableCell className="text-end text-sm font-medium">
                         {formatMoney(order.totalCents, currency)}
                       </TableCell>
-                      <TableCell className="text-right">
+                      <TableCell className="text-end">
                         <Button
                           variant="ghost"
                           size="sm"
@@ -294,12 +294,12 @@ export default function CustomersPage() {
       <Card>
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="relative w-full sm:w-80">
-            <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Search name, email or phone…"
-              className="pl-9"
+              className="ps-9"
             />
           </div>
           <Button
@@ -356,7 +356,7 @@ export default function CustomersPage() {
                 <TableHead>Orders</TableHead>
                 <TableHead>Notes</TableHead>
                 <TableHead>Added</TableHead>
-                <TableHead className="text-right">Actions</TableHead>
+                <TableHead className="text-end">Actions</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>

@@ -29,7 +29,7 @@ const AlertDialogContent = forwardRef<
     <AlertDialogPrimitive.Content
       ref={ref}
       className={cn(
-        'alert-content fixed left-1/2 top-1/2 z-[60] grid max-h-[90vh] w-[calc(100vw-2rem)] max-w-md gap-4 overflow-y-auto rounded-[18px] border border-border bg-popover p-6 text-popover-foreground shadow-[0_40px_100px_-30px_rgba(0,0,0,0.6)]',
+        'alert-content fixed left-1/2 top-1/2 z-[60] grid max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md gap-4 overflow-y-auto rounded-[18px] border border-border bg-popover p-5 text-popover-foreground shadow-[0_40px_100px_-30px_rgba(0,0,0,0.6)] sm:p-6',
         className,
       )}
       {...props}
@@ -39,7 +39,7 @@ const AlertDialogContent = forwardRef<
 AlertDialogContent.displayName = AlertDialogPrimitive.Content.displayName
 
 function AlertDialogHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-1.5 text-left', className)} {...props} />
+  return <div className={cn('flex flex-col gap-1.5 text-start', className)} {...props} />
 }
 
 function AlertDialogFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

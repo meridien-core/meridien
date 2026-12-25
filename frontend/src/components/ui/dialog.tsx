@@ -34,14 +34,14 @@ const DialogContent = forwardRef<ElementRef<typeof DialogPrimitive.Content>, Dia
       <DialogPrimitive.Content
         ref={ref}
         className={cn(
-          'dialog-content fixed left-1/2 top-1/2 z-50 grid max-h-[90vh] w-[calc(100vw-2rem)] max-w-lg gap-4 overflow-y-auto rounded-[18px] border border-border bg-popover p-6 text-popover-foreground shadow-[0_40px_100px_-30px_rgba(0,0,0,0.6)]',
+          'dialog-content fixed left-1/2 top-1/2 z-50 grid max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-lg gap-4 overflow-y-auto rounded-[18px] border border-border bg-popover p-5 text-popover-foreground shadow-[0_40px_100px_-30px_rgba(0,0,0,0.6)] sm:p-6',
           className,
         )}
         {...props}
       >
         {children}
         {!hideClose && (
-          <DialogPrimitive.Close className="absolute right-4 top-4 rounded-full border border-transparent p-1.5 text-muted-foreground transition hover:border-border hover:bg-card hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40">
+          <DialogPrimitive.Close className="absolute end-4 top-4 rounded-full border border-transparent p-1.5 text-muted-foreground transition hover:border-border hover:bg-card hover:text-foreground focus:outline-none focus:ring-2 focus:ring-ring/40">
             <X className="h-4 w-4" />
             <span className="sr-only">Close</span>
           </DialogPrimitive.Close>
@@ -53,7 +53,7 @@ const DialogContent = forwardRef<ElementRef<typeof DialogPrimitive.Content>, Dia
 DialogContent.displayName = DialogPrimitive.Content.displayName
 
 function DialogHeader({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return <div className={cn('flex flex-col gap-1.5 pr-6 text-left', className)} {...props} />
+  return <div className={cn('flex flex-col gap-1.5 pe-6 text-start', className)} {...props} />
 }
 
 function DialogFooter({ className, ...props }: HTMLAttributes<HTMLDivElement>) {

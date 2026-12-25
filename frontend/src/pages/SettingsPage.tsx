@@ -5,6 +5,7 @@ import {
   Download,
   HardDriveDownload,
   Info,
+  Languages,
   Loader2,
   Save,
   Store,
@@ -12,6 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
+import { useDirection } from '../lib/direction'
 import type { Settings } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { formatBytes } from '../lib/utils'
@@ -298,6 +300,7 @@ export default function SettingsPage() {
     queryKey: ['app-version'],
     queryFn: () => api.getAppVersion(),
   })
+  const { direction, setDirection } = useDirection()
 
   return (
     <div>
@@ -332,6 +335,45 @@ export default function SettingsPage() {
             ) : settingsQuery.data ? (
               <SettingsForm initial={settingsQuery.data} />
             ) : null}
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <CardTitle>Layout direction</CardTitle>
+                <CardDescription>
+                  Choose left-to-right or right-to-left layout for Arabic and English. Applies immediately and is saved on this device.
+                </CardDescription>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Languages className="h-5 w-5" />
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                variant={direction === 'ltr' ? 'default' : 'outline'}
+                onClick={() => setDirection('ltr')}
+                aria-pressed={direction === 'ltr'}
+              >
+                LTR — Left to right
+              </Button>
+              <Button
+                type="button"
+                variant={direction === 'rtl' ? 'default' : 'outline'}
+                onClick={() => setDirection('rtl')}
+                aria-pressed={direction === 'rtl'}
+              >
+                RTL — Right to left
+              </Button>
+            </div>
+            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+              Layout only for now — interface text is not translated yet.
+            </p>
           </CardContent>
         </Card>
 

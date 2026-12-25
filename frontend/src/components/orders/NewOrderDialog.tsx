@@ -197,7 +197,7 @@ export function NewOrderDialog({
                 <div className="grid grid-cols-12 gap-2 px-1 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                   <div className="col-span-7">Product</div>
                   <div className="col-span-2">Quantity</div>
-                  <div className="col-span-3 text-right">Line total</div>
+                  <div className="col-span-3 text-end">Line total</div>
                 </div>
                 {lines.map((line, index) => {
                   const entry = parsedLines[index]

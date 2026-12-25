@@ -336,7 +336,7 @@ function AdjustStockDialog({
               <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Current stock</p>
               <p className="mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em]">{product.stockQty}</p>
             </div>
-            <div className="text-right">
+            <div className="text-end">
               <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">New stock</p>
               <p
                 className={cn(
@@ -486,7 +486,7 @@ export default function ProductsPage() {
           </div>
         ),
         cell: ({ row }) => (
-          <div className="text-right font-medium">{formatMoney(row.original.priceCents, currency)}</div>
+          <div className="text-end font-medium">{formatMoney(row.original.priceCents, currency)}</div>
         ),
       },
       {
@@ -512,7 +512,7 @@ export default function ProductsPage() {
       },
       {
         id: 'actions',
-        header: () => <div className="text-right">Actions</div>,
+        header: () => <div className="text-end">Actions</div>,
         cell: ({ row }) => (
           <div className="flex items-center justify-end gap-1">
             <Button
@@ -582,12 +582,12 @@ export default function ProductsPage() {
         <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
           <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
                 placeholder="Search SKU or product name…"
-                className="pl-9"
+                className="ps-9"
               />
             </div>
             <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">

@@ -373,7 +373,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                   <TableHead>Customer</TableHead>
                   <TableHead>Date</TableHead>
                   <TableHead>Status</TableHead>
-                  <TableHead className="text-right">Total</TableHead>
+                  <TableHead className="text-end">Total</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
@@ -385,7 +385,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                     <TableCell>
                       <StatusBadge status={order.status} />
                     </TableCell>
-                    <TableCell className="text-right font-medium">
+                    <TableCell className="text-end font-medium">
                       {formatMoney(order.totalCents, currency)}
                     </TableCell>
                   </TableRow>

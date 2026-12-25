@@ -153,7 +153,7 @@ export default function OrdersPage() {
             />
           </div>
         ),
-        cell: ({ row }) => <div className="text-right text-sm">{row.original.itemCount}</div>,
+        cell: ({ row }) => <div className="text-end text-sm">{row.original.itemCount}</div>,
       },
       {
         accessorKey: 'totalCents',
@@ -168,7 +168,7 @@ export default function OrdersPage() {
           </div>
         ),
         cell: ({ row }) => (
-          <div className="text-right text-sm font-medium">
+          <div className="text-end text-sm font-medium">
             {formatMoney(row.original.totalCents, currency)}
           </div>
         ),
@@ -186,7 +186,7 @@ export default function OrdersPage() {
       },
       {
         id: 'actions',
-        header: () => <div className="text-right">Actions</div>,
+        header: () => <div className="text-end">Actions</div>,
         cell: ({ row }) => (
           <div className="flex justify-end">
             <Button
@@ -238,7 +238,7 @@ export default function OrdersPage() {
         <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
           <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
                 value={search}
                 onChange={(e) => {
@@ -246,7 +246,7 @@ export default function OrdersPage() {
                   setPage(0)
                 }}
                 placeholder="Search order ID or customer…"
-                className="pl-9"
+                className="ps-9"
               />
             </div>
             <Select

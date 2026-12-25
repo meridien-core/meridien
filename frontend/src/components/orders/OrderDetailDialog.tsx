@@ -157,9 +157,9 @@ export function OrderDetailDialog({
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
                     <TableHead>Product</TableHead>
-                    <TableHead className="text-right">Qty</TableHead>
-                    <TableHead className="text-right">Unit price</TableHead>
-                    <TableHead className="text-right">Line total</TableHead>
+                    <TableHead className="text-end">Qty</TableHead>
+                    <TableHead className="text-end">Unit price</TableHead>
+                    <TableHead className="text-end">Line total</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -169,11 +169,11 @@ export function OrderDetailDialog({
                         <p className="text-sm font-medium">{item.name}</p>
                         <p className="font-mono text-[11px] text-muted-foreground">{item.sku}</p>
                       </TableCell>
-                      <TableCell className="text-right">{item.quantity}</TableCell>
-                      <TableCell className="text-right text-muted-foreground">
+                      <TableCell className="text-end">{item.quantity}</TableCell>
+                      <TableCell className="text-end text-muted-foreground">
                         {formatMoney(item.unitPriceCents, currency)}
                       </TableCell>
-                      <TableCell className="text-right font-medium">
+                      <TableCell className="text-end font-medium">
                         {formatMoney(item.unitPriceCents * item.quantity, currency)}
                       </TableCell>
                     </TableRow>

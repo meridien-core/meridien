@@ -139,8 +139,8 @@
   --radius-md: calc(var(--radius) - 3px);
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 6px);
-  --font-sans: "Geist", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
-  --font-display: "Bricolage Grotesque", "Trebuchet MS", sans-serif;
+  --font-sans: "Geist", "Noto Sans Arabic", "Segoe UI", Tahoma, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --font-display: "Bricolage Grotesque", "Noto Sans Arabic", Tahoma, "Trebuchet MS", sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, "SFMono-Regular", Menlo, Consolas, monospace;
 }
 
@@ -244,6 +244,14 @@
 
 .surface-card {
   box-shadow: var(--shadow-soft);
+}
+
+/* Mirror directional icons when the layout is right-to-left. */
+[dir="rtl"] .lucide-arrow-right,
+[dir="rtl"] .lucide-arrow-left,
+[dir="rtl"] .lucide-chevron-right,
+[dir="rtl"] .lucide-chevron-left {
+  transform: rotate(180deg);
 }
 
 /* ---------- Scrollbars ---------- */

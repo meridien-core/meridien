@@ -2,6 +2,7 @@ import { useQuery } from '@tanstack/react-query'
 import {
   Compass,
   LayoutDashboard,
+  Languages,
   Moon,
   Package,
   Settings as SettingsIcon,
@@ -17,6 +18,7 @@ import OrdersPage from './pages/OrdersPage'
 import CustomersPage from './pages/CustomersPage'
 import SettingsPage from './pages/SettingsPage'
 import { api, isBackendAvailable } from './lib/api'
+import { useDirection, type Direction } from './lib/direction'
 import type { PageKey } from './lib/types'
 import { cn } from './lib/utils'
 
@@ -77,7 +79,7 @@ function BackendUnavailable() {
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">wails dev</code> or run a built
           Meridien ERP binary instead of opening the frontend dev server directly.
         </p>
-        <div className="mt-5 rounded-lg border border-border bg-muted/40 px-4 py-3 text-left text-xs leading-relaxed text-muted-foreground">
+        <div className="mt-5 rounded-lg border border-border bg-muted/40 px-4 py-3 text-start text-xs leading-relaxed text-muted-foreground">
           <p className="font-semibold text-foreground">Building from source</p>
           <p className="mt-1 font-mono">go install github.com/wailsapp/wails/v2/cmd/wails@latest</p>
           <p className="font-mono">wails dev</p>
@@ -92,16 +94,20 @@ function Sidebar({
   onNavigate,
   theme,
   onToggleTheme,
+  direction,
+  onToggleDirection,
   version,
 }: {
   page: PageKey
   onNavigate: (page: PageKey) => void
   theme: Theme
   onToggleTheme: () => void
+  direction: Direction
+  onToggleDirection: () => void
   version?: string
 }) {
   return (
-    <aside className="fixed inset-y-0 left-0 z-40 hidden w-64 flex-col border-r border-sidebar-border bg-sidebar/95 text-sidebar-foreground backdrop-blur lg:flex">
+    <aside className="fixed inset-y-0 start-0 z-40 hidden w-64 flex-col border-e border-sidebar-border bg-sidebar/95 text-sidebar-foreground backdrop-blur lg:flex">
       <div className="flex items-center gap-3 px-5 pb-5 pt-6">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-foreground text-background">
           <Compass className="h-[18px] w-[18px]" />
@@ -127,14 +133,14 @@ function Sidebar({
               onClick={() => onNavigate(item.key)}
               aria-current={active ? 'page' : undefined}
               className={cn(
-                'group relative flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-left text-sm transition-colors',
+                'group relative flex w-full items-center gap-3 rounded-full px-3.5 py-2.5 text-start text-sm transition-colors',
                 active
                   ? 'bg-primary/10 font-semibold text-primary'
                   : 'font-medium text-sidebar-foreground hover:bg-sidebar-accent hover:text-sidebar-accent-foreground',
               )}
             >
               {active && (
-                <span className="absolute left-0 top-1/2 h-1.5 w-1.5 -translate-x-1.5 -translate-y-1/2 rounded-full bg-primary" />
+                <span className="absolute start-0 top-1/2 h-1.5 w-1.5 -ms-1.5 -translate-y-1/2 rounded-full bg-primary" />
               )}
               <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
               <span className="min-w-0 flex-1">
@@ -154,17 +160,27 @@ function Sidebar({
       </nav>
 
       <div className="border-t border-sidebar-border p-3">
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="flex h-10 w-full items-center justify-between rounded-full border border-border px-4 text-sm font-medium text-sidebar-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
-        >
-          <span className="flex items-center gap-2.5">
+        <div className="flex gap-2">
+          <button
+            type="button"
+            onClick={onToggleTheme}
+            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
+          >
             {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-            {theme === 'dark' ? 'Dark theme' : 'Light theme'}
-          </span>
-          <span className="font-mono text-[0.58rem] font-medium uppercase tracking-[0.08em] text-muted-foreground">Switch</span>
-        </button>
+            {theme === 'dark' ? 'Dark' : 'Light'}
+          </button>
+          <button
+            type="button"
+            onClick={onToggleDirection}
+            title="Switch layout direction"
+            aria-label="Switch layout direction"
+            className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
+          >
+            <Languages className="h-4 w-4" />
+            {direction === 'rtl' ? 'RTL' : 'LTR'}
+          </button>
+        </div>
         <p className="px-3 pb-1 pt-3 font-mono text-[0.58rem] leading-relaxed tracking-[0.04em] text-muted-foreground">
           {version ? `MERIDIEN ERP v${version}` : 'MERIDIEN ERP'} · DATA STAYS ON THIS DEVICE
         </p>
@@ -176,6 +192,7 @@ function Sidebar({
 export default function App() {
   const backendAvailable = isBackendAvailable()
   const { theme, toggle } = useTheme()
+  const { direction, setDirection } = useDirection()
   const [page, setPage] = useState<PageKey>(readHash)
 
   useEffect(() => {
@@ -210,10 +227,12 @@ export default function App() {
         onNavigate={navigate}
         theme={theme}
         onToggleTheme={toggle}
+        direction={direction}
+        onToggleDirection={() => setDirection(direction === 'rtl' ? 'ltr' : 'rtl')}
         version={versionQuery.data}
       />
 
-      <div className="flex min-h-screen flex-col lg:pl-64">
+      <div className="flex min-h-screen flex-col lg:ps-64">
         <header className="sticky top-0 z-30 border-b border-border bg-background/90 backdrop-blur lg:hidden">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2.5">
@@ -222,49 +241,63 @@ export default function App() {
               </div>
               <span className="font-display text-[1rem] font-semibold tracking-[-0.03em]">Meridien ERP</span>
             </div>
-            <button
-              type="button"
-              onClick={toggle}
-              className="rounded-full border border-border p-2 text-muted-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
-              aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
-            >
-              {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-            </button>
+            <div className="flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => setDirection(direction === 'rtl' ? 'ltr' : 'rtl')}
+                className="flex h-9 items-center gap-1.5 rounded-full border border-border px-3 font-mono text-[0.62rem] font-semibold uppercase tracking-[0.06em] text-muted-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
+                aria-label="Switch layout direction"
+              >
+                <Languages className="h-4 w-4" />
+                {direction === 'rtl' ? 'RTL' : 'LTR'}
+              </button>
+              <button
+                type="button"
+                onClick={toggle}
+                className="rounded-full border border-border p-2 text-muted-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
+                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+              >
+                {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
+              </button>
+            </div>
           </div>
-          <nav
-            className="flex gap-1 overflow-x-auto px-3 pb-2.5"
-            aria-label="Mobile navigation"
-          >
-            {NAV_ITEMS.map((item) => {
-              const active = page === item.key
-              const Icon = item.icon
-              return (
-                <button
-                  key={item.key}
-                  type="button"
-                  onClick={() => navigate(item.key)}
-                  className={cn(
-                    'inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-sm font-medium transition-colors',
-                    active
-                      ? 'bg-primary/10 text-primary'
-                      : 'text-muted-foreground hover:bg-accent hover:text-foreground',
-                  )}
-                >
-                  <Icon className="h-4 w-4" />
-                  {item.label}
-                </button>
-              )
-            })}
-          </nav>
         </header>
 
-        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
+        <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-8 lg:pt-8">
           {page === 'dashboard' && <DashboardPage onNavigate={navigate} />}
           {page === 'products' && <ProductsPage />}
           {page === 'orders' && <OrdersPage />}
           {page === 'customers' && <CustomersPage />}
           {page === 'settings' && <SettingsPage />}
         </main>
+
+        <nav
+          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-sidebar/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur lg:hidden"
+          aria-label="Main navigation"
+        >
+          {NAV_ITEMS.map((item) => {
+            const active = page === item.key
+            const Icon = item.icon
+            return (
+              <button
+                key={item.key}
+                type="button"
+                onClick={() => navigate(item.key)}
+                aria-current={active ? 'page' : undefined}
+                className={cn(
+                  'relative flex flex-col items-center justify-center gap-1 px-1 py-1.5 text-[0.62rem] font-medium leading-none transition-colors',
+                  active ? 'text-primary' : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                {active && (
+                  <span className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 rounded-full bg-primary" />
+                )}
+                <Icon className={cn('h-[19px] w-[19px]', active && 'stroke-[2.2]')} />
+                {item.label}
+              </button>
+            )
+          })}
+        </nav>
       </div>
     </div>
   )

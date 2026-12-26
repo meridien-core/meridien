@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Meridien Core
+Comment=Local-first desktop ERP for small businesses
+Exec=meridien-core
+Icon=meridien-core
+Terminal=false
+Categories=Office;
+Keywords=ERP;inventory;orders;customers;shipping;business;

@@ -10,8 +10,35 @@ permissions:
   contents: write
 
 jobs:
+  version:
+    name: Determine release version
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Compute release version
+        id: version
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "$GITHUB_REF_TYPE" == "tag" ]]; then
+            version="${GITHUB_REF_NAME#v}"
+          else
+            version="$(python3 -c 'import json; print(json.load(open("wails.json"))["info"]["productVersion"])')"
+          fi
+          if [[ ! "$version" =~ ^[0-9]+\.[0-9]+\.[0-9]+([-.+][0-9A-Za-z.-]+)?$ ]]; then
+            echo "Invalid version '$version'. Use a SemVer tag such as v0.1.0." >&2
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "Building Meridien Core v$version"
+
   build-windows:
-    name: Build Windows installer & release
+    name: Build Windows installer
+    needs: version
     runs-on: windows-latest
 
     steps:
@@ -48,24 +75,13 @@ jobs:
           }
           makensis /VERSION
 
-      - name: Compute release version
-        id: version
+      - name: Set Windows product version
         shell: pwsh
         run: |
-          if ($env:GITHUB_REF_TYPE -eq 'tag') {
-            $version = $env:GITHUB_REF_NAME -replace '^v', ''
-          } else {
-            $wails = Get-Content wails.json -Raw | ConvertFrom-Json
-            $version = $wails.info.productVersion
-          }
-          if ($version -notmatch '^\d+\.\d+\.\d+([-.+][0-9A-Za-z.-]+)?$') {
-            Write-Error "Invalid version '$version'. Use a SemVer tag such as v0.1.0."
-          }
+          $version = "${{ needs.version.outputs.version }}"
           $json = Get-Content wails.json -Raw
           $json = $json -replace '"productVersion"\s*:\s*"[^"]+"', ('"productVersion": "' + $version + '"')
           Set-Content -Path wails.json -Value $json -NoNewline -Encoding utf8
-          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
-          Write-Host "Building Meridien Core v$version"
 
       - name: Build Windows app and NSIS installer
         shell: pwsh
@@ -77,18 +93,18 @@ jobs:
             -installscope user `
             -trimpath `
             -webview2 download `
-            -ldflags "-s -w -X main.appVersion=${{ steps.version.outputs.version }}"
+            -ldflags "-s -w -X main.appVersion=${{ needs.version.outputs.version }}"
 
       - name: Collect release assets and checksums
         shell: pwsh
         run: |
-          $version = "${{ steps.version.outputs.version }}"
+          $version = "${{ needs.version.outputs.version }}"
           New-Item -ItemType Directory -Force -Path dist | Out-Null
 
           $installer = Get-ChildItem build/bin -Filter '*installer*.exe' | Select-Object -First 1
           $portable = Get-ChildItem build/bin -Filter 'meridien-core.exe' | Select-Object -First 1
           if (-not $installer) { throw 'NSIS installer was not produced in build/bin.' }
-          if (-not $portable) { throw 'Portable meridian-core.exe was not produced in build/bin.' }
+          if (-not $portable) { throw 'Portable meridien-core.exe was not produced in build/bin.' }
 
           Copy-Item $installer.FullName "dist/Meridien-Core-$version-windows-amd64-setup.exe"
           Copy-Item $portable.FullName "dist/Meridien-Core-$version-windows-amd64-portable.exe"
@@ -100,21 +116,106 @@ jobs:
           Set-Content -Path dist/SHA256SUMS.txt -Value $lines -Encoding ascii
           Get-ChildItem dist | Format-Table Name, Length
 
-      - name: Upload build artifacts
+      - name: Upload Windows build artifacts
         uses: actions/upload-artifact@v4
         with:
-          name: meridien-core-windows-amd64-${{ steps.version.outputs.version }}
+          name: meridien-core-windows-amd64-${{ needs.version.outputs.version }}
           path: dist/*
           if-no-files-found: error
 
+  build-linux:
+    name: Build Ubuntu package
+    needs: version
+    runs-on: ubuntu-24.04
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install Linux build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libgtk-3-dev libwebkit2gtk-4.1-dev
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+
+      - name: Build Linux app
+        shell: bash
+        run: |
+          wails build \
+            -clean \
+            -platform linux/amd64 \
+            -tags webkit2_41 \
+            -trimpath \
+            -ldflags "-s -w -X main.appVersion=${{ needs.version.outputs.version }}"
+
+      - name: Package Ubuntu .deb and checksum
+        shell: bash
+        run: |
+          set -euo pipefail
+          version="${{ needs.version.outputs.version }}"
+          ./scripts/package-deb.sh "$version" build/bin/meridien-core dist
+          cd dist
+          sha256sum "Meridien-Core-${version}-linux-amd64.deb" > SHA256SUMS.txt
+          cat SHA256SUMS.txt
+
+      - name: Upload Linux build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: meridien-core-linux-amd64-${{ needs.version.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+
+  publish-release:
+    name: Publish GitHub Release
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [version, build-windows, build-linux]
+    runs-on: ubuntu-24.04
+
+    steps:
+      - name: Download Windows assets
+        uses: actions/download-artifact@v4
+        with:
+          name: meridien-core-windows-amd64-${{ needs.version.outputs.version }}
+          path: release/windows
+
+      - name: Download Linux assets
+        uses: actions/download-artifact@v4
+        with:
+          name: meridien-core-linux-amd64-${{ needs.version.outputs.version }}
+          path: release/linux
+
+      - name: Collect release assets and checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p dist
+          cp release/windows/*.exe dist/
+          cp release/linux/*.deb dist/
+          (cd dist && sha256sum * > SHA256SUMS.txt)
+          cat dist/SHA256SUMS.txt
+          ls -lh dist
+
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
-        shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
         run: |
-          $version = "${{ steps.version.outputs.version }}"
-          $files = Get-ChildItem dist -File | ForEach-Object { $_.FullName }
-          gh release create "$env:GITHUB_REF_NAME" @files `
-            --title "Meridien Core v$version" `
+          gh release create "$GITHUB_REF_NAME" dist/* \
+            --title "Meridien Core v${{ needs.version.outputs.version }}" \
             --generate-notes

@@ -112,12 +112,25 @@ always embedded into the Go binary.
 
 ### Tests
 
+Run the full verification suite (Go vet, race tests, frontend typecheck,
+Vitest, production build and Wails desktop build):
+
 ```bash
-go test ./internal/... -count=1
-go test ./internal/... -race -count=1
-go vet ./internal/...
-cd frontend && npm run build   # TypeScript check + production bundle
+./scripts/verify.sh
 ```
+
+Targeted commands:
+
+```bash
+go test ./... -race -count=1
+go vet ./...
+cd frontend && npm run typecheck && npm test && npm run build
+```
+
+The Go suite includes binding-level integration tests (`app_integration_test.go`)
+covering a full order flow, persistence across reopen and upgrading a legacy
+workspace to the EGP default. For a manual desktop release pass, follow
+[docs/SMOKE_TEST.md](docs/SMOKE_TEST.md).
 
 ## Where your data lives
 

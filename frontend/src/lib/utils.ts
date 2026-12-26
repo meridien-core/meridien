@@ -8,7 +8,7 @@ export function cn(...inputs: ClassValue[]) {
 
 /** Formats integer minor units (cents) using the workspace currency. */
 export function formatMoney(cents: number, currency: string): string {
-  const code = (currency || 'USD').toUpperCase()
+  const code = (currency || 'EGP').toUpperCase()
   try {
     return new Intl.NumberFormat(localeForLanguage(getLanguage()), {
       style: 'currency',
@@ -24,7 +24,7 @@ export function formatMoney(cents: number, currency: string): string {
 
 /** Formats cents without a currency symbol, useful for chart axes. */
 export function formatMoneyCompact(cents: number, currency: string): string {
-  const code = (currency || 'USD').toUpperCase()
+  const code = (currency || 'EGP').toUpperCase()
   try {
     return new Intl.NumberFormat(localeForLanguage(getLanguage()), {
       style: 'currency',

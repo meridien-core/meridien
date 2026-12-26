@@ -5,10 +5,12 @@ import App from './App'
 import { ToastProvider } from './components/ui/toast'
 import { initFont } from './lib/fonts'
 import { initLanguage } from './lib/i18n'
+import { initTheme } from './lib/theme'
 import './styles.css'
 
 initLanguage()
 initFont()
+initTheme()
 
 const queryClient = new QueryClient({
   defaultOptions: {

@@ -27,6 +27,11 @@ const settings: Settings = {
   businessName: 'My Business',
   currency: 'USD',
   lowStockThreshold: 5,
+  businessPhone: '',
+  businessEmail: '',
+  businessAddress: '',
+  taxRegistrationNumber: '',
+  defaultDeliveryFeeCents: 0,
 }
 
 beforeEach(() => {

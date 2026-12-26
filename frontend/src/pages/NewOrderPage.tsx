@@ -18,7 +18,7 @@ import { api } from '../lib/api'
 import { invalidateOrderData } from '../lib/invalidate'
 import { formatUnknownError, t, useLanguage } from '../lib/i18n'
 import type { Customer, CustomerType, Product } from '../lib/types'
-import { cn, formatMoney, parseMoneyToCents, shortId } from '../lib/utils'
+import { centsToInput, cn, formatMoney, parseMoneyToCents, shortId } from '../lib/utils'
 import { formatLocation } from '../lib/address'
 import { Field, LoadingState, ErrorState, PageHeader } from '../components/shared'
 import { DeliveryFeeControl } from '../components/orders/DeliveryFeeControl'
@@ -164,10 +164,12 @@ function ProductSearchPicker({
 
 export default function NewOrderPage({
   currency,
+  defaultDeliveryFeeCents = 0,
   onBack,
   onPlaced,
 }: {
   currency: string
+  defaultDeliveryFeeCents?: number
   onBack: () => void
   onPlaced: (orderId: string) => void
 }) {
@@ -238,8 +240,9 @@ export default function NewOrderPage({
   }, [customers, customerSearch, language])
 
   function resetDeliveryFee() {
-    setDeliveryFeeEnabled(false)
-    setDeliveryFeeInput('')
+    const preset = defaultDeliveryFeeCents > 0 ? defaultDeliveryFeeCents : 0
+    setDeliveryFeeEnabled(preset > 0)
+    setDeliveryFeeInput(preset > 0 ? centsToInput(preset) : '')
   }
 
   function applyCustomer(nextId: string, customerList: Customer[] = customers) {
@@ -264,9 +267,12 @@ export default function NewOrderPage({
   }
 
   function handleAddressChange(next: OrderAddressSelection) {
+    const hadAddress = addressSelection.mode !== 'none'
+    const hasAddress = next.mode !== 'none'
     setAddressSelection(next)
     setLocalError('')
-    if (next.mode === 'none') resetDeliveryFee()
+    if (!hasAddress) resetDeliveryFee()
+    else if (!hadAddress) resetDeliveryFee()
   }
 
   const createCustomerMutation = useMutation({
@@ -726,6 +732,9 @@ export default function NewOrderPage({
                   onEnabledChange={(enabled) => {
                     setDeliveryFeeEnabled(enabled)
                     if (!enabled) setDeliveryFeeInput('')
+                    else if (!deliveryFeeInput.trim() && defaultDeliveryFeeCents > 0) {
+                      setDeliveryFeeInput(centsToInput(defaultDeliveryFeeCents))
+                    }
                     setLocalError('')
                   }}
                   onAmountChange={(amount) => {

@@ -431,6 +431,41 @@ export const ar: Record<string, string> = {
   Yes: 'نعم',
 
   // Settings
+  'Settings categories': 'فئات الإعدادات',
+  'Profile, contact & currency': 'الملف والتواصل والعملة',
+  'Orders & inventory': 'الطلبات والمخزون',
+  'Defaults & stock alerts': 'الإعدادات الافتراضية وتنبيهات المخزون',
+  'Language & appearance': 'اللغة والمظهر',
+  'Language, theme & font': 'اللغة والسمة والخط',
+  'Countries & address fields': 'الدول وحقول العنوان',
+  'Local database & exports': 'قاعدة البيانات المحلية والتصدير',
+  'About': 'حول التطبيق',
+  'Version & license': 'الإصدار والترخيص',
+  'Orders & inventory defaults': 'إعدادات الطلبات والمخزون الافتراضية',
+  'Set stock alerts and the delivery fee suggested on new orders.':
+    'اضبط تنبيهات المخزون ورسوم التوصيل المقترحة في الطلبات الجديدة.',
+  'Default delivery fee ({currency})': 'رسوم التوصيل الافتراضية ({currency})',
+  'Pre-filled on new orders with a delivery address. Leave empty or 0.00 for free delivery.':
+    'تُملأ تلقائياً في الطلبات الجديدة التي لها عنوان توصيل. اتركها فارغة أو 0.00 لتوصيل مجاني.',
+  'Enter a valid default delivery fee with up to 2 decimal places.':
+    'أدخل رسوم توصيل افتراضية صحيحة بمنزلتين عشريتين كحد أقصى.',
+  'Business email': 'بريد النشاط التجاري',
+  'Business email is required.': 'بريد النشاط التجاري مطلوب.',
+  'Enter a valid business email or leave the field empty.':
+    'أدخل بريداً صحيحاً للنشاط التجاري أو اترك الحقل فارغاً.',
+  'e.g. hello@business.com': 'مثال: hello@business.com',
+  'e.g. +20 100 000 0000': 'مثال: ‎+20 100 000 0000',
+  'Tax registration number': 'الرقم الضريبي',
+  'e.g. VAT / TRN number': 'مثال: رقم ضريبة القيمة المضافة / السجل الضريبي',
+  'Business address': 'عنوان النشاط التجاري',
+  'Optional. Shown on business documents and exports.':
+    'اختياري. يظهر في مستندات النشاط التجاري والملفات المصدّرة.',
+  'e.g. 12 Nile Street, Cairo': 'مثال: 12 شارع النيل، القاهرة',
+  'Theme': 'السمة',
+  'Choose a light or dark appearance. The choice is saved on this device and applies immediately.':
+    'اختر مظهراً فاتحاً أو داكناً. يُحفظ الاختيار على هذا الجهاز ويُطبّق فوراً.',
+  'Choose free delivery or add a fee for this delivery address.':
+    'اختر توصيلاً مجانياً أو أضف رسوم توصيل لهذا العنوان.',
   'Configure your business profile, currency preference and local data backups.':
     'اضبط ملف نشاطك التجاري وتفضيل العملة والنسخ الاحتياطية المحلية.',
   'Business profile': 'ملف النشاط التجاري',
@@ -599,6 +634,12 @@ export const ar: Record<string, string> = {
   "options must be at most 100 characters": "يجب ألا تتجاوز الخيارات 100 حرف",
   "dropdown fields need at least one option": "حقول القائمة المنسدلة تحتاج إلى خيار واحد على الأقل",
   "low stock threshold cannot be negative": "لا يمكن أن يكون حد المخزون المنخفض سالباً",
+  "business phone must be at most 50 characters": "يجب ألا يتجاوز هاتف النشاط التجاري 50 حرفاً",
+  "business email must be at most 255 characters": "يجب ألا يتجاوز بريد النشاط التجاري 255 حرفاً",
+  "business email is invalid": "بريد النشاط التجاري غير صالح",
+  "business address must be at most 500 characters": "يجب ألا يتجاوز عنوان النشاط التجاري 500 حرف",
+  "tax registration number must be at most 100 characters": "يجب ألا يتجاوز الرقم الضريبي 100 حرف",
+  "default delivery fee cannot be negative": "لا يمكن أن تكون رسوم التوصيل الافتراضية سالبة",
   "settings are required": "الإعدادات مطلوبة",
   "business name is required": "اسم النشاط التجاري مطلوب",
   "business name must be at most 255 characters": "يجب ألا يتجاوز اسم النشاط التجاري 255 حرفاً",
@@ -717,6 +758,7 @@ export const ar: Record<string, string> = {
   "{count} variant": "{count} متغير",
   "{count} variants": "{count} متغيرات",
   "{option} for line {count}": "{option} للسطر {count}",
+  "EGP — Egyptian Pound": "EGP — جنيه مصري",
   "USD — US Dollar": "USD — دولار أمريكي",
   "EUR — Euro": "EUR — يورو",
   "GBP — British Pound": "GBP — جنيه إسترليني",

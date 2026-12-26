@@ -31,9 +31,10 @@ Everything is stored locally in one SQLite file on your computer.
 - **Address geography** — bundled offline country data (Egypt included) for
   country → governorate/state → city → area, postal codes, localized snapshots
   and importable country packs for additional countries.
-- **Settings** — business name, currency (used for every price, total and CSV),
-  low-stock threshold, installed countries & regions, optional custom address
-  fields.
+- **Settings** — organized into category tabs (Business profile, Orders &
+  inventory, Language & appearance, Addresses, Data & backups, About) with
+  Egyptian pound (`EGP`) as the default currency, business contact/tax details,
+  low-stock threshold, default delivery fee and theme selector.
 - **Data tools** — one-click SQLite backups (`VACUUM INTO`) and CSV export of
   all orders.
 - **Experience** — clean React UI, custom Meridien Core logo, responsive
@@ -139,9 +140,10 @@ customer, item count, total, currency and notes.
 ## Languages and localization
 
 The interface ships in **English** and **Arabic**. Pick a language in
-**Settings → Language** or from the language button in the sidebar / mobile
-header. The choice is saved on this device in `localStorage` and applies
-immediately.
+**Settings → Language & appearance** or from the language button in the sidebar
+/ mobile header. The choice is saved on this device in `localStorage` and
+applies immediately. The same category also provides the light/dark **Theme**
+selector (saved as `meridien-theme`) and the font picker.
 
 - **Direction follows language** — English uses LTR, Arabic uses RTL. There is
   no separate direction override.
@@ -153,10 +155,10 @@ immediately.
 - **Arabic typography** — Noto Sans Arabic is bundled locally as a fallback
   after Bricolage Grotesque / Geist for Arabic glyphs. Four additional Arabic
   typefaces are self-hosted as `woff2` files: **Beiruti**, **Alexandria**,
-  **Cairo** and **Tajawal**. Pick one in **Settings → Font** (or keep the
-  default); the choice is saved in `localStorage` as `meridien-font` and applies
-  immediately. All fonts are bundled with the app, so no network requests are
-  made at runtime.
+  **Cairo** and **Tajawal**. Pick one in **Settings → Language & appearance**
+  (or keep the default); the choice is saved in `localStorage` as
+  `meridien-font` and applies immediately. All fonts are bundled with the app,
+  so no network requests are made at runtime.
 
 ## Geographic address data
 
@@ -181,8 +183,8 @@ of optional custom fields:
   fields before removing those optional definitions. Legacy addresses without a
   country code remain editable; UI validation requires a country, governorate
   and city for new addresses. Any custom address fields you created yourself
-  remain available in **Settings → Address fields**.
-- **Import more countries** from **Settings → Countries & regions**. A country
+  remain available in **Settings → Addresses → Address fields**.
+- **Import more countries** from **Settings → Addresses → Countries & regions**. A country
   pack is the same portable JSON format used for future downloadable packs:
 
 ```json
@@ -232,7 +234,7 @@ The bundled Egypt pack was generated from public data by
 [GeoNames](https://www.geonames.org/) EG admin2 codes, and Arabic city/markaz
 names from GeoNames alternate names plus a curated override list (all CC BY
 4.0). Regenerate it with `--all all.json --admin2 admin2Codes.txt --geonames
-EG.zip`. Attribution is shown in **Settings → Countries & regions**.
+EG.zip`. Attribution is shown in **Settings → Addresses → Countries & regions**.
 
 ## Correctness properties
 

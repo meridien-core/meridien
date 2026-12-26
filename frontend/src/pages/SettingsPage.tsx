@@ -7,7 +7,9 @@ import {
   Info,
   Languages,
   Loader2,
+  MapPin,
   Save,
+  ShoppingCart,
   Store,
   type LucideIcon,
 } from 'lucide-react'
@@ -16,18 +18,20 @@ import { api } from '../lib/api'
 import { formatUnknownError, t, useLanguage } from '../lib/i18n'
 import type { Settings } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
-import { formatBytes } from '../lib/utils'
+import { centsToInput, cn, formatBytes, parseMoneyToCents } from '../lib/utils'
 import { ErrorState, Field, LoadingState, PageHeader } from '../components/shared'
 import { AddressFieldsCard } from '../components/settings/AddressFieldsCard'
 import { CountriesCard } from '../components/settings/CountriesCard'
 import { FontCard } from '../components/settings/FontCard'
+import { ThemeCard } from '../components/settings/ThemeCard'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
-import { Input } from '../components/ui/input'
+import { Input, Textarea } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { useToast } from '../components/ui/toast'
 
 const CURRENCIES = [
+  { code: 'EGP', label: 'EGP — Egyptian Pound' },
   { code: 'USD', label: 'USD — US Dollar' },
   { code: 'EUR', label: 'EUR — Euro' },
   { code: 'GBP', label: 'GBP — British Pound' },
@@ -44,37 +48,29 @@ const CURRENCIES = [
   { code: 'SGD', label: 'SGD — Singapore Dollar' },
 ]
 
-function SettingsForm({ initial }: { initial: Settings }) {
+type CategoryKey = 'business' | 'orders' | 'appearance' | 'addresses' | 'data' | 'about'
+
+const CATEGORIES: Array<{
+  key: CategoryKey
+  label: string
+  description: string
+  icon: LucideIcon
+}> = [
+  { key: 'business', label: 'Business profile', description: 'Profile, contact & currency', icon: Store },
+  { key: 'orders', label: 'Orders & inventory', description: 'Defaults & stock alerts', icon: ShoppingCart },
+  { key: 'appearance', label: 'Language & appearance', description: 'Language, theme & font', icon: Languages },
+  { key: 'addresses', label: 'Addresses', description: 'Countries & address fields', icon: MapPin },
+  { key: 'data', label: 'Data & backups', description: 'Local database & exports', icon: Database },
+  { key: 'about', label: 'About', description: 'Version & license', icon: Info },
+]
+
+function useSaveSettings() {
   const queryClient = useQueryClient()
   const { toast } = useToast()
-  const [businessName, setBusinessName] = useState(initial.businessName)
-  const [currency, setCurrency] = useState(initial.currency)
-  const [threshold, setThreshold] = useState(String(initial.lowStockThreshold))
-  const [localError, setLocalError] = useState('')
 
-  useEffect(() => {
-    setBusinessName(initial.businessName)
-    setCurrency(initial.currency)
-    setThreshold(String(initial.lowStockThreshold))
-  }, [initial.businessName, initial.currency, initial.lowStockThreshold])
-
-  const mutation = useMutation({
-    mutationFn: () => {
-      if (!businessName.trim()) throw new Error(t('Business name is required.'))
-      const parsedThreshold = Number(threshold)
-      if (threshold.trim() === '' || !Number.isInteger(parsedThreshold) || parsedThreshold < 0) {
-        throw new Error(t('Low-stock threshold must be a whole number of zero or more.'))
-      }
-      return api.saveSettings({
-        businessName: businessName.trim(),
-        currency,
-        lowStockThreshold: parsedThreshold,
-      })
-    },
+  return useMutation({
+    mutationFn: (next: Settings) => api.saveSettings(next),
     onSuccess: (saved) => {
-      setBusinessName(saved.businessName)
-      setCurrency(saved.currency)
-      setThreshold(String(saved.lowStockThreshold))
       queryClient.setQueryData(['settings'], saved)
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
@@ -86,13 +82,57 @@ function SettingsForm({ initial }: { initial: Settings }) {
       })
     },
   })
+}
+
+function BusinessSettingsForm({ initial }: { initial: Settings }) {
+  const mutation = useSaveSettings()
+  const [businessName, setBusinessName] = useState(initial.businessName)
+  const [currency, setCurrency] = useState(initial.currency)
+  const [phone, setPhone] = useState(initial.businessPhone)
+  const [email, setEmail] = useState(initial.businessEmail)
+  const [address, setAddress] = useState(initial.businessAddress)
+  const [taxNumber, setTaxNumber] = useState(initial.taxRegistrationNumber)
+  const [localError, setLocalError] = useState('')
+
+  useEffect(() => {
+    setBusinessName(initial.businessName)
+    setCurrency(initial.currency)
+    setPhone(initial.businessPhone)
+    setEmail(initial.businessEmail)
+    setAddress(initial.businessAddress)
+    setTaxNumber(initial.taxRegistrationNumber)
+  }, [
+    initial.businessName,
+    initial.currency,
+    initial.businessPhone,
+    initial.businessEmail,
+    initial.businessAddress,
+    initial.taxRegistrationNumber,
+  ])
 
   const errorMessage = localError || (mutation.isError ? formatUnknownError(mutation.error) : '')
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
     setLocalError('')
-    mutation.mutate()
+    if (!businessName.trim()) {
+      setLocalError(t('Business name is required.'))
+      return
+    }
+    const trimmedEmail = email.trim()
+    if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
+      setLocalError(t('Enter a valid business email or leave the field empty.'))
+      return
+    }
+    mutation.mutate({
+      ...initial,
+      businessName: businessName.trim(),
+      currency,
+      businessPhone: phone.trim(),
+      businessEmail: trimmedEmail,
+      businessAddress: address.trim(),
+      taxRegistrationNumber: taxNumber.trim(),
+    })
   }
 
   return (
@@ -102,16 +142,21 @@ function SettingsForm({ initial }: { initial: Settings }) {
           {errorMessage}
         </div>
       )}
-      <Field label={t('Business name')} htmlFor="settings-business" hint={t('Shown across the app and in exports.')}>
-        <Input
-          id="settings-business"
-          value={businessName}
-          onChange={(e) => setBusinessName(e.target.value)}
-          placeholder={t('e.g. Meridien Goods Co.')}
-          maxLength={255}
-        />
-      </Field>
       <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label={t('Business name')}
+          htmlFor="settings-business"
+          hint={t('Shown across the app and in exports.')}
+          className="sm:col-span-2"
+        >
+          <Input
+            id="settings-business"
+            value={businessName}
+            onChange={(e) => setBusinessName(e.target.value)}
+            placeholder={t('e.g. Meridien Goods Co.')}
+            maxLength={255}
+          />
+        </Field>
         <Field
           label={t('Currency')}
           htmlFor="settings-currency"
@@ -130,17 +175,47 @@ function SettingsForm({ initial }: { initial: Settings }) {
             </SelectContent>
           </Select>
         </Field>
-        <Field
-          label={t('Low-stock threshold')}
-          htmlFor="settings-threshold"
-          hint={t('Products at or below this many units are flagged as low stock.')}
-        >
+        <Field label={t('Phone')} htmlFor="settings-phone" hint={t('Optional.')}>
           <Input
-            id="settings-threshold"
-            value={threshold}
-            onChange={(e) => setThreshold(e.target.value)}
-            inputMode="numeric"
-            placeholder="5"
+            id="settings-phone"
+            value={phone}
+            onChange={(e) => setPhone(e.target.value)}
+            placeholder={t('e.g. +20 100 000 0000')}
+            maxLength={50}
+          />
+        </Field>
+        <Field label={t('Business email')} htmlFor="settings-email" hint={t('Optional.')}>
+          <Input
+            id="settings-email"
+            type="email"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+            placeholder={t('e.g. hello@business.com')}
+            maxLength={255}
+          />
+        </Field>
+        <Field label={t('Tax registration number')} htmlFor="settings-tax" hint={t('Optional.')}>
+          <Input
+            id="settings-tax"
+            value={taxNumber}
+            onChange={(e) => setTaxNumber(e.target.value)}
+            placeholder={t('e.g. VAT / TRN number')}
+            maxLength={100}
+          />
+        </Field>
+        <Field
+          label={t('Business address')}
+          htmlFor="settings-address"
+          hint={t('Optional. Shown on business documents and exports.')}
+          className="sm:col-span-2"
+        >
+          <Textarea
+            id="settings-address"
+            value={address}
+            onChange={(e) => setAddress(e.target.value)}
+            placeholder={t('e.g. 12 Nile Street, Cairo')}
+            maxLength={500}
+            rows={2}
           />
         </Field>
       </div>
@@ -155,6 +230,133 @@ function SettingsForm({ initial }: { initial: Settings }) {
         </Button>
       </div>
     </form>
+  )
+}
+
+function OperationsSettingsForm({ initial }: { initial: Settings }) {
+  const mutation = useSaveSettings()
+  const [threshold, setThreshold] = useState(String(initial.lowStockThreshold))
+  const [deliveryFee, setDeliveryFee] = useState(centsToInput(initial.defaultDeliveryFeeCents))
+  const [localError, setLocalError] = useState('')
+
+  useEffect(() => {
+    setThreshold(String(initial.lowStockThreshold))
+    setDeliveryFee(centsToInput(initial.defaultDeliveryFeeCents))
+  }, [initial.lowStockThreshold, initial.defaultDeliveryFeeCents])
+
+  const errorMessage = localError || (mutation.isError ? formatUnknownError(mutation.error) : '')
+
+  function handleSubmit(event: FormEvent) {
+    event.preventDefault()
+    setLocalError('')
+    const parsedThreshold = Number(threshold)
+    if (threshold.trim() === '' || !Number.isInteger(parsedThreshold) || parsedThreshold < 0) {
+      setLocalError(t('Low-stock threshold must be a whole number of zero or more.'))
+      return
+    }
+    const trimmedFee = deliveryFee.trim()
+    const parsedFee = trimmedFee === '' ? 0 : parseMoneyToCents(trimmedFee)
+    if (parsedFee === null) {
+      setLocalError(t('Enter a valid default delivery fee with up to 2 decimal places.'))
+      return
+    }
+    mutation.mutate({
+      ...initial,
+      lowStockThreshold: parsedThreshold,
+      defaultDeliveryFeeCents: parsedFee,
+    })
+  }
+
+  return (
+    <form onSubmit={handleSubmit} className="space-y-5">
+      {errorMessage && (
+        <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+          {errorMessage}
+        </div>
+      )}
+      <div className="grid gap-4 sm:grid-cols-2">
+        <Field
+          label={t('Low-stock threshold')}
+          htmlFor="settings-threshold"
+          hint={t('Products at or below this many units are flagged as low stock.')}
+        >
+          <Input
+            id="settings-threshold"
+            value={threshold}
+            onChange={(e) => setThreshold(e.target.value)}
+            inputMode="numeric"
+            placeholder="5"
+          />
+        </Field>
+        <Field
+          label={t('Default delivery fee ({currency})', { currency: initial.currency })}
+          htmlFor="settings-delivery-fee"
+          hint={t('Pre-filled on new orders with a delivery address. Leave empty or 0.00 for free delivery.')}
+        >
+          <Input
+            id="settings-delivery-fee"
+            value={deliveryFee}
+            onChange={(e) => setDeliveryFee(e.target.value)}
+            inputMode="decimal"
+            placeholder="0.00"
+          />
+        </Field>
+      </div>
+      <div className="flex justify-end">
+        <Button type="submit" disabled={mutation.isPending}>
+          {mutation.isPending ? (
+            <Loader2 className="h-4 w-4 animate-spin" />
+          ) : (
+            <Save className="h-4 w-4" />
+          )}
+          {t('Save settings')}
+        </Button>
+      </div>
+    </form>
+  )
+}
+
+function LanguageCard() {
+  const { language, setLanguage } = useLanguage()
+  return (
+    <Card>
+      <CardHeader>
+        <div className="flex items-start justify-between gap-4">
+          <div>
+            <CardTitle>{t('Language')}</CardTitle>
+            <CardDescription>
+              {t('Choose the app language. Arabic uses a right-to-left layout and English uses left-to-right.')}
+            </CardDescription>
+          </div>
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <Languages className="h-5 w-5" />
+          </div>
+        </div>
+      </CardHeader>
+      <CardContent>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button
+            type="button"
+            variant={language === 'en' ? 'default' : 'outline'}
+            onClick={() => setLanguage('en')}
+            aria-pressed={language === 'en'}
+          >
+            English
+          </Button>
+          <Button
+            type="button"
+            variant={language === 'ar' ? 'default' : 'outline'}
+            onClick={() => setLanguage('ar')}
+            aria-pressed={language === 'ar'}
+          >
+            العربية
+          </Button>
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
+          {t('The selected language is saved on this device and applies immediately.')}
+        </p>
+      </CardContent>
+    </Card>
   )
 }
 
@@ -302,7 +504,21 @@ export default function SettingsPage() {
     queryKey: ['app-version'],
     queryFn: () => api.getAppVersion(),
   })
-  const { language, setLanguage } = useLanguage()
+  const [activeCategory, setActiveCategory] = useState<CategoryKey>('business')
+
+  function renderSettingsForm(Form: typeof BusinessSettingsForm | typeof OperationsSettingsForm) {
+    if (settingsQuery.isLoading) return <LoadingState label={t('Loading settings…')} />
+    if (settingsQuery.isError) {
+      return (
+        <ErrorState
+          message={formatUnknownError(settingsQuery.error)}
+          onRetry={() => void settingsQuery.refetch()}
+        />
+      )
+    }
+    if (!settingsQuery.data) return null
+    return <Form initial={settingsQuery.data} />
+  }
 
   return (
     <div>
@@ -311,100 +527,127 @@ export default function SettingsPage() {
         description={t('Configure your business profile, currency preference and local data backups.')}
       />
 
-      <div className="grid gap-6">
-        <Card>
-          <CardHeader>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <CardTitle>{t('Business profile')}</CardTitle>
-                <CardDescription>
-                  {t('These preferences apply across the app immediately after saving.')}
-                </CardDescription>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Store className="h-5 w-5" />
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {settingsQuery.isLoading ? (
-              <LoadingState label={t('Loading settings…')} />
-            ) : settingsQuery.isError ? (
-              <ErrorState
-                message={formatUnknownError(settingsQuery.error)}
-                onRetry={() => void settingsQuery.refetch()}
-              />
-            ) : settingsQuery.data ? (
-              <SettingsForm initial={settingsQuery.data} />
-            ) : null}
-          </CardContent>
-        </Card>
-
-        <Card>
-          <CardHeader>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <CardTitle>{t('Language')}</CardTitle>
-                <CardDescription>
-                  {t('Choose the app language. Arabic uses a right-to-left layout and English uses left-to-right.')}
-                </CardDescription>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
-                <Languages className="h-5 w-5" />
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap items-center gap-2">
-              <Button
+      <div className="grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)] lg:items-start">
+        <div
+          role="tablist"
+          aria-label={t('Settings categories')}
+          className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible lg:pb-0"
+        >
+          {CATEGORIES.map((category) => {
+            const Icon = category.icon
+            const active = activeCategory === category.key
+            return (
+              <button
+                key={category.key}
+                id={`settings-tab-${category.key}`}
                 type="button"
-                variant={language === 'en' ? 'default' : 'outline'}
-                onClick={() => setLanguage('en')}
-                aria-pressed={language === 'en'}
+                role="tab"
+                aria-selected={active}
+                aria-controls={`settings-panel-${category.key}`}
+                onClick={() => setActiveCategory(category.key)}
+                className={cn(
+                  'flex shrink-0 items-center gap-3 rounded-[14px] border px-3.5 py-2.5 text-start transition-colors lg:w-full',
+                  active
+                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    : 'border-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground',
+                )}
               >
-                English
-              </Button>
-              <Button
-                type="button"
-                variant={language === 'ar' ? 'default' : 'outline'}
-                onClick={() => setLanguage('ar')}
-                aria-pressed={language === 'ar'}
-              >
-                العربية
-              </Button>
-            </div>
-            <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              {t('The selected language is saved on this device and applies immediately.')}
-            </p>
-          </CardContent>
-        </Card>
+                <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />
+                <span className="min-w-0">
+                  <span className="block whitespace-nowrap text-sm font-semibold leading-tight lg:whitespace-normal">
+                    {t(category.label)}
+                  </span>
+                  <span className="mt-0.5 hidden text-[11px] leading-snug opacity-75 lg:block">
+                    {t(category.description)}
+                  </span>
+                </span>
+              </button>
+            )
+          })}
+        </div>
 
-        <FontCard />
+        <div
+          role="tabpanel"
+          id={`settings-panel-${activeCategory}`}
+          aria-labelledby={`settings-tab-${activeCategory}`}
+          className="min-w-0 space-y-6"
+        >
+          {activeCategory === 'business' && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <CardTitle>{t('Business profile')}</CardTitle>
+                    <CardDescription>
+                      {t('These preferences apply across the app immediately after saving.')}
+                    </CardDescription>
+                  </div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <Store className="h-5 w-5" />
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>{renderSettingsForm(BusinessSettingsForm)}</CardContent>
+            </Card>
+          )}
 
-        <CountriesCard />
+          {activeCategory === 'orders' && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <CardTitle>{t('Orders & inventory defaults')}</CardTitle>
+                    <CardDescription>
+                      {t('Set stock alerts and the delivery fee suggested on new orders.')}
+                    </CardDescription>
+                  </div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                    <ShoppingCart className="h-5 w-5" />
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent>{renderSettingsForm(OperationsSettingsForm)}</CardContent>
+            </Card>
+          )}
 
-        <AddressFieldsCard />
+          {activeCategory === 'appearance' && (
+            <>
+              <LanguageCard />
+              <ThemeCard />
+              <FontCard />
+            </>
+          )}
 
-        <DataCard />
+          {activeCategory === 'addresses' && (
+            <>
+              <CountriesCard />
+              <AddressFieldsCard />
+            </>
+          )}
 
-        <Card>
-          <CardHeader>
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <CardTitle>{t('About Meridien Core')}</CardTitle>
-                <CardDescription>{t('Version and licensing information.')}</CardDescription>
-              </div>
-              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
-                <Info className="h-5 w-5" />
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent className="grid gap-2.5">
-            <InfoRow icon={Info} label={t('Version')} value={versionQuery.data ? `v${versionQuery.data}` : '—'} />
-            <InfoRow icon={CheckCircle2} label={t('License')} value={t('MIT (open source)')} />
-            <InfoRow icon={Database} label={t('Storage')} value={t('Local SQLite · offline-first')} />
-          </CardContent>
-        </Card>
+          {activeCategory === 'data' && <DataCard />}
+
+          {activeCategory === 'about' && (
+            <Card>
+              <CardHeader>
+                <div className="flex items-start justify-between gap-4">
+                  <div>
+                    <CardTitle>{t('About Meridien Core')}</CardTitle>
+                    <CardDescription>{t('Version and licensing information.')}</CardDescription>
+                  </div>
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                    <Info className="h-5 w-5" />
+                  </div>
+                </div>
+              </CardHeader>
+              <CardContent className="grid gap-2.5">
+                <InfoRow icon={Info} label={t('Version')} value={versionQuery.data ? `v${versionQuery.data}` : '—'} />
+                <InfoRow icon={CheckCircle2} label={t('License')} value={t('MIT (open source)')} />
+                <InfoRow icon={Database} label={t('Storage')} value={t('Local SQLite · offline-first')} />
+              </CardContent>
+            </Card>
+          )}
+        </div>
       </div>
     </div>
   )

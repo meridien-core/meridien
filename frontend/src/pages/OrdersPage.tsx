@@ -71,7 +71,7 @@ function SortButton({
 
 export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey) => void }) {
   const { data: settings } = useSettingsQuery()
-  const currency = settings?.currency ?? 'USD'
+  const currency = settings?.currency ?? 'EGP'
 
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 200)

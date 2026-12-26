@@ -39,7 +39,7 @@ func (r *SettingsRepository) Get(ctx context.Context) (*domain.Settings, error) 
 
 	settings := &domain.Settings{
 		BusinessName:      "My Business",
-		Currency:          "USD",
+		Currency:          "EGP",
 		LowStockThreshold: 5,
 	}
 	if v := strings.TrimSpace(values["business_name"]); v != "" {
@@ -51,6 +51,13 @@ func (r *SettingsRepository) Get(ctx context.Context) (*domain.Settings, error) 
 	if v, err := strconv.Atoi(strings.TrimSpace(values["low_stock_threshold"])); err == nil && v >= 0 {
 		settings.LowStockThreshold = v
 	}
+	settings.BusinessPhone = strings.TrimSpace(values["business_phone"])
+	settings.BusinessEmail = strings.TrimSpace(values["business_email"])
+	settings.BusinessAddress = strings.TrimSpace(values["business_address"])
+	settings.TaxRegistrationNumber = strings.TrimSpace(values["tax_registration_number"])
+	if v, err := strconv.ParseInt(strings.TrimSpace(values["default_delivery_fee_cents"]), 10, 64); err == nil && v >= 0 {
+		settings.DefaultDeliveryFeeCents = v
+	}
 	return settings, nil
 }
 
@@ -59,9 +66,14 @@ func (r *SettingsRepository) Save(ctx context.Context, s *domain.Settings) (*dom
 		return nil, fmt.Errorf("%w: settings are required", domain.ErrInvalidSettings)
 	}
 	clean := &domain.Settings{
-		BusinessName:      strings.TrimSpace(s.BusinessName),
-		Currency:          strings.ToUpper(strings.TrimSpace(s.Currency)),
-		LowStockThreshold: s.LowStockThreshold,
+		BusinessName:            strings.TrimSpace(s.BusinessName),
+		Currency:                strings.ToUpper(strings.TrimSpace(s.Currency)),
+		LowStockThreshold:       s.LowStockThreshold,
+		BusinessPhone:           strings.TrimSpace(s.BusinessPhone),
+		BusinessEmail:           strings.TrimSpace(s.BusinessEmail),
+		BusinessAddress:         strings.TrimSpace(s.BusinessAddress),
+		TaxRegistrationNumber:   strings.TrimSpace(s.TaxRegistrationNumber),
+		DefaultDeliveryFeeCents: s.DefaultDeliveryFeeCents,
 	}
 	if clean.BusinessName == "" {
 		return nil, fmt.Errorf("%w: business name is required", domain.ErrInvalidSettings)
@@ -80,12 +92,35 @@ func (r *SettingsRepository) Save(ctx context.Context, s *domain.Settings) (*dom
 	if clean.LowStockThreshold < 0 {
 		return nil, fmt.Errorf("%w: low stock threshold cannot be negative", domain.ErrInvalidSettings)
 	}
+	if len(clean.BusinessPhone) > 50 {
+		return nil, fmt.Errorf("%w: business phone must be at most 50 characters", domain.ErrInvalidSettings)
+	}
+	if len(clean.BusinessEmail) > 255 {
+		return nil, fmt.Errorf("%w: business email must be at most 255 characters", domain.ErrInvalidSettings)
+	}
+	if clean.BusinessEmail != "" && !strings.Contains(clean.BusinessEmail, "@") {
+		return nil, fmt.Errorf("%w: business email is invalid", domain.ErrInvalidSettings)
+	}
+	if len(clean.BusinessAddress) > 500 {
+		return nil, fmt.Errorf("%w: business address must be at most 500 characters", domain.ErrInvalidSettings)
+	}
+	if len(clean.TaxRegistrationNumber) > 100 {
+		return nil, fmt.Errorf("%w: tax registration number must be at most 100 characters", domain.ErrInvalidSettings)
+	}
+	if clean.DefaultDeliveryFeeCents < 0 {
+		return nil, fmt.Errorf("%w: default delivery fee cannot be negative", domain.ErrInvalidSettings)
+	}
 
 	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
 		entries := map[string]string{
-			"business_name":       clean.BusinessName,
-			"currency":            clean.Currency,
-			"low_stock_threshold": strconv.Itoa(clean.LowStockThreshold),
+			"business_name":              clean.BusinessName,
+			"currency":                   clean.Currency,
+			"low_stock_threshold":        strconv.Itoa(clean.LowStockThreshold),
+			"business_phone":             clean.BusinessPhone,
+			"business_email":             clean.BusinessEmail,
+			"business_address":           clean.BusinessAddress,
+			"tax_registration_number":    clean.TaxRegistrationNumber,
+			"default_delivery_fee_cents": strconv.FormatInt(clean.DefaultDeliveryFeeCents, 10),
 		}
 		for key, value := range entries {
 			if _, err := tx.ExecContext(ctx, `

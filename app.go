@@ -596,9 +596,14 @@ func (a *App) SaveSettings(input dto.SettingsInput) (dto.SettingsDTO, error) {
 		return dto.SettingsDTO{}, domain.Encode(err)
 	}
 	settings, err := a.settings.Save(ctx, &domain.Settings{
-		BusinessName:      input.BusinessName,
-		Currency:          input.Currency,
-		LowStockThreshold: input.LowStockThreshold,
+		BusinessName:            input.BusinessName,
+		Currency:                input.Currency,
+		LowStockThreshold:       input.LowStockThreshold,
+		BusinessPhone:           input.BusinessPhone,
+		BusinessEmail:           input.BusinessEmail,
+		BusinessAddress:         input.BusinessAddress,
+		TaxRegistrationNumber:   input.TaxRegistrationNumber,
+		DefaultDeliveryFeeCents: input.DefaultDeliveryFeeCents,
 	})
 	if err != nil {
 		return dto.SettingsDTO{}, domain.Encode(err)

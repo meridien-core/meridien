@@ -863,7 +863,7 @@ export default function ProductsPage({
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { data: settings } = useSettingsQuery()
-  const currency = settings?.currency ?? 'USD'
+  const currency = settings?.currency ?? 'EGP'
   const lowStockThreshold = settings?.lowStockThreshold ?? 5
 
   const [search, setSearch] = useState('')

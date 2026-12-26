@@ -103,7 +103,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
   const { direction } = useDirection()
   const isRtl = direction === 'rtl'
   const { data: settings } = useSettingsQuery()
-  const currency = settings?.currency ?? 'USD'
+  const currency = settings?.currency ?? 'EGP'
 
   const overviewQuery = useQuery({
     queryKey: ['overview'],

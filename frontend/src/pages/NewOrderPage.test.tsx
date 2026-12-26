@@ -194,6 +194,29 @@ describe('NewOrderPage', () => {
     expect(onPlaced).toHaveBeenCalledWith('order-new')
   })
 
+  it('pre-fills the workspace default delivery fee once an address is added', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <NewOrderPage
+        currency="EGP"
+        defaultDeliveryFeeCents={3250}
+        onBack={() => {}}
+        onPlaced={() => {}}
+      />,
+    )
+    await screen.findByText(/Build the whole order on one page/i)
+
+    await user.click(screen.getByRole('button', { name: /New address/i }))
+    await user.click(await screen.findByLabelText(/Governorate/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
+    await user.click(screen.getByLabelText(/City/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
+    await user.type(screen.getByLabelText(/Address line 1/), '5 Nile St')
+
+    const fee = await screen.findByLabelText('Delivery fee (EGP)')
+    expect(fee).toHaveValue('32.50')
+  })
+
   it('searches an existing customer and submits a new geographic delivery address', async () => {
     const user = userEvent.setup()
     const onPlaced = vi.fn()

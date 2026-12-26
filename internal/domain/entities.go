@@ -323,7 +323,12 @@ type RevenuePoint struct {
 
 // Settings is the single local business profile configuration.
 type Settings struct {
-	BusinessName      string
-	Currency          string
-	LowStockThreshold int
+	BusinessName            string
+	Currency                string
+	LowStockThreshold       int
+	BusinessPhone           string
+	BusinessEmail           string
+	BusinessAddress         string
+	TaxRegistrationNumber   string
+	DefaultDeliveryFeeCents int64
 }

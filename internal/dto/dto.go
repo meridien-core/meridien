@@ -736,23 +736,38 @@ type RevenuePointDTO struct {
 }
 
 type SettingsDTO struct {
-	BusinessName      string `json:"businessName"`
-	Currency          string `json:"currency"`
-	LowStockThreshold int    `json:"lowStockThreshold"`
+	BusinessName            string `json:"businessName"`
+	Currency                string `json:"currency"`
+	LowStockThreshold       int    `json:"lowStockThreshold"`
+	BusinessPhone           string `json:"businessPhone"`
+	BusinessEmail           string `json:"businessEmail"`
+	BusinessAddress         string `json:"businessAddress"`
+	TaxRegistrationNumber   string `json:"taxRegistrationNumber"`
+	DefaultDeliveryFeeCents int64  `json:"defaultDeliveryFeeCents"`
 }
 
 func SettingsFromDomain(s domain.Settings) SettingsDTO {
 	return SettingsDTO{
-		BusinessName:      s.BusinessName,
-		Currency:          s.Currency,
-		LowStockThreshold: s.LowStockThreshold,
+		BusinessName:            s.BusinessName,
+		Currency:                s.Currency,
+		LowStockThreshold:       s.LowStockThreshold,
+		BusinessPhone:           s.BusinessPhone,
+		BusinessEmail:           s.BusinessEmail,
+		BusinessAddress:         s.BusinessAddress,
+		TaxRegistrationNumber:   s.TaxRegistrationNumber,
+		DefaultDeliveryFeeCents: s.DefaultDeliveryFeeCents,
 	}
 }
 
 type SettingsInput struct {
-	BusinessName      string `json:"businessName"`
-	Currency          string `json:"currency"`
-	LowStockThreshold int    `json:"lowStockThreshold"`
+	BusinessName            string `json:"businessName"`
+	Currency                string `json:"currency"`
+	LowStockThreshold       int    `json:"lowStockThreshold"`
+	BusinessPhone           string `json:"businessPhone"`
+	BusinessEmail           string `json:"businessEmail"`
+	BusinessAddress         string `json:"businessAddress"`
+	TaxRegistrationNumber   string `json:"taxRegistrationNumber"`
+	DefaultDeliveryFeeCents int64  `json:"defaultDeliveryFeeCents"`
 }
 
 type DatabaseInfoDTO struct {

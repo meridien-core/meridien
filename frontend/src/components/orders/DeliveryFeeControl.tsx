@@ -34,7 +34,7 @@ export function DeliveryFeeControl({
             {t('Delivery fee')}
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            {t('Free by default. Add a fee for this delivery address.')}
+            {t('Choose free delivery or add a fee for this delivery address.')}
           </p>
         </div>
         <div className="inline-flex gap-1 rounded-full border border-border bg-muted/50 p-1">

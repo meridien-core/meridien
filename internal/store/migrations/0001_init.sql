@@ -68,5 +68,5 @@ CREATE TABLE settings (
 
 INSERT INTO settings (key, value) VALUES
 	('business_name', 'My Business'),
-	('currency', 'USD'),
+	('currency', 'EGP'),
 	('low_stock_threshold', '5');

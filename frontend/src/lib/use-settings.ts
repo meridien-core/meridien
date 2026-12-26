@@ -11,5 +11,5 @@ export function useSettingsQuery() {
 
 export function useCurrency(): string {
   const { data } = useSettingsQuery()
-  return data?.currency ?? 'USD'
+  return data?.currency ?? 'EGP'
 }

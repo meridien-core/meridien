@@ -22,6 +22,11 @@ const settings: Settings = {
   businessName: 'Meridien Goods',
   currency: 'USD',
   lowStockThreshold: 5,
+  businessPhone: '',
+  businessEmail: '',
+  businessAddress: '',
+  taxRegistrationNumber: '',
+  defaultDeliveryFeeCents: 0,
 }
 
 const items: InventoryItem[] = [

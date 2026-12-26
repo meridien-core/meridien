@@ -23,6 +23,7 @@ import { BrandWordmark, LogoMark } from './components/Brand'
 import { api, isBackendAvailable } from './lib/api'
 import { useLanguage, t, type Language } from './lib/i18n'
 import { useSettingsQuery } from './lib/use-settings'
+import { useTheme } from './lib/theme'
 import type { PageKey } from './lib/types'
 import { cn } from './lib/utils'
 import {
@@ -35,8 +36,6 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from './components/ui/alert-dialog'
-
-type Theme = 'light' | 'dark'
 
 interface NavItem {
   key: PageKey
@@ -64,25 +63,7 @@ function readHash(): PageKey {
   return PAGE_KEYS.has(raw as PageKey) ? (raw as PageKey) : 'dashboard'
 }
 
-function initialTheme(): Theme {
-  const stored = window.localStorage.getItem('meridien-theme')
-  if (stored === 'light' || stored === 'dark') return stored
-  return window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'
-}
-
-function useTheme() {
-  const [theme, setTheme] = useState<Theme>(initialTheme)
-
-  useEffect(() => {
-    document.documentElement.classList.toggle('dark', theme === 'dark')
-    window.localStorage.setItem('meridien-theme', theme)
-  }, [theme])
-
-  return {
-    theme,
-    toggle: () => setTheme((current) => (current === 'dark' ? 'light' : 'dark')),
-  }
-}
+type Theme = 'light' | 'dark'
 
 function BackendUnavailable() {
   return (
@@ -335,7 +316,8 @@ export default function App() {
           {page === 'orders' && <OrdersPage onNavigate={navigate} />}
           {page === 'new-order' && (
             <NewOrderPage
-              currency={settings?.currency ?? 'USD'}
+              currency={settings?.currency ?? 'EGP'}
+              defaultDeliveryFeeCents={settings?.defaultDeliveryFeeCents ?? 0}
               onBack={() => navigate('orders')}
               onPlaced={() => navigate('orders', true)}
             />

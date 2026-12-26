@@ -318,6 +318,11 @@ export interface Settings {
   businessName: string
   currency: string
   lowStockThreshold: number
+  businessPhone: string
+  businessEmail: string
+  businessAddress: string
+  taxRegistrationNumber: string
+  defaultDeliveryFeeCents: number
 }
 
 export interface DatabaseInfo {

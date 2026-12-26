@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"strings"
 	"testing"
 
 	"github.com/meridien-engine/meridien-desktop/internal/analytics"
@@ -394,15 +395,48 @@ func TestSettingsAnalyticsAndExport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("get default settings: %v", err)
 	}
-	if settings.Currency != "USD" || settings.LowStockThreshold != 5 || settings.BusinessName == "" {
+	if settings.Currency != "EGP" || settings.LowStockThreshold != 5 || settings.BusinessName == "" {
 		t.Fatalf("unexpected default settings: %+v", settings)
 	}
 	if _, err := f.settings.Save(ctx, &domain.Settings{BusinessName: "Shop", Currency: "US", LowStockThreshold: 5}); !errors.Is(err, domain.ErrInvalidSettings) {
 		t.Fatalf("expected ErrInvalidSettings for bad currency, got %v", err)
 	}
-	saved, err := f.settings.Save(ctx, &domain.Settings{BusinessName: "  Shop  ", Currency: "eur", LowStockThreshold: 3})
-	if err != nil || saved.BusinessName != "Shop" || saved.Currency != "EUR" || saved.LowStockThreshold != 3 {
+	saved, err := f.settings.Save(ctx, &domain.Settings{
+		BusinessName:            "  Shop  ",
+		Currency:                "egp",
+		LowStockThreshold:       3,
+		BusinessPhone:           "  +20 100 000 0000 ",
+		BusinessEmail:           " shop@example.com ",
+		BusinessAddress:         " 12 Nile Street, Cairo ",
+		TaxRegistrationNumber:   " TRN-123 ",
+		DefaultDeliveryFeeCents: 2500,
+	})
+	if err != nil || saved.BusinessName != "Shop" || saved.Currency != "EGP" || saved.LowStockThreshold != 3 ||
+		saved.BusinessPhone != "+20 100 000 0000" || saved.BusinessEmail != "shop@example.com" ||
+		saved.BusinessAddress != "12 Nile Street, Cairo" || saved.TaxRegistrationNumber != "TRN-123" ||
+		saved.DefaultDeliveryFeeCents != 2500 {
 		t.Fatalf("save settings: %+v, %v", saved, err)
+	}
+	loaded, err := f.settings.Get(ctx)
+	if err != nil || loaded.BusinessPhone != "+20 100 000 0000" || loaded.DefaultDeliveryFeeCents != 2500 ||
+		loaded.BusinessEmail != "shop@example.com" || loaded.BusinessAddress != "12 Nile Street, Cairo" ||
+		loaded.TaxRegistrationNumber != "TRN-123" {
+		t.Fatalf("reload settings: %+v, %v", loaded, err)
+	}
+	if _, err := f.settings.Save(ctx, &domain.Settings{
+		BusinessName: "Shop", Currency: "EGP", LowStockThreshold: 5, BusinessPhone: strings.Repeat("1", 51),
+	}); !errors.Is(err, domain.ErrInvalidSettings) {
+		t.Fatalf("expected ErrInvalidSettings for long phone, got %v", err)
+	}
+	if _, err := f.settings.Save(ctx, &domain.Settings{
+		BusinessName: "Shop", Currency: "EGP", LowStockThreshold: 5, BusinessEmail: "not-an-email",
+	}); !errors.Is(err, domain.ErrInvalidSettings) {
+		t.Fatalf("expected ErrInvalidSettings for bad email, got %v", err)
+	}
+	if _, err := f.settings.Save(ctx, &domain.Settings{
+		BusinessName: "Shop", Currency: "EGP", LowStockThreshold: 5, DefaultDeliveryFeeCents: -1,
+	}); !errors.Is(err, domain.ErrInvalidSettings) {
+		t.Fatalf("expected ErrInvalidSettings for negative delivery fee, got %v", err)
 	}
 
 	low := f.createProduct(t, "LOW", "Low Stock", 250, 2)
@@ -1775,6 +1809,67 @@ func TestStructuredVariantsCatalogStockAndHistory(t *testing.T) {
 		if entry.VariantID == inactiveProduct.Variants[1].ID || entry.SKU == "IV-B" {
 			t.Fatalf("inactive variant counted as low stock: %+v", entry)
 		}
+	}
+}
+
+func TestMigrationUpdatesLegacyDefaultCurrencyToEGP(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "legacy-currency.sqlite")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatalf("open legacy sqlite: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		CREATE TABLE schema_migrations (
+			version    INTEGER PRIMARY KEY,
+			applied_at TEXT NOT NULL
+		)`); err != nil {
+		t.Fatalf("create schema_migrations: %v", err)
+	}
+	for _, item := range []struct {
+		version int
+		file    string
+	}{
+		{1, "0001_init.sql"},
+		{2, "0002_customer_addresses.sql"},
+		{3, "0003_order_addresses.sql"},
+		{4, "0004_products_variants.sql"},
+		{5, "0005_order_delivery_fee.sql"},
+		{6, "0006_stock_movements.sql"},
+		{7, "0007_geo_addresses.sql"},
+	} {
+		content, err := os.ReadFile(filepath.Join("migrations", item.file))
+		if err != nil {
+			t.Fatalf("read %s: %v", item.file, err)
+		}
+		if _, err := db.ExecContext(ctx, string(content)); err != nil {
+			t.Fatalf("apply %s: %v", item.file, err)
+		}
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO schema_migrations (version, applied_at) VALUES (?, '2025-01-01T00:00:00Z')`,
+			item.version,
+		); err != nil {
+			t.Fatalf("record %s: %v", item.file, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `UPDATE settings SET value = 'USD' WHERE key = 'currency'`); err != nil {
+		t.Fatalf("seed legacy USD: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close legacy db: %v", err)
+	}
+
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("open migrated store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	settings, err := store.NewSettingsRepository(st).Get(ctx)
+	if err != nil {
+		t.Fatalf("get migrated settings: %v", err)
+	}
+	if settings.Currency != "EGP" {
+		t.Fatalf("expected migrated default currency EGP, got %q", settings.Currency)
 	}
 }
 

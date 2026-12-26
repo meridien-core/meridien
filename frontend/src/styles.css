@@ -176,8 +176,8 @@
 
 /* ---------- Typeface preferences ---------- */
 :root {
-  --app-font-sans: "Geist", "Noto Sans Arabic", "Segoe UI", Tahoma, ui-sans-serif, system-ui, -apple-system, sans-serif;
-  --app-font-display: "Bricolage Grotesque", "Noto Sans Arabic", Tahoma, "Trebuchet MS", sans-serif;
+  --app-font-sans: "Tajawal", "Noto Sans Arabic", "Segoe UI", Tahoma, ui-sans-serif, system-ui, -apple-system, sans-serif;
+  --app-font-display: "Tajawal", "Noto Sans Arabic", Tahoma, "Trebuchet MS", sans-serif;
 }
 
 html[data-font="beiruti"] {

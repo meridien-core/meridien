@@ -1,6 +1,6 @@
 import { useSyncExternalStore } from 'react'
 
-export type FontChoice = 'default' | 'beiruti' | 'alexandria' | 'cairo' | 'tajawal'
+export type FontChoice = 'tajawal' | 'beiruti' | 'alexandria' | 'cairo'
 
 export interface FontOption {
   value: FontChoice
@@ -10,9 +10,9 @@ export interface FontOption {
 
 export const FONT_OPTIONS: FontOption[] = [
   {
-    value: 'default',
-    label: 'Default (Bricolage & Geist)',
-    previewStack: '"Bricolage Grotesque", "Geist", "Noto Sans Arabic", sans-serif',
+    value: 'tajawal',
+    label: 'Tajawal',
+    previewStack: '"Tajawal", "Noto Sans Arabic", sans-serif',
   },
   {
     value: 'beiruti',
@@ -28,11 +28,6 @@ export const FONT_OPTIONS: FontOption[] = [
     value: 'cairo',
     label: 'Cairo',
     previewStack: '"Cairo", "Noto Sans Arabic", sans-serif',
-  },
-  {
-    value: 'tajawal',
-    label: 'Tajawal',
-    previewStack: '"Tajawal", "Noto Sans Arabic", sans-serif',
   },
 ]
 
@@ -51,7 +46,7 @@ function readStored(): FontChoice {
   } catch {
     // localStorage can be unavailable in privacy-restricted contexts
   }
-  return 'default'
+  return 'tajawal'
 }
 
 let current: FontChoice = readStored()
@@ -87,6 +82,6 @@ function subscribe(listener: () => void) {
 }
 
 export function useFont() {
-  const font = useSyncExternalStore(subscribe, () => current, () => 'default' as FontChoice)
+  const font = useSyncExternalStore(subscribe, () => current, () => 'tajawal' as FontChoice)
   return { font, setFont }
 }

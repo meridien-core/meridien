@@ -177,13 +177,14 @@ selector (saved as `meridien-theme`) and the font picker.
 - **Translated backend errors** — Go errors are encoded with a stable code and
   message; the frontend maps them to Arabic and preserves the original English
   text for English mode. Frontend validation errors are translated as well.
-- **Arabic typography** — Noto Sans Arabic is bundled locally as a fallback
-  after Bricolage Grotesque / Geist for Arabic glyphs. Four additional Arabic
-  typefaces are self-hosted as `woff2` files: **Beiruti**, **Alexandria**,
-  **Cairo** and **Tajawal**. Pick one in **Settings → Language & appearance**
-  (or keep the default); the choice is saved in `localStorage` as
-  `meridien-font` and applies immediately. All fonts are bundled with the app,
-  so no network requests are made at runtime.
+- **Typography** — **Tajawal** is the primary interface font for headings,
+  labels and body text, with Noto Sans Arabic bundled locally as a fallback for
+  Arabic glyphs. Three alternative Arabic typefaces are self-hosted as `woff2`
+  files: **Beiruti**, **Alexandria** and **Cairo**. Pick one in **Settings →
+  Language & appearance**; the choice is saved in `localStorage` as
+  `meridien-font` and applies immediately (legacy `default` preferences migrate
+  to Tajawal). All fonts are bundled with the app, so no network requests are
+  made at runtime.
 
 ## Geographic address data
 

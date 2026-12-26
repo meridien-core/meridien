@@ -662,7 +662,6 @@ export const ar: Record<string, string> = {
   "Choose the app language. Arabic uses a right-to-left layout and English uses left-to-right.": "اختر لغة التطبيق. العربية تستخدم تخطيطاً من اليمين إلى اليسار والإنجليزية من اليسار إلى اليمين.",
   Font: "الخط",
   "Choose the typeface used for headings, labels and body text. The choice is saved on this device and applies immediately.": "اختر الخط المستخدم في العناوين والتسميات ونص الصفحة. يُحفظ الاختيار على هذا الجهاز ويُطبّق فوراً.",
-  "Default (Bricolage & Geist)": "الافتراضي (Bricolage وGeist)",
   "All fonts are bundled with the app and work offline.": "جميع الخطوط مضمّنة مع التطبيق وتعمل دون اتصال.",
   "Could not update address": "تعذر تحديث العنوان",
   "Could not update customer": "تعذر تحديث العميل",

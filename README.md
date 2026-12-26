@@ -37,7 +37,8 @@ Everything is stored locally in one SQLite file on your computer.
 - **Data tools** — one-click SQLite backups (`VACUUM INTO`) and CSV export of
   all orders.
 - **Experience** — clean React UI, responsive sidebar, light/dark themes,
-  loading/empty/error states and toast notifications.
+  loading/empty/error states, toast notifications and a localized in-app
+  unsaved-order confirmation dialog.
 - **Localization** — full English and Arabic interface. Arabic switches the
   app to a right-to-left layout automatically; all amounts, dates and
   quantities use Latin digits, and backend validation errors are translated.
@@ -161,9 +162,11 @@ of optional custom fields:
   *Governorate* / *المحافظة* in Egypt).
 - **Egypt is bundled** in the desktop binary and works fully offline. The
   built-in pack contains all 27 governorates and 353 cities/markaz, with Arabic
-  governorate names. When a city has no area list, the area/district is entered
-  as free text; packs that include areas show a selectable list with an
-  *Other area* fallback.
+  and English names for every governorate, city and markaz. When a city has no
+  area list, the area/district is entered as free text; packs that include areas
+  show a selectable list with an *Other area* fallback. Existing saved address
+  snapshots from older versions are backfilled with the new Arabic city names
+  on startup.
 - **Snapshots are frozen** on orders and addresses store both stable IDs and
   localized names, so historical orders stay readable if a pack is later
   replaced.
@@ -219,9 +222,11 @@ country.
 The bundled Egypt pack was generated from public data by
 `scripts/generate-egypt-pack.py`: governorates and cities from
 [dr5hn/countries-states-cities-database](https://github.com/dr5hn/countries-states-cities-database)
-(ODbL) and additional markaz from
-[GeoNames](https://www.geonames.org/) EG admin2 codes (CC BY 4.0). Attribution
-is shown in **Settings → Countries & regions**.
+(ODbL), additional markaz from
+[GeoNames](https://www.geonames.org/) EG admin2 codes, and Arabic city/markaz
+names from GeoNames alternate names plus a curated override list (all CC BY
+4.0). Regenerate it with `--all all.json --admin2 admin2Codes.txt --geonames
+EG.zip`. Attribution is shown in **Settings → Countries & regions**.
 
 ## Correctness properties
 

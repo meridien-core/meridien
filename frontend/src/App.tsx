@@ -25,6 +25,16 @@ import { useLanguage, t, type Language } from './lib/i18n'
 import { useSettingsQuery } from './lib/use-settings'
 import type { PageKey } from './lib/types'
 import { cn } from './lib/utils'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from './components/ui/alert-dialog'
 
 type Theme = 'light' | 'dark'
 
@@ -203,6 +213,7 @@ export default function App() {
   const { language, setLanguage } = useLanguage()
   const { data: settings } = useSettingsQuery()
   const [page, setPage] = useState<PageKey>(readHash)
+  const [pendingNavigation, setPendingNavigation] = useState<PageKey | null>(null)
 
   useEffect(() => {
     if (!backendAvailable) return
@@ -218,20 +229,20 @@ export default function App() {
     staleTime: Infinity,
   })
 
-  function navigate(next: PageKey, force = false) {
-    if (
-      !force &&
-      page === 'new-order' &&
-      next !== 'new-order' &&
-      !window.confirm(t('Discard this unsaved order and leave?'))
-    ) {
-      return
-    }
+  function commitNavigation(next: PageKey) {
     setPage(next)
     const hash = next === 'new-order' ? '#/orders/new' : `#/${next}`
     if (window.location.hash !== hash) {
       window.history.replaceState(null, '', hash)
     }
+  }
+
+  function navigate(next: PageKey, force = false) {
+    if (!force && page === 'new-order' && next !== 'new-order') {
+      setPendingNavigation(next)
+      return
+    }
+    commitNavigation(next)
   }
 
   if (!backendAvailable) {
@@ -363,6 +374,35 @@ export default function App() {
         </nav>
         )}
       </div>
+
+      <AlertDialog
+        open={pendingNavigation !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingNavigation(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('Discard this unsaved order?')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('Your changes to this order will be lost if you leave this page.')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('Keep editing')}</AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              onClick={() => {
+                const next = pendingNavigation
+                setPendingNavigation(null)
+                if (next) commitNavigation(next)
+              }}
+            >
+              {t('Discard and leave')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

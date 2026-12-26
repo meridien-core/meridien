@@ -36,6 +36,7 @@ func TestBuiltinEgyptPack(t *testing.T) {
 	}
 	cities := 0
 	arabicRegions := 0
+	arabicCities := 0
 	for _, region := range egypt.Regions {
 		if region.ID == "" || region.Names["en"] == "" || len(region.Cities) == 0 {
 			t.Fatalf("invalid Egyptian region: %+v", region)
@@ -43,10 +44,29 @@ func TestBuiltinEgyptPack(t *testing.T) {
 		if region.Names["ar"] != "" {
 			arabicRegions++
 		}
+		for _, city := range region.Cities {
+			if city.Names["ar"] != "" && city.Names["ar"] != city.Names["en"] {
+				arabicCities++
+			}
+		}
 		cities += len(region.Cities)
 	}
 	if cities < 200 || arabicRegions != 27 {
 		t.Fatalf("expected broad Egypt coverage with Arabic governorates, got cities=%d arabicRegions=%d", cities, arabicRegions)
+	}
+	if arabicCities != cities {
+		t.Fatalf("expected every Egyptian city/markaz to have an Arabic name, got %d of %d", arabicCities, cities)
+	}
+	foundCairo := false
+	for _, region := range egypt.Regions {
+		for _, city := range region.Cities {
+			if city.Names["en"] == "Cairo" && city.Names["ar"] == "القاهرة" {
+				foundCairo = true
+			}
+		}
+	}
+	if !foundCairo {
+		t.Fatal("expected Cairo to be localized as القاهرة in the built-in Egypt pack")
 	}
 	if egypt.Attribution == "" || egypt.Source == "" {
 		t.Fatal("built-in pack must include source and attribution")

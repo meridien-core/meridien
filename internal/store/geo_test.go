@@ -10,7 +10,10 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/meridien-engine/meridien-desktop/internal/customer"
 	"github.com/meridien-engine/meridien-desktop/internal/domain"
+	"github.com/meridien-engine/meridien-desktop/internal/erp"
+	"github.com/meridien-engine/meridien-desktop/internal/geo"
 	"github.com/meridien-engine/meridien-desktop/internal/store"
 )
 
@@ -298,6 +301,137 @@ func TestGeographicAddressesValidationSearchAndSnapshots(t *testing.T) {
 	}
 	if after, _ := f.customerSvc.Get(ctx, cust.ID); len(after.Addresses) != before {
 		t.Fatalf("failed order changed customer addresses: %+v", after.Addresses)
+	}
+}
+
+func TestReopenBackfillsArabicCityAndGovernorateNames(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "backfill.sqlite")
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("open store: %v", err)
+	}
+	pack, _, err := store.NewCountryPackRepository(st).GetCountryPack(ctx, "EG")
+	if err != nil {
+		t.Fatalf("get EG pack: %v", err)
+	}
+	var region *geo.Region
+	var city *geo.City
+	for ri := range pack.Regions {
+		for ci := range pack.Regions[ri].Cities {
+			if pack.Regions[ri].Cities[ci].Names["en"] == "Cairo" {
+				region = &pack.Regions[ri]
+				city = &pack.Regions[ri].Cities[ci]
+				break
+			}
+		}
+		if city != nil {
+			break
+		}
+	}
+	if region == nil || city == nil {
+		t.Fatal("Cairo not found in built-in pack")
+	}
+	wantGovAr := region.Names["ar"]
+	wantCityAr := city.Names["ar"]
+	if wantGovAr == "" || wantCityAr == "" || wantCityAr == city.Names["en"] {
+		t.Fatalf("expected Arabic names in pack, got governorate=%q city=%q", wantGovAr, wantCityAr)
+	}
+
+	products := store.NewProductRepository(st)
+	orders := store.NewOrderRepository(st)
+	customers := store.NewCustomerRepository(st)
+	fields := store.NewAddressFieldRepository(st)
+	customerSvc := customer.NewService(customers, fields)
+	erpSvc := erp.NewService(products, orders)
+	if _, err := erpSvc.CreateProduct(ctx, &domain.Product{
+		Name: "Backfill Product", IsActive: true,
+		Variants: []domain.ProductVariant{{SKU: "BF-1", PriceCents: 100, StockQty: 5, IsActive: true}},
+	}); err != nil {
+		t.Fatalf("create product: %v", err)
+	}
+	cust, err := customerSvc.Create(ctx, &domain.Customer{
+		Name: "Old Arabic Snapshot",
+		Addresses: []domain.CustomerAddress{{
+			Label: "Home", Line1: "1 Nile St", IsDefault: true, Attributes: map[string]string{},
+			Location: domain.AddressLocation{
+				CountryCode: "EG", GovernorateID: region.ID, CityID: city.ID,
+			},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("create customer: %v", err)
+	}
+	legacy, err := customerSvc.Create(ctx, &domain.Customer{
+		Name: "Legacy Customer",
+		Addresses: []domain.CustomerAddress{{
+			Label: "Old", Line1: "2 Old St", IsDefault: true, Attributes: map[string]string{},
+			Location: domain.AddressLocation{CityName: "Old City", CityNameAr: "Old City"},
+		}},
+	})
+	if err != nil {
+		t.Fatalf("create legacy customer: %v", err)
+	}
+	order, err := erpSvc.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID:      cust.ID,
+		Lines:           []domain.OrderLine{{SKU: "BF-1", Quantity: 1}},
+		DeliveryAddress: &domain.OrderAddressRequest{AddressID: cust.Addresses[0].ID},
+	})
+	if err != nil {
+		t.Fatalf("place order: %v", err)
+	}
+	if err := st.Close(); err != nil {
+		t.Fatalf("close store: %v", err)
+	}
+
+	// Simulate a database created before the Egypt pack had Arabic city names:
+	// the Arabic snapshot fields were filled with the English fallback.
+	db, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		UPDATE customer_addresses
+		SET governorate_name_ar = governorate_name, city_name_ar = city_name
+		WHERE country_code = 'EG';
+		UPDATE order_addresses
+		SET governorate_name_ar = governorate_name, city_name_ar = city_name
+		WHERE country_code = 'EG';`); err != nil {
+		t.Fatalf("simulate old mirrored Arabic names: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatal(err)
+	}
+
+	reopened, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("reopen store: %v", err)
+	}
+	defer reopened.Close()
+	gotCustomer, err := store.NewCustomerRepository(reopened).GetByID(ctx, cust.ID)
+	if err != nil {
+		t.Fatalf("reload customer: %v", err)
+	}
+	gotLoc := gotCustomer.Addresses[0].Location
+	if gotLoc.GovernorateNameAr != wantGovAr || gotLoc.CityNameAr != wantCityAr {
+		t.Fatalf("customer address Arabic names not backfilled: %+v", gotLoc)
+	}
+	gotOrder, err := store.NewOrderRepository(reopened).GetByID(ctx, order.ID)
+	if err != nil {
+		t.Fatalf("reload order: %v", err)
+	}
+	if gotOrder.DeliveryAddress == nil ||
+		gotOrder.DeliveryAddress.Location.GovernorateNameAr != wantGovAr ||
+		gotOrder.DeliveryAddress.Location.CityNameAr != wantCityAr {
+		t.Fatalf("order snapshot Arabic names not backfilled: %+v", gotOrder.DeliveryAddress)
+	}
+	gotLegacy, err := store.NewCustomerRepository(reopened).GetByID(ctx, legacy.ID)
+	if err != nil {
+		t.Fatalf("reload legacy customer: %v", err)
+	}
+	if gotLegacy.Addresses[0].Location.CityName != "Old City" ||
+		gotLegacy.Addresses[0].Location.CityNameAr != "Old City" {
+		t.Fatalf("legacy address should be untouched: %+v", gotLegacy.Addresses[0].Location)
 	}
 }
 

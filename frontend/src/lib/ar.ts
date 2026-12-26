@@ -796,5 +796,9 @@ export const ar: Record<string, string> = {
   "Location": "الموقع",
   "Every new address needs a country, governorate / region and city.": "كل عنوان جديد يحتاج إلى دولة ومحافظة/منطقة ومدينة.",
   "Discard this unsaved order and leave?": "تجاهل هذا الطلب غير المحفوظ والمغادرة؟",
+  "Discard this unsaved order?": "تجاهل هذا الطلب غير المحفوظ؟",
+  "Your changes to this order will be lost if you leave this page.": "ستفقد تغييراتك على هذا الطلب إذا غادرت هذه الصفحة.",
+  "Keep editing": "مواصلة التحرير",
+  "Discard and leave": "تجاهل والمغادرة",
   "invalid country pack": "حزمة بيانات الدولة غير صالحة",
 }

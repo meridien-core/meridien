@@ -81,6 +81,10 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, fmt.Errorf("seed built-in country packs: %w", err)
 	}
+	if err := s.backfillLocalizedAddressNames(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("backfill localized address names: %w", err)
+	}
 	return s, nil
 }
 

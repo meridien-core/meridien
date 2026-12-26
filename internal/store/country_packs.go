@@ -182,6 +182,154 @@ func countryPackExistsTx(ctx context.Context, q DBTX, code string) (bool, error)
 	return true, nil
 }
 
+type localizedPackNames struct {
+	countries    map[string]string
+	governorates map[string]string
+	cities       map[string]string
+	areas        map[string]string
+}
+
+// backfillLocalizedAddressNames fills Arabic snapshot names for addresses and
+// order address snapshots created before a country pack had Arabic names. Only
+// empty values or English-mirrored fallbacks are replaced, so custom text and
+// already localized values remain untouched.
+func (s *Store) backfillLocalizedAddressNames(ctx context.Context) error {
+	rows, err := s.db.QueryContext(ctx, `SELECT code, data_json FROM country_packs`)
+	if err != nil {
+		return fmt.Errorf("list country packs for backfill: %w", err)
+	}
+	names := localizedPackNames{
+		countries:    map[string]string{},
+		governorates: map[string]string{},
+		cities:       map[string]string{},
+		areas:        map[string]string{},
+	}
+	for rows.Next() {
+		var code, raw string
+		if err := rows.Scan(&code, &raw); err != nil {
+			rows.Close()
+			return fmt.Errorf("scan country pack for backfill: %w", err)
+		}
+		pack, err := geo.ParsePack([]byte(raw))
+		if err != nil {
+			rows.Close()
+			return fmt.Errorf("parse country pack %s for backfill: %w", code, err)
+		}
+		key := func(id string) string { return pack.Code + "\x00" + id }
+		if arabic := strings.TrimSpace(pack.Names["ar"]); arabic != "" {
+			names.countries[pack.Code] = arabic
+		}
+		for _, region := range pack.Regions {
+			if arabic := strings.TrimSpace(region.Names["ar"]); arabic != "" {
+				names.governorates[key(region.ID)] = arabic
+			}
+			for _, city := range region.Cities {
+				if arabic := strings.TrimSpace(city.Names["ar"]); arabic != "" {
+					names.cities[key(city.ID)] = arabic
+				}
+				for _, area := range city.Areas {
+					if arabic := strings.TrimSpace(area.Names["ar"]); arabic != "" {
+						names.areas[key(area.ID)] = arabic
+					}
+				}
+			}
+		}
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return fmt.Errorf("iterate country packs for backfill: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return fmt.Errorf("close country packs for backfill: %w", err)
+	}
+
+	type pendingUpdate struct {
+		key                                      string
+		countryAr, governorateAr, cityAr, areaAr string
+	}
+	type addressRow struct {
+		key                                           string
+		countryCode, countryName, countryAr           string
+		governorateID, governorateName, governorateAr string
+		cityID, cityName, cityAr                      string
+		areaID, areaName, areaAr                      string
+	}
+	tables := []struct {
+		name   string
+		keyCol string
+	}{
+		{name: "customer_addresses", keyCol: "id"},
+		{name: "order_addresses", keyCol: "order_id"},
+	}
+
+	return s.WithTx(ctx, func(tx *sql.Tx) error {
+		for _, table := range tables {
+			query := `SELECT ` + table.keyCol + `, country_code, country_name, country_name_ar,
+				governorate_id, governorate_name, governorate_name_ar,
+				city_id, city_name, city_name_ar, area_id, area_name, area_name_ar
+				FROM ` + table.name + ` WHERE country_code <> ''`
+			addressRows, err := tx.QueryContext(ctx, query)
+			if err != nil {
+				return fmt.Errorf("list %s for localized-name backfill: %w", table.name, err)
+			}
+			var pending []pendingUpdate
+			for addressRows.Next() {
+				var row addressRow
+				if err := addressRows.Scan(&row.key, &row.countryCode, &row.countryName, &row.countryAr,
+					&row.governorateID, &row.governorateName, &row.governorateAr,
+					&row.cityID, &row.cityName, &row.cityAr,
+					&row.areaID, &row.areaName, &row.areaAr); err != nil {
+					addressRows.Close()
+					return fmt.Errorf("scan %s for localized-name backfill: %w", table.name, err)
+				}
+				key := func(id string) string { return row.countryCode + "\x00" + id }
+				update := pendingUpdate{key: row.key, countryAr: row.countryAr,
+					governorateAr: row.governorateAr, cityAr: row.cityAr, areaAr: row.areaAr}
+				changed := false
+				if arabic := names.countries[row.countryCode]; arabic != "" &&
+					(row.countryAr == "" || row.countryAr == row.countryName) && row.countryAr != arabic {
+					update.countryAr = arabic
+					changed = true
+				}
+				if arabic := names.governorates[key(row.governorateID)]; arabic != "" &&
+					(row.governorateAr == "" || row.governorateAr == row.governorateName) && row.governorateAr != arabic {
+					update.governorateAr = arabic
+					changed = true
+				}
+				if arabic := names.cities[key(row.cityID)]; arabic != "" &&
+					(row.cityAr == "" || row.cityAr == row.cityName) && row.cityAr != arabic {
+					update.cityAr = arabic
+					changed = true
+				}
+				if arabic := names.areas[key(row.areaID)]; arabic != "" &&
+					(row.areaAr == "" || row.areaAr == row.areaName) && row.areaAr != arabic {
+					update.areaAr = arabic
+					changed = true
+				}
+				if changed {
+					pending = append(pending, update)
+				}
+			}
+			if err := addressRows.Err(); err != nil {
+				addressRows.Close()
+				return fmt.Errorf("iterate %s for localized-name backfill: %w", table.name, err)
+			}
+			if err := addressRows.Close(); err != nil {
+				return fmt.Errorf("close %s for localized-name backfill: %w", table.name, err)
+			}
+			statement := `UPDATE ` + table.name + ` SET country_name_ar = ?, governorate_name_ar = ?,
+				city_name_ar = ?, area_name_ar = ? WHERE ` + table.keyCol + ` = ?`
+			for _, update := range pending {
+				if _, err := tx.ExecContext(ctx, statement, update.countryAr, update.governorateAr,
+					update.cityAr, update.areaAr, update.key); err != nil {
+					return fmt.Errorf("backfill %s localized names: %w", table.name, err)
+				}
+			}
+		}
+		return nil
+	})
+}
+
 // resolveAddressLocationTx validates a location against the installed pack in
 // the same transaction. An empty or legacy free-text location is returned
 // unchanged so old addresses stay editable.

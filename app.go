@@ -14,6 +14,7 @@ import (
 	"github.com/meridien-engine/meridien-desktop/internal/dto"
 	"github.com/meridien-engine/meridien-desktop/internal/erp"
 	"github.com/meridien-engine/meridien-desktop/internal/export"
+	"github.com/meridien-engine/meridien-desktop/internal/inventory"
 	"github.com/meridien-engine/meridien-desktop/internal/store"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -26,6 +27,7 @@ type App struct {
 	ctx       context.Context
 	store     *store.Store
 	erp       *erp.Service
+	inventory *inventory.Service
 	customers *customer.Service
 	analytics *analytics.Service
 	settings  domain.SettingsRepository
@@ -43,6 +45,7 @@ func NewApp() (*App, error) {
 	}
 
 	productRepo := store.NewProductRepository(st)
+	inventoryRepo := store.NewInventoryRepository(st)
 	orderRepo := store.NewOrderRepository(st)
 	customerRepo := store.NewCustomerRepository(st)
 	addressFieldRepo := store.NewAddressFieldRepository(st)
@@ -52,6 +55,7 @@ func NewApp() (*App, error) {
 	return &App{
 		store:     st,
 		erp:       erp.NewService(productRepo, orderRepo),
+		inventory: inventory.NewService(inventoryRepo),
 		customers: customer.NewService(customerRepo, addressFieldRepo),
 		analytics: analytics.NewService(analyticsRepo),
 		settings:  settingsRepo,
@@ -157,12 +161,26 @@ func (a *App) ArchiveProduct(id string) error {
 	return a.erp.ArchiveProduct(ctx, id)
 }
 
+// ─── Inventory ───────────────────────────────────────────────────────────────
+
+func (a *App) ListInventory(query string, includeInactive bool) ([]dto.InventoryItemDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, err
+	}
+	items, err := a.inventory.List(ctx, query, includeInactive)
+	if err != nil {
+		return nil, err
+	}
+	return dto.InventoryItemsFromDomain(items), nil
+}
+
 func (a *App) AdjustVariantStock(variantID string, delta int, reason, note string) (dto.ProductDTO, error) {
 	ctx, err := a.requireCtx()
 	if err != nil {
 		return dto.ProductDTO{}, err
 	}
-	p, err := a.erp.AdjustVariantStock(ctx, variantID, delta, reason, note)
+	p, err := a.inventory.AdjustVariantStock(ctx, variantID, delta, reason, note)
 	if err != nil {
 		return dto.ProductDTO{}, err
 	}
@@ -174,7 +192,19 @@ func (a *App) ListStockMovements(variantID string, limit int) ([]dto.StockMoveme
 	if err != nil {
 		return nil, err
 	}
-	movements, err := a.erp.ListStockMovements(ctx, variantID, limit)
+	movements, err := a.inventory.ListStockMovements(ctx, variantID, limit)
+	if err != nil {
+		return nil, err
+	}
+	return dto.StockMovementsFromDomain(movements), nil
+}
+
+func (a *App) SearchStockMovements(filter dto.StockMovementFilterInput) ([]dto.StockMovementDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, err
+	}
+	movements, err := a.inventory.SearchMovements(ctx, dto.StockMovementFilterFromInput(filter))
 	if err != nil {
 		return nil, err
 	}

@@ -12,8 +12,12 @@ Everything is stored locally in one SQLite file on your computer.
 
 - **Dashboard** — revenue trend (7 / 30 days), order and customer totals,
   low-stock alerts and recent orders.
-- **Products** — catalog CRUD, search, sortable table, active/inactive flag,
-  explicit stock adjustments and soft archive.
+- **Products** — catalog CRUD, variants, SKU/pricing, active/inactive flag,
+  soft archive and stock editing while editing a product.
+- **Inventory** — live stock levels by variant, manual adjustments, low-stock
+  filtering, ledger reconciliation and a searchable/filterable stock movement
+  audit history (opening balances, product edits, adjustments and order
+  movements).
 - **Orders** — checkout with server-authoritative pricing, atomic stock
   decrement, duplicate-SKU line merging, price/name snapshots, status filtering,
   pagination and order detail view.
@@ -152,6 +156,7 @@ The ERP core is intentionally stricter than the original prototype:
 ├── internal/
 │   ├── domain/               # Entities, errors and repository contracts
 │   ├── erp/                  # Product & order service validation
+│   ├── inventory/            # Stock levels, adjustments and audit ledger service
 │   ├── customer/             # Customer service
 │   ├── analytics/            # Dashboard service
 │   ├── store/                # SQLite repositories, migrations, backup
@@ -159,9 +164,9 @@ The ERP core is intentionally stricter than the original prototype:
 │   └── export/               # CSV export
 ├── frontend/                 # React 19 + TypeScript + Vite app
 │   └── src/
-│       ├── components/       # UI primitives, order dialogs, shared states
+│       ├── components/       # UI primitives, order/inventory dialogs, shared states
 │       ├── lib/              # Typed Wails API wrapper, types, formatting
-│       └── pages/            # Dashboard, Products, Orders, Customers, Settings
+│       └── pages/            # Dashboard, Products, Inventory, Orders, Customers, Settings
 ├── build/                    # App icons and platform build assets
 └── wails.json
 ```

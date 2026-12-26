@@ -13,21 +13,24 @@ import (
 	"github.com/meridien-engine/meridien-desktop/internal/domain"
 	"github.com/meridien-engine/meridien-desktop/internal/erp"
 	"github.com/meridien-engine/meridien-desktop/internal/export"
+	inventorysvc "github.com/meridien-engine/meridien-desktop/internal/inventory"
 	"github.com/meridien-engine/meridien-desktop/internal/store"
 )
 
 type fixture struct {
-	path         string
-	st           *store.Store
-	products     *store.ProductRepository
-	orders       *store.OrderRepository
-	customers    *store.CustomerRepository
-	fields       *store.AddressFieldRepository
-	settings     *store.SettingsRepository
-	analytics    *store.AnalyticsRepository
-	erp          *erp.Service
-	customerSvc  *customer.Service
-	analyticsSvc *analytics.Service
+	path          string
+	st            *store.Store
+	products      *store.ProductRepository
+	inventoryRepo *store.InventoryRepository
+	orders        *store.OrderRepository
+	customers     *store.CustomerRepository
+	fields        *store.AddressFieldRepository
+	settings      *store.SettingsRepository
+	analytics     *store.AnalyticsRepository
+	erp           *erp.Service
+	customerSvc   *customer.Service
+	analyticsSvc  *analytics.Service
+	inventorySvc  *inventorysvc.Service
 }
 
 func newFixture(t *testing.T) *fixture {
@@ -40,18 +43,20 @@ func newFixture(t *testing.T) *fixture {
 	t.Cleanup(func() { _ = st.Close() })
 
 	f := &fixture{
-		path:      path,
-		st:        st,
-		products:  store.NewProductRepository(st),
-		orders:    store.NewOrderRepository(st),
-		customers: store.NewCustomerRepository(st),
-		fields:    store.NewAddressFieldRepository(st),
-		settings:  store.NewSettingsRepository(st),
-		analytics: store.NewAnalyticsRepository(st),
+		path:          path,
+		st:            st,
+		products:      store.NewProductRepository(st),
+		inventoryRepo: store.NewInventoryRepository(st),
+		orders:        store.NewOrderRepository(st),
+		customers:     store.NewCustomerRepository(st),
+		fields:        store.NewAddressFieldRepository(st),
+		settings:      store.NewSettingsRepository(st),
+		analytics:     store.NewAnalyticsRepository(st),
 	}
 	f.erp = erp.NewService(f.products, f.orders)
 	f.customerSvc = customer.NewService(f.customers, f.fields)
 	f.analyticsSvc = analytics.NewService(f.analytics)
+	f.inventorySvc = inventorysvc.NewService(f.inventoryRepo)
 	return f
 }
 
@@ -149,15 +154,15 @@ func TestProductCRUDAndValidation(t *testing.T) {
 	}
 
 	// Stock adjustments are explicit, per variant, and cannot go negative.
-	adjusted, err := f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, 5, "Restock", "")
+	adjusted, err := f.inventorySvc.AdjustVariantStock(ctx, p.Variants[0].ID, 5, "Restock", "")
 	if err != nil || adjusted.StockQty != 15 || adjusted.Variants[0].StockQty != 15 {
 		t.Fatalf("adjust stock +5: %+v, %v", adjusted, err)
 	}
-	adjusted, err = f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, -15, "Correction", "")
+	adjusted, err = f.inventorySvc.AdjustVariantStock(ctx, p.Variants[0].ID, -15, "Correction", "")
 	if err != nil || adjusted.StockQty != 0 {
 		t.Fatalf("adjust stock -15: %+v, %v", adjusted, err)
 	}
-	if _, err := f.erp.AdjustVariantStock(ctx, p.Variants[0].ID, -1, "Correction", ""); !errors.Is(err, domain.ErrInsufficientStock) {
+	if _, err := f.inventorySvc.AdjustVariantStock(ctx, p.Variants[0].ID, -1, "Correction", ""); !errors.Is(err, domain.ErrInsufficientStock) {
 		t.Fatalf("expected ErrInsufficientStock, got %v", err)
 	}
 
@@ -1198,7 +1203,7 @@ func TestEditablePendingOrderItemsAndAuditLog(t *testing.T) {
 	}
 
 	// Every quantity/removal/addition produced an order_edit audit entry.
-	movements, err := f.erp.ListStockMovements(ctx, "", 100)
+	movements, err := f.inventorySvc.ListStockMovements(ctx, "", 100)
 	if err != nil {
 		t.Fatalf("list movements: %v", err)
 	}
@@ -1402,7 +1407,7 @@ func TestEditableStockAndCompleteAuditLog(t *testing.T) {
 	product := f.createProduct(t, "AUDIT-1", "Audit Widget", 500, 5)
 	variantID := product.Variants[0].ID
 
-	movements, err := f.erp.ListStockMovements(ctx, variantID, 50)
+	movements, err := f.inventorySvc.ListStockMovements(ctx, variantID, 50)
 	if err != nil {
 		t.Fatalf("list initial movements: %v", err)
 	}
@@ -1422,17 +1427,17 @@ func TestEditableStockAndCompleteAuditLog(t *testing.T) {
 	if err != nil || updated.Variants[0].StockQty != 9 {
 		t.Fatalf("update product stock: %+v, %v", updated, err)
 	}
-	movements, _ = f.erp.ListStockMovements(ctx, variantID, 50)
+	movements, _ = f.inventorySvc.ListStockMovements(ctx, variantID, 50)
 	if len(movements) != 2 || movements[0].Source != domain.StockSourceProductEdit ||
 		movements[0].PreviousStock != 5 || movements[0].Delta != 4 || movements[0].NewStock != 9 {
 		t.Fatalf("expected product edit movement, got %+v", movements)
 	}
 
 	// Manual adjustments store reason and note.
-	if _, err := f.erp.AdjustVariantStock(ctx, variantID, -2, "Damaged / lost", "torn packaging"); err != nil {
+	if _, err := f.inventorySvc.AdjustVariantStock(ctx, variantID, -2, "Damaged / lost", "torn packaging"); err != nil {
 		t.Fatalf("manual adjust: %v", err)
 	}
-	movements, _ = f.erp.ListStockMovements(ctx, variantID, 50)
+	movements, _ = f.inventorySvc.ListStockMovements(ctx, variantID, 50)
 	if len(movements) != 3 || movements[0].Source != domain.StockSourceManual ||
 		movements[0].Reason != "Damaged / lost" || movements[0].Note != "torn packaging" ||
 		movements[0].PreviousStock != 9 || movements[0].Delta != -2 || movements[0].NewStock != 7 {
@@ -1446,7 +1451,7 @@ func TestEditableStockAndCompleteAuditLog(t *testing.T) {
 	if err != nil {
 		t.Fatalf("place order: %v", err)
 	}
-	movements, _ = f.erp.ListStockMovements(ctx, variantID, 50)
+	movements, _ = f.inventorySvc.ListStockMovements(ctx, variantID, 50)
 	if len(movements) != 4 || movements[0].Source != domain.StockSourceOrderSale ||
 		movements[0].OrderID != order.ID || movements[0].PreviousStock != 7 ||
 		movements[0].Delta != -3 || movements[0].NewStock != 4 {
@@ -1455,7 +1460,7 @@ func TestEditableStockAndCompleteAuditLog(t *testing.T) {
 	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusCancelled); err != nil {
 		t.Fatalf("cancel order: %v", err)
 	}
-	movements, _ = f.erp.ListStockMovements(ctx, variantID, 50)
+	movements, _ = f.inventorySvc.ListStockMovements(ctx, variantID, 50)
 	if len(movements) != 5 || movements[0].Source != domain.StockSourceOrderCancel ||
 		movements[0].OrderID != order.ID || movements[0].PreviousStock != 4 ||
 		movements[0].Delta != 3 || movements[0].NewStock != 7 {
@@ -1492,7 +1497,7 @@ func TestEditableStockAndCompleteAuditLog(t *testing.T) {
 	}); err != nil {
 		t.Fatalf("remove variant: %v", err)
 	}
-	removedHistory, err := f.erp.ListStockMovements(ctx, removedVariantID, 10)
+	removedHistory, err := f.inventorySvc.ListStockMovements(ctx, removedVariantID, 10)
 	if err != nil || len(removedHistory) != 1 || removedHistory[0].SKU != "REM-S" ||
 		removedHistory[0].Delta != 2 || removedHistory[0].ProductName != "Removable" {
 		t.Fatalf("removed variant history missing: %+v, %v", removedHistory, err)
@@ -1502,13 +1507,13 @@ func TestEditableStockAndCompleteAuditLog(t *testing.T) {
 	if err := f.erp.ArchiveProduct(ctx, archived.ID); err != nil {
 		t.Fatalf("archive product: %v", err)
 	}
-	archivedHistory, err := f.erp.ListStockMovements(ctx, archived.Variants[0].ID, 10)
+	archivedHistory, err := f.inventorySvc.ListStockMovements(ctx, archived.Variants[0].ID, 10)
 	if err != nil || len(archivedHistory) != 1 || archivedHistory[0].SKU != "ARCH-1" {
 		t.Fatalf("archived product history missing: %+v, %v", archivedHistory, err)
 	}
 
 	// The business-wide ledger includes movements across all variants.
-	all, err := f.erp.ListStockMovements(ctx, "", 100)
+	all, err := f.inventorySvc.ListStockMovements(ctx, "", 100)
 	if err != nil || len(all) < 6 {
 		t.Fatalf("global stock ledger: len=%d err=%v", len(all), err)
 	}
@@ -1582,11 +1587,11 @@ func TestStructuredVariantsCatalogStockAndHistory(t *testing.T) {
 	}
 
 	// Explicit variant stock adjustments.
-	adjusted, err := f.erp.AdjustVariantStock(ctx, redM.ID, 3, "Restock", "")
+	adjusted, err := f.inventorySvc.AdjustVariantStock(ctx, redM.ID, 3, "Restock", "")
 	if err != nil || adjusted.StockQty != 14 {
 		t.Fatalf("adjust redM +3: %+v, %v", adjusted, err)
 	}
-	if _, err := f.erp.AdjustVariantStock(ctx, blueM.ID, -2, "Damaged / lost", ""); !errors.Is(err, domain.ErrInsufficientStock) {
+	if _, err := f.inventorySvc.AdjustVariantStock(ctx, blueM.ID, -2, "Damaged / lost", ""); !errors.Is(err, domain.ErrInsufficientStock) {
 		t.Fatalf("expected ErrInsufficientStock, got %v", err)
 	}
 
@@ -1830,6 +1835,7 @@ func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	products := store.NewProductRepository(st)
+	inventoryRepo := store.NewInventoryRepository(st)
 	orders := store.NewOrderRepository(st)
 
 	live, err := products.GetByID(ctx, "p-live")
@@ -1847,7 +1853,7 @@ func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
 	if _, err := products.GetByID(ctx, "p-arch"); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("archived legacy product should stay archived, got %v", err)
 	}
-	seeded, err := products.ListStockMovements(ctx, variant.ID, 10)
+	seeded, err := inventoryRepo.ListStockMovements(ctx, variant.ID, 10)
 	if err != nil || len(seeded) != 1 || seeded[0].Source != domain.StockSourceOpeningBalance ||
 		seeded[0].PreviousStock != 0 || seeded[0].Delta != 7 || seeded[0].NewStock != 7 ||
 		seeded[0].ProductName != "Old Widget" || seeded[0].SKU != "OLD-1" {
@@ -1895,7 +1901,7 @@ func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
 	if afterCancel.StockQty != 7 {
 		t.Fatalf("legacy stock should restore to 7, got %d", afterCancel.StockQty)
 	}
-	history, err := products.ListStockMovements(ctx, variant.ID, 10)
+	history, err := inventoryRepo.ListStockMovements(ctx, variant.ID, 10)
 	if err != nil || len(history) != 3 || history[0].Source != domain.StockSourceOrderCancel ||
 		history[1].Source != domain.StockSourceOrderSale ||
 		history[2].Source != domain.StockSourceOpeningBalance {
@@ -1912,16 +1918,17 @@ func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
 	}
 	t.Cleanup(func() { _ = reopened.Close() })
 	reopenedProducts := store.NewProductRepository(reopened)
-	again, err := reopenedProducts.ListStockMovements(ctx, variant.ID, 10)
+	reopenedInventory := store.NewInventoryRepository(reopened)
+	again, err := reopenedInventory.ListStockMovements(ctx, variant.ID, 10)
 	if err != nil || len(again) != 3 {
 		t.Fatalf("reopen reseeded or lost stock history: len=%d err=%v history=%+v",
 			len(again), err, again)
 	}
-	if _, err := reopenedProducts.AdjustVariantStock(ctx, variant.ID, 2, "Restock", "after reopen"); err != nil {
+	if _, err := reopenedInventory.AdjustVariantStock(ctx, variant.ID, 2, "Restock", "after reopen"); err != nil {
 		t.Fatalf("adjust stock after reopen: %v", err)
 	}
 	afterReopen, _ := reopenedProducts.GetByID(ctx, "p-live")
-	afterHistory, _ := reopenedProducts.ListStockMovements(ctx, variant.ID, 10)
+	afterHistory, _ := reopenedInventory.ListStockMovements(ctx, variant.ID, 10)
 	if afterReopen.StockQty != 9 || len(afterHistory) != 4 ||
 		afterHistory[0].PreviousStock != 7 || afterHistory[0].NewStock != 9 {
 		t.Fatalf("post-reopen ledger mismatch: stock=%d history=%+v",

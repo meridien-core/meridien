@@ -296,7 +296,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                 At or below {overview?.lowStockThreshold ?? 5} units.
               </CardDescription>
             </div>
-            <Button variant="ghost" size="sm" onClick={() => onNavigate('products')}>
+            <Button variant="ghost" size="sm" onClick={() => onNavigate('inventory')}>
               Manage
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>

@@ -1,4 +1,10 @@
-export type PageKey = 'dashboard' | 'products' | 'orders' | 'customers' | 'settings'
+export type PageKey =
+  | 'dashboard'
+  | 'products'
+  | 'inventory'
+  | 'orders'
+  | 'customers'
+  | 'settings'
 
 export type OrderStatus = 'pending' | 'completed' | 'cancelled'
 
@@ -228,6 +234,28 @@ export interface LowStockItem {
   variantLabel: string
   sku: string
   stockQty: number
+}
+
+export interface InventoryItem {
+  variantId: string
+  productId: string
+  productName: string
+  variantLabel: string
+  sku: string
+  priceCents: number
+  stockQty: number
+  ledgerQty: number
+  reconciled: boolean
+  productActive: boolean
+  variantActive: boolean
+  updatedAt: string
+}
+
+export interface StockMovementFilterInput {
+  variantId?: string
+  query?: string
+  source?: string
+  limit?: number
 }
 
 export interface StockMovement {

@@ -8,8 +8,15 @@ type ProductRepository interface {
 	Create(ctx context.Context, p *Product) (*Product, error)
 	Update(ctx context.Context, p *Product) (*Product, error)
 	Archive(ctx context.Context, id string) error
+}
+
+// InventoryRepository owns stock balances, adjustments and the immutable stock
+// movement ledger. Catalog metadata and pricing stay in ProductRepository.
+type InventoryRepository interface {
+	ListInventory(ctx context.Context, query string, includeInactive bool) ([]InventoryItem, error)
 	AdjustVariantStock(ctx context.Context, variantID string, delta int, reason, note string) (*Product, error)
 	ListStockMovements(ctx context.Context, variantID string, limit int) ([]StockMovement, error)
+	ListMovements(ctx context.Context, filter StockMovementFilter) ([]StockMovement, error)
 }
 
 type OrderRepository interface {

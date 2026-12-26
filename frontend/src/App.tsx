@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
+  Boxes,
   Compass,
   LayoutDashboard,
   Languages,
@@ -14,6 +15,7 @@ import {
 import { useEffect, useState } from 'react'
 import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
+import InventoryPage from './pages/InventoryPage'
 import OrdersPage from './pages/OrdersPage'
 import CustomersPage from './pages/CustomersPage'
 import SettingsPage from './pages/SettingsPage'
@@ -33,11 +35,14 @@ interface NavItem {
 
 const NAV_ITEMS: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, description: 'Overview & sales' },
-  { key: 'products', label: 'Products', icon: Package, description: 'Catalog & stock' },
+  { key: 'products', label: 'Products', icon: Package, description: 'Catalog & pricing' },
+  { key: 'inventory', label: 'Inventory', icon: Boxes, description: 'Stock & ledger' },
   { key: 'orders', label: 'Orders', icon: ShoppingCart, description: 'Checkout & fulfilment' },
   { key: 'customers', label: 'Customers', icon: Users, description: 'People & history' },
   { key: 'settings', label: 'Settings', icon: SettingsIcon, description: 'Profile & backups' },
 ]
+
+const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.key !== 'inventory')
 
 const PAGE_KEYS = new Set<PageKey>(NAV_ITEMS.map((item) => item.key))
 
@@ -264,8 +269,43 @@ export default function App() {
         </header>
 
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-8 lg:pt-8">
+          {(page === 'products' || page === 'inventory') && (
+            <div className="mb-5 inline-flex rounded-full border border-border bg-card p-1 lg:hidden" role="tablist" aria-label="Catalog and inventory">
+              <button
+                type="button"
+                role="tab"
+                aria-selected={page === 'products'}
+                onClick={() => navigate('products')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
+                  page === 'products'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Package className="h-3.5 w-3.5" />
+                Catalog
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={page === 'inventory'}
+                onClick={() => navigate('inventory')}
+                className={cn(
+                  'inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
+                  page === 'inventory'
+                    ? 'bg-primary text-primary-foreground'
+                    : 'text-muted-foreground hover:text-foreground',
+                )}
+              >
+                <Boxes className="h-3.5 w-3.5" />
+                Inventory
+              </button>
+            </div>
+          )}
           {page === 'dashboard' && <DashboardPage onNavigate={navigate} />}
-          {page === 'products' && <ProductsPage />}
+          {page === 'products' && <ProductsPage onNavigate={navigate} />}
+          {page === 'inventory' && <InventoryPage onNavigate={navigate} />}
           {page === 'orders' && <OrdersPage />}
           {page === 'customers' && <CustomersPage />}
           {page === 'settings' && <SettingsPage />}
@@ -275,8 +315,9 @@ export default function App() {
           className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-sidebar/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur lg:hidden"
           aria-label="Main navigation"
         >
-          {NAV_ITEMS.map((item) => {
-            const active = page === item.key
+          {MOBILE_NAV_ITEMS.map((item) => {
+            const active =
+              page === item.key || (item.key === 'products' && page === 'inventory')
             const Icon = item.icon
             return (
               <button

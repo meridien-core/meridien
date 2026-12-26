@@ -15,7 +15,7 @@ import (
 func assertStockLedgerInvariant(t *testing.T, f *fixture) {
 	t.Helper()
 	ctx := context.Background()
-	movements, err := f.products.ListStockMovements(ctx, "", 100000)
+	movements, err := f.inventorySvc.ListStockMovements(ctx, "", 100000)
 	if err != nil {
 		t.Fatalf("list stock movements: %v", err)
 	}
@@ -105,7 +105,7 @@ func TestStockLedgerInvariantUnderRandomOperations(t *testing.T) {
 			p := products[rng.Intn(len(products))]
 			v := p.Variants[rng.Intn(len(p.Variants))]
 			delta := rng.Intn(19) - 9
-			_, err := f.erp.AdjustVariantStock(ctx, v.ID, delta, "Property adjust", "seeded step")
+			_, err := f.inventorySvc.AdjustVariantStock(ctx, v.ID, delta, "Property adjust", "seeded step")
 			if err != nil && !errors.Is(err, domain.ErrInsufficientStock) {
 				t.Fatalf("step %d manual adjust delta=%d stock=%d: %v", step, delta, v.StockQty, err)
 			}
@@ -255,7 +255,7 @@ func TestStockLedgerSkipsNoOps(t *testing.T) {
 	variantID := p.Variants[0].ID
 	count := func() int {
 		t.Helper()
-		movements, err := f.erp.ListStockMovements(ctx, variantID, 100)
+		movements, err := f.inventorySvc.ListStockMovements(ctx, variantID, 100)
 		if err != nil {
 			t.Fatalf("list movements: %v", err)
 		}
@@ -265,7 +265,7 @@ func TestStockLedgerSkipsNoOps(t *testing.T) {
 		t.Fatalf("expected one opening movement, got %d", got)
 	}
 
-	if _, err := f.erp.AdjustVariantStock(ctx, variantID, 0, "Restock", "no change"); err != nil {
+	if _, err := f.inventorySvc.AdjustVariantStock(ctx, variantID, 0, "Restock", "no change"); err != nil {
 		t.Fatalf("zero adjustment: %v", err)
 	}
 	if got := count(); got != 1 {
@@ -359,7 +359,7 @@ func TestConcurrentStockOperationsStayConsistent(t *testing.T) {
 		go func() {
 			defer wg.Done()
 			<-start2
-			_, err := f.erp.AdjustVariantStock(ctx, adjustVariantID, -1, "Correction", "race")
+			_, err := f.inventorySvc.AdjustVariantStock(ctx, adjustVariantID, -1, "Correction", "race")
 			results2 <- err
 		}()
 	}
@@ -404,7 +404,7 @@ func TestConcurrentStockOperationsStayConsistent(t *testing.T) {
 	go func() {
 		defer wg3.Done()
 		<-start3
-		_, err := f.erp.AdjustVariantStock(ctx, mixedVariantID, 3, "Restock", "race")
+		_, err := f.inventorySvc.AdjustVariantStock(ctx, mixedVariantID, 3, "Restock", "race")
 		results3 <- err
 	}()
 	close(start3)

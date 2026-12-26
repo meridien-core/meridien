@@ -170,6 +170,60 @@ func ProductVariantsFromInput(inputs []ProductVariantInput) []domain.ProductVari
 	return out
 }
 
+// ─── Inventory ───────────────────────────────────────────────────────────────
+
+type InventoryItemDTO struct {
+	VariantID     string `json:"variantId"`
+	ProductID     string `json:"productId"`
+	ProductName   string `json:"productName"`
+	VariantLabel  string `json:"variantLabel"`
+	SKU           string `json:"sku"`
+	PriceCents    int64  `json:"priceCents"`
+	StockQty      int    `json:"stockQty"`
+	LedgerQty     int    `json:"ledgerQty"`
+	Reconciled    bool   `json:"reconciled"`
+	ProductActive bool   `json:"productActive"`
+	VariantActive bool   `json:"variantActive"`
+	UpdatedAt     string `json:"updatedAt"`
+}
+
+func InventoryItemsFromDomain(items []domain.InventoryItem) []InventoryItemDTO {
+	out := make([]InventoryItemDTO, 0, len(items))
+	for _, item := range items {
+		out = append(out, InventoryItemDTO{
+			VariantID:     item.VariantID,
+			ProductID:     item.ProductID,
+			ProductName:   item.ProductName,
+			VariantLabel:  item.VariantLabel,
+			SKU:           item.SKU,
+			PriceCents:    item.PriceCents,
+			StockQty:      item.StockQty,
+			LedgerQty:     item.LedgerQty,
+			Reconciled:    item.Reconciled(),
+			ProductActive: item.ProductActive,
+			VariantActive: item.VariantActive,
+			UpdatedAt:     formatTime(item.UpdatedAt),
+		})
+	}
+	return out
+}
+
+type StockMovementFilterInput struct {
+	VariantID string `json:"variantId"`
+	Query     string `json:"query"`
+	Source    string `json:"source"`
+	Limit     int    `json:"limit"`
+}
+
+func StockMovementFilterFromInput(in StockMovementFilterInput) domain.StockMovementFilter {
+	return domain.StockMovementFilter{
+		VariantID: in.VariantID,
+		Query:     in.Query,
+		Source:    in.Source,
+		Limit:     in.Limit,
+	}
+}
+
 // ─── Orders ──────────────────────────────────────────────────────────────────
 
 type OrderItemOptionDTO struct {

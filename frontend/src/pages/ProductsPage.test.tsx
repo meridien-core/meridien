@@ -202,55 +202,7 @@ describe('ProductsPage stock editing', () => {
     expect(mockedApi.updateProduct).not.toHaveBeenCalled()
   })
 
-  it('adjusts stock with delta, reason and note, and blocks going below zero', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(<ProductsPage />)
-
-    await screen.findByText('Widget')
-    await user.click(screen.getByRole('button', { name: 'Adjust stock for Widget' }))
-
-    const delta = screen.getByLabelText('Stock change')
-    await user.clear(delta)
-    await user.type(delta, '-8')
-    await user.click(screen.getByRole('button', { name: 'Apply change' }))
-    expect(
-      await screen.findByText('Stock cannot go below zero. Current stock is 7.'),
-    ).toBeInTheDocument()
-    expect(mockedApi.adjustVariantStock).not.toHaveBeenCalled()
-
-    await user.clear(delta)
-    await user.type(delta, '3')
-    await user.type(screen.getByLabelText('Note'), 'Supplier delivery #104')
-    await user.click(screen.getByRole('button', { name: 'Apply change' }))
-
-    await waitFor(() => {
-      expect(mockedApi.adjustVariantStock).toHaveBeenCalledWith(
-        'v1',
-        3,
-        'Restock',
-        'Supplier delivery #104',
-      )
-    })
-    expect(await screen.findByText('Stock adjusted')).toBeInTheDocument()
-  })
-
-  it('shows movement history for a product variant', async () => {
-    const user = userEvent.setup()
-    renderWithProviders(<ProductsPage />)
-
-    await screen.findByText('Widget')
-    await user.click(screen.getByRole('button', { name: 'Stock history for Widget' }))
-
-    await waitFor(() => {
-      expect(mockedApi.listStockMovements).toHaveBeenCalledWith('v1', 200)
-    })
-    expect(await screen.findByText('Widget · WIDGET-1')).toBeInTheDocument()
-    expect(screen.getByText('+3')).toBeInTheDocument()
-    expect(screen.getByText('4 → 7 in stock')).toBeInTheDocument()
-    expect(screen.getByText('Supplier delivery #104')).toBeInTheDocument()
-  })
-
-  it('expands multi-variant products and opens all-movement history from the header', async () => {
+  it('expands multi-variant products to show read-only stock levels', async () => {
     const user = userEvent.setup()
     renderWithProviders(<ProductsPage />)
 
@@ -258,11 +210,16 @@ describe('ProductsPage stock editing', () => {
     await user.click(screen.getByRole('button', { name: 'Expand Tee' }))
     expect(screen.getAllByText(/TEE-BLUE/).length).toBeGreaterThan(0)
     expect(screen.getAllByText('Out of stock').length).toBeGreaterThan(0)
+    expect(screen.queryByRole('button', { name: 'Adjust stock for Tee' })).not.toBeInTheDocument()
+  })
 
-    await user.click(screen.getByRole('button', { name: 'Stock history' }))
-    await waitFor(() => {
-      expect(mockedApi.listStockMovements).toHaveBeenCalledWith('', 200)
-    })
-    expect(await screen.findByText('Stock history — all movements')).toBeInTheDocument()
+  it('links across to the Inventory workspace when navigation is provided', async () => {
+    const user = userEvent.setup()
+    const onNavigate = vi.fn()
+    renderWithProviders(<ProductsPage onNavigate={onNavigate} />)
+
+    await screen.findByText('Widget')
+    await user.click(screen.getByRole('button', { name: /Open inventory/i }))
+    expect(onNavigate).toHaveBeenCalledWith('inventory')
   })
 })

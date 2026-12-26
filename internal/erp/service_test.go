@@ -10,15 +10,9 @@ import (
 )
 
 type stubProductRepo struct {
-	created        *domain.Product
-	updated        *domain.Product
-	adjustedID     string
-	adjustedDiff   int
-	adjustedReason string
-	adjustedNote   string
-	movements      []domain.StockMovement
-	gotID          string
-	listN          int
+	created *domain.Product
+	updated *domain.Product
+	gotID   string
 }
 
 func (s *stubProductRepo) List(_ context.Context, _ string, _ bool) ([]domain.Product, error) {
@@ -37,16 +31,6 @@ func (s *stubProductRepo) Update(_ context.Context, p *domain.Product) (*domain.
 	return p, nil
 }
 func (s *stubProductRepo) Archive(_ context.Context, _ string) error { return nil }
-func (s *stubProductRepo) AdjustVariantStock(_ context.Context, variantID string, delta int, reason, note string) (*domain.Product, error) {
-	s.adjustedID = variantID
-	s.adjustedDiff = delta
-	s.adjustedReason = reason
-	s.adjustedNote = note
-	return &domain.Product{ID: "p1"}, nil
-}
-func (s *stubProductRepo) ListStockMovements(_ context.Context, _ string, _ int) ([]domain.StockMovement, error) {
-	return s.movements, nil
-}
 
 type stubOrderRepo struct {
 	placed *domain.PlaceOrderCommand
@@ -187,17 +171,6 @@ func TestProductAndOrderValidation(t *testing.T) {
 
 	if _, err := svc.GetProduct(ctx, " "); !errors.Is(err, domain.ErrInvalidProduct) {
 		t.Fatalf("blank product id: expected ErrInvalidProduct, got %v", err)
-	}
-	if _, err := svc.AdjustVariantStock(ctx, " v1 ", 3, " Restock ", " box "); err != nil ||
-		products.adjustedID != "v1" || products.adjustedDiff != 3 ||
-		products.adjustedReason != "Restock" || products.adjustedNote != "box" {
-		t.Fatalf("adjust variant stock: %q %d %q %q, %v", products.adjustedID, products.adjustedDiff, products.adjustedReason, products.adjustedNote, err)
-	}
-	if _, err := svc.AdjustVariantStock(ctx, " v1 ", 3, "", ""); err != nil || products.adjustedReason != "Manual adjustment" {
-		t.Fatalf("default adjustment reason: %q, %v", products.adjustedReason, err)
-	}
-	if _, err := svc.AdjustVariantStock(ctx, " ", 3, "Restock", ""); !errors.Is(err, domain.ErrNotFound) {
-		t.Fatalf("blank variant id: expected ErrNotFound, got %v", err)
 	}
 	if err := svc.ArchiveProduct(ctx, " "); !errors.Is(err, domain.ErrNotFound) {
 		t.Fatalf("blank archive id: expected ErrNotFound, got %v", err)

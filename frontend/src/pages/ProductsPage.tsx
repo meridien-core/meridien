@@ -16,7 +16,6 @@ import {
   ChevronDown,
   ChevronRight,
   ChevronUp,
-  History,
   Layers,
   Loader2,
   PackagePlus,
@@ -24,7 +23,6 @@ import {
   Plus,
   RefreshCw,
   Search,
-  SlidersHorizontal,
   Trash2,
 } from 'lucide-react'
 import { Fragment, useMemo, useState, type FormEvent } from 'react'
@@ -64,7 +62,7 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '.
 import { useToast } from '../components/ui/toast'
 import { api } from '../lib/api'
 import { useDebouncedValue } from '../lib/hooks'
-import type { Product, ProductOptionInput, ProductVariant, ProductVariantInput } from '../lib/types'
+import type { PageKey, Product, ProductOptionInput, ProductVariantInput } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { centsToInput, cn, formatDateTime, formatMoney, parseMoneyToCents, shortId } from '../lib/utils'
 
@@ -434,6 +432,7 @@ function ProductFormDialog({
     },
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['products'] })
+      void queryClient.invalidateQueries({ queryKey: ['inventory'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
       void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
@@ -841,271 +840,6 @@ function ProductFormDialog({
   )
 }
 
-const STOCK_REASONS = ['Restock', 'Damaged / lost', 'Correction', 'Other']
-
-function AdjustStockDialog({
-  product,
-  variant,
-  onOpenChange,
-}: {
-  product: Product
-  variant: ProductVariant
-  onOpenChange: (open: boolean) => void
-}) {
-  const queryClient = useQueryClient()
-  const { toast } = useToast()
-  const [delta, setDelta] = useState('')
-  const [reason, setReason] = useState('Restock')
-  const [note, setNote] = useState('')
-  const [localError, setLocalError] = useState('')
-
-  const parsed = Number(delta)
-  const validNumber = delta.trim() !== '' && Number.isInteger(parsed) && parsed !== 0
-  const projected = variant.stockQty + (Number.isFinite(parsed) ? parsed : 0)
-
-  const mutation = useMutation({
-    mutationFn: async () => {
-      const value = Number(delta)
-      if (!Number.isInteger(value) || value === 0) {
-        throw new Error('Enter a non-zero whole number for the stock change.')
-      }
-      if (variant.stockQty + value < 0) {
-        throw new Error(`Stock cannot go below zero. Current stock is ${variant.stockQty}.`)
-      }
-      return api.adjustVariantStock(variant.id, value, reason, note.trim())
-    },
-    onSuccess: () => {
-      void queryClient.invalidateQueries({ queryKey: ['products'] })
-      void queryClient.invalidateQueries({ queryKey: ['overview'] })
-      void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
-      void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
-      toast({
-        title: 'Stock adjusted',
-        description: `${product.name}${variant.label ? ` · ${variant.label}` : ''} now has ${
-          variant.stockQty + Number(delta)
-        } units in stock. Logged as “${reason}”.`,
-        variant: 'success',
-      })
-      onOpenChange(false)
-    },
-  })
-
-  function bump(amount: number) {
-    const base = Number.isInteger(Number(delta)) ? Number(delta) : 0
-    setDelta(String(base + amount))
-    setLocalError('')
-  }
-
-  const errorMessage = localError || (mutation.isError ? (mutation.error as Error).message : '')
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md">
-        <DialogHeader>
-          <DialogTitle>Adjust stock</DialogTitle>
-          <DialogDescription>
-            {product.name}
-            {variant.label ? ` · ${variant.label}` : ''} ·{' '}
-            <span className="font-mono">{variant.sku}</span>
-          </DialogDescription>
-        </DialogHeader>
-        <div className="space-y-4">
-          {errorMessage && (
-            <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
-              {errorMessage}
-            </div>
-          )}
-          <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-4 py-3">
-            <div>
-              <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">Current stock</p>
-              <p className="mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em]">{variant.stockQty}</p>
-            </div>
-            <div className="text-end">
-              <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">New stock</p>
-              <p
-                className={cn(
-                  'mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em]',
-                  validNumber && projected < 0 ? 'text-destructive' : 'text-primary',
-                )}
-              >
-                {validNumber ? projected : variant.stockQty}
-              </p>
-            </div>
-          </div>
-          <Field
-            label="Stock change"
-            htmlFor="stock-delta"
-            hint="Positive values add stock, negative values remove it."
-          >
-            <Input
-              id="stock-delta"
-              value={delta}
-              onChange={(e) => {
-                setDelta(e.target.value)
-                setLocalError('')
-              }}
-              placeholder="e.g. 10 or -3"
-              inputMode="numeric"
-              autoFocus
-            />
-          </Field>
-          <div className="flex flex-wrap gap-2">
-            {[10, 5, 1, -1, -5].map((amount) => (
-              <Button
-                key={amount}
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => bump(amount)}
-              >
-                {amount > 0 ? `+${amount}` : amount}
-              </Button>
-            ))}
-          </div>
-          <Field label="Reason">
-            <Select value={reason} onValueChange={setReason}>
-              <SelectTrigger aria-label="Stock adjustment reason">
-                <SelectValue />
-              </SelectTrigger>
-              <SelectContent>
-                {STOCK_REASONS.map((entry) => (
-                  <SelectItem key={entry} value={entry}>
-                    {entry}
-                  </SelectItem>
-                ))}
-              </SelectContent>
-            </Select>
-          </Field>
-          <Field label="Note" htmlFor="stock-note" hint="Optional details saved in stock history.">
-            <Input
-              id="stock-note"
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="e.g. Supplier delivery #104"
-              maxLength={500}
-            />
-          </Field>
-        </div>
-        <DialogFooter>
-          <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-            Cancel
-          </Button>
-          <Button
-            type="button"
-            disabled={mutation.isPending}
-            onClick={() => {
-              if (!validNumber) {
-                setLocalError('Enter a non-zero whole number for the stock change.')
-                return
-              }
-              if (projected < 0) {
-                setLocalError(`Stock cannot go below zero. Current stock is ${variant.stockQty}.`)
-                return
-              }
-              mutation.mutate()
-            }}
-          >
-            {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            Apply change
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
-  )
-}
-
-function StockHistoryDialog({
-  variantId,
-  title,
-  onOpenChange,
-}: {
-  variantId: string
-  title: string
-  onOpenChange: (open: boolean) => void
-}) {
-  const query = useQuery({
-    queryKey: ['stock-movements', variantId || 'all'],
-    queryFn: () => api.listStockMovements(variantId, 200),
-  })
-  const movements = query.data ?? []
-
-  return (
-    <Dialog open onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-2xl">
-        <DialogHeader>
-          <DialogTitle className="flex items-center gap-2">
-            <History className="h-4 w-4" />
-            {title}
-          </DialogTitle>
-          <DialogDescription>
-            Every stock change is logged with the reason, note and linked order where applicable.
-          </DialogDescription>
-        </DialogHeader>
-        {query.isLoading ? (
-          <LoadingState label="Loading stock history…" />
-        ) : query.isError ? (
-          <ErrorState
-            message={(query.error as Error).message}
-            onRetry={() => void query.refetch()}
-          />
-        ) : movements.length === 0 ? (
-          <div className="rounded-[14px] border border-dashed border-border bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
-            No stock movements recorded yet.
-          </div>
-        ) : (
-          <div className="max-h-[65vh] space-y-2 overflow-y-auto pe-1">
-            {movements.map((movement) => (
-              <div
-                key={movement.id}
-                className="rounded-[12px] border border-border bg-card/70 p-3.5"
-              >
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div className="min-w-0">
-                    <p className="truncate text-sm font-medium">
-                      {movement.productName}
-                      {movement.variantLabel ? ` · ${movement.variantLabel}` : ''}
-                    </p>
-                    <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                      {movement.sku}
-                    </p>
-                    <p className="mt-1 text-xs text-muted-foreground">
-                      {formatDateTime(movement.createdAt)}
-                      {movement.orderId ? ` · Order #${shortId(movement.orderId)}` : ''}
-                    </p>
-                  </div>
-                  <div className="text-end">
-                    <p
-                      className={cn(
-                        'font-mono text-sm font-semibold',
-                        movement.delta > 0
-                          ? 'text-success'
-                          : movement.delta < 0
-                            ? 'text-destructive'
-                            : 'text-muted-foreground',
-                      )}
-                    >
-                      {movement.delta > 0 ? `+${movement.delta}` : movement.delta}
-                    </p>
-                    <p className="mt-0.5 text-[11px] text-muted-foreground">
-                      {movement.previousStock} → {movement.newStock} in stock
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/70 pt-2">
-                  <Badge variant="outline">{movement.reason || movement.source}</Badge>
-                  {movement.note && (
-                    <p className="text-xs text-muted-foreground">{movement.note}</p>
-                  )}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-      </DialogContent>
-    </Dialog>
-  )
-}
-
 function priceSummary(product: Product, currency: string): string {
   if (product.variants.length === 0) return '—'
   const prices = product.variants.map((variant) => variant.priceCents)
@@ -1115,7 +849,11 @@ function priceSummary(product: Product, currency: string): string {
   return `${formatMoney(min, currency)} – ${formatMoney(max, currency)}`
 }
 
-export default function ProductsPage() {
+export default function ProductsPage({
+  onNavigate,
+}: {
+  onNavigate?: (page: PageKey) => void
+} = {}) {
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { data: settings } = useSettingsQuery()
@@ -1129,9 +867,7 @@ export default function ProductsPage() {
 
   const [formOpen, setFormOpen] = useState(false)
   const [editing, setEditing] = useState<Product | null>(null)
-  const [adjusting, setAdjusting] = useState<{ product: Product; variant: ProductVariant } | null>(null)
   const [archiving, setArchiving] = useState<Product | null>(null)
-  const [historyTarget, setHistoryTarget] = useState<{ variantId: string; title: string } | null>(null)
   const [expandedIds, setExpandedIds] = useState<Set<string>>(() => new Set())
 
   const productsQuery = useQuery({
@@ -1143,6 +879,7 @@ export default function ProductsPage() {
     mutationFn: (product: Product) => api.archiveProduct(product.id),
     onSuccess: (_data, product) => {
       void queryClient.invalidateQueries({ queryKey: ['products'] })
+      void queryClient.invalidateQueries({ queryKey: ['inventory'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
       void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
@@ -1296,7 +1033,6 @@ export default function ProductsPage() {
         header: () => <div className="text-end">Actions</div>,
         cell: ({ row }) => {
           const product = row.original
-          const singleVariant = product.variants.length === 1
           return (
             <div className="flex items-center justify-end gap-1">
               <Button
@@ -1311,37 +1047,6 @@ export default function ProductsPage() {
               >
                 <Pencil className="h-4 w-4" />
               </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                title={singleVariant ? 'Adjust stock' : 'Expand to adjust variant stock'}
-                aria-label={`Adjust stock for ${product.name}`}
-                onClick={() => {
-                  if (singleVariant && product.variants[0]) {
-                    setAdjusting({ product, variant: product.variants[0] })
-                  } else {
-                    toggleExpanded(product.id)
-                  }
-                }}
-              >
-                <SlidersHorizontal className="h-4 w-4" />
-              </Button>
-              {singleVariant && product.variants[0] && (
-                <Button
-                  variant="ghost"
-                  size="icon-sm"
-                  title="Stock history"
-                  aria-label={`Stock history for ${product.name}`}
-                  onClick={() =>
-                    setHistoryTarget({
-                      variantId: product.variants[0].id,
-                      title: `${product.name} · ${product.variants[0].sku}`,
-                    })
-                  }
-                >
-                  <History className="h-4 w-4" />
-                </Button>
-              )}
               <Button
                 variant="ghost"
                 size="icon-sm"
@@ -1374,18 +1079,15 @@ export default function ProductsPage() {
     <div>
       <PageHeader
         title="Products"
-        description="Manage your catalog, variant pricing and stock levels. Prices are always resolved from this catalog at checkout."
+        description="Manage your catalog, variants, SKUs and pricing. Stock levels and audit history live in Inventory; stock stays editable while editing a product."
         actions={
           <div className="flex flex-wrap items-center gap-2">
-            <Button
-              variant="outline"
-              onClick={() =>
-                setHistoryTarget({ variantId: '', title: 'Stock history — all movements' })
-              }
-            >
-              <History className="h-4 w-4" />
-              Stock history
-            </Button>
+            {onNavigate && (
+              <Button variant="outline" onClick={() => onNavigate('inventory')}>
+                <Boxes className="h-4 w-4" />
+                Open inventory
+              </Button>
+            )}
             <Button
               onClick={() => {
                 setEditing(null)
@@ -1530,29 +1232,6 @@ export default function ProductsPage() {
                                   </div>
                                   <div className="flex shrink-0 items-center gap-2">
                                     <StockBadge stock={variant.stockQty} threshold={lowStockThreshold} />
-                                    <Button
-                                      type="button"
-                                      variant="ghost"
-                                      size="icon-sm"
-                                      title="Stock history"
-                                      aria-label={`Stock history for ${variant.sku}`}
-                                      onClick={() =>
-                                        setHistoryTarget({
-                                          variantId: variant.id,
-                                          title: `${product.name}${variant.label ? ` · ${variant.label}` : ''} · ${variant.sku}`,
-                                        })
-                                      }
-                                    >
-                                      <History className="h-4 w-4" />
-                                    </Button>
-                                    <Button
-                                      type="button"
-                                      variant="outline"
-                                      size="sm"
-                                      onClick={() => setAdjusting({ product, variant })}
-                                    >
-                                      Adjust
-                                    </Button>
                                   </div>
                                 </div>
                               ))}
@@ -1578,22 +1257,6 @@ export default function ProductsPage() {
             setFormOpen(open)
             if (!open) setEditing(null)
           }}
-        />
-      )}
-
-      {adjusting && (
-        <AdjustStockDialog
-          product={adjusting.product}
-          variant={adjusting.variant}
-          onOpenChange={(open) => !open && setAdjusting(null)}
-        />
-      )}
-
-      {historyTarget && (
-        <StockHistoryDialog
-          variantId={historyTarget.variantId}
-          title={historyTarget.title}
-          onOpenChange={(open) => !open && setHistoryTarget(null)}
         />
       )}
 

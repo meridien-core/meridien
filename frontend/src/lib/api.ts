@@ -3,6 +3,7 @@ import type {
   Customer,
   CustomerInput,
   DatabaseInfo,
+  InventoryItem,
   LowStockItem,
   Order,
   OrderAddressInput,
@@ -16,6 +17,7 @@ import type {
   AddressFieldDefinition,
   AddressFieldInput,
   StockMovement,
+  StockMovementFilterInput,
   UpdateAddressFieldInput,
   UpdateCustomerInput,
   UpdateProductInput,
@@ -56,10 +58,14 @@ export const api = {
   createProduct: (input: CreateProductInput) => call<Product>('CreateProduct', input),
   updateProduct: (input: UpdateProductInput) => call<Product>('UpdateProduct', input),
   archiveProduct: (id: string) => call<void>('ArchiveProduct', id),
+  listInventory: (query = '', includeInactive = false) =>
+    call<InventoryItem[]>('ListInventory', query, includeInactive),
   adjustVariantStock: (variantId: string, delta: number, reason: string, note = '') =>
     call<Product>('AdjustVariantStock', variantId, delta, reason, note),
   listStockMovements: (variantId = '', limit = 200) =>
     call<StockMovement[]>('ListStockMovements', variantId, limit),
+  searchStockMovements: (filter: StockMovementFilterInput = {}) =>
+    call<StockMovement[]>('SearchStockMovements', filter),
 
   listOrders: (query = '', status = '', limit = 50, offset = 0) =>
     call<OrderPage>('ListOrders', query, status, limit, offset),

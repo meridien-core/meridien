@@ -1,0 +1,50 @@
+import type { StockMovement } from '../../lib/types'
+import { cn, formatDateTime, shortId } from '../../lib/utils'
+import { Badge } from '../ui/badge'
+
+export function StockMovementList({ movements }: { movements: StockMovement[] }) {
+  return (
+    <div className="space-y-2">
+      {movements.map((movement) => (
+        <div key={movement.id} className="rounded-[12px] border border-border bg-card/70 p-3.5">
+          <div className="flex flex-wrap items-start justify-between gap-3">
+            <div className="min-w-0">
+              <p className="truncate text-sm font-medium">
+                {movement.productName}
+                {movement.variantLabel ? ` · ${movement.variantLabel}` : ''}
+              </p>
+              <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
+                {movement.sku}
+              </p>
+              <p className="mt-1 text-xs text-muted-foreground">
+                {formatDateTime(movement.createdAt)}
+                {movement.orderId ? ` · Order #${shortId(movement.orderId)}` : ''}
+              </p>
+            </div>
+            <div className="text-end">
+              <p
+                className={cn(
+                  'font-mono text-sm font-semibold',
+                  movement.delta > 0
+                    ? 'text-success'
+                    : movement.delta < 0
+                      ? 'text-destructive'
+                      : 'text-muted-foreground',
+                )}
+              >
+                {movement.delta > 0 ? `+${movement.delta}` : movement.delta}
+              </p>
+              <p className="mt-0.5 text-[11px] text-muted-foreground">
+                {movement.previousStock} → {movement.newStock} in stock
+              </p>
+            </div>
+          </div>
+          <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/70 pt-2">
+            <Badge variant="outline">{movement.reason || movement.source}</Badge>
+            {movement.note && <p className="text-xs text-muted-foreground">{movement.note}</p>}
+          </div>
+        </div>
+      ))}
+    </div>
+  )
+}

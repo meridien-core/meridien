@@ -218,6 +218,35 @@ type LowStockItem struct {
 	StockQty     int
 }
 
+// InventoryItem is one sellable variant with its current stock level and the
+// catalog metadata needed by the inventory workspace.
+type InventoryItem struct {
+	VariantID     string
+	ProductID     string
+	ProductName   string
+	VariantLabel  string
+	SKU           string
+	PriceCents    int64
+	StockQty      int
+	LedgerQty     int
+	ProductActive bool
+	VariantActive bool
+	UpdatedAt     time.Time
+}
+
+// Reconciled reports whether the stock audit ledger sums to the live balance.
+func (i InventoryItem) Reconciled() bool {
+	return i.LedgerQty == i.StockQty
+}
+
+// StockMovementFilter narrows the inventory audit ledger.
+type StockMovementFilter struct {
+	VariantID string
+	Query     string
+	Source    string
+	Limit     int
+}
+
 // Stock movement sources recorded in the audit log.
 const (
 	StockSourceOpening        = "opening"

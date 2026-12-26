@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
+	"strings"
 	"time"
 
 	"github.com/google/uuid"
@@ -53,15 +54,34 @@ func scanStockMovement(row rowScanner) (*domain.StockMovement, error) {
 // ListStockMovements returns recent stock movements newest first. An empty
 // variantID lists the whole business ledger; history is keyed by snapshots so
 // archived/removed variants remain queryable.
-func (r *ProductRepository) ListStockMovements(ctx context.Context, variantID string, limit int) ([]domain.StockMovement, error) {
+func (r *InventoryRepository) ListStockMovements(ctx context.Context, variantID string, limit int) ([]domain.StockMovement, error) {
+	return r.ListMovements(ctx, domain.StockMovementFilter{VariantID: variantID, Limit: limit})
+}
+
+// ListMovements returns the ledger newest first with optional variant, text and
+// source filters. Product/variant details come from immutable snapshots.
+func (r *InventoryRepository) ListMovements(ctx context.Context, filter domain.StockMovementFilter) ([]domain.StockMovement, error) {
+	limit := filter.Limit
 	if limit <= 0 {
 		limit = 100
 	}
-	query := `SELECT ` + stockMovementColumns + ` FROM stock_movements`
-	args := make([]any, 0, 2)
-	if variantID != "" {
-		query += ` WHERE variant_id = ?`
-		args = append(args, variantID)
+	if limit > 500 {
+		limit = 500
+	}
+	query := `SELECT ` + stockMovementColumns + ` FROM stock_movements WHERE 1 = 1`
+	args := make([]any, 0, 6)
+	if strings.TrimSpace(filter.VariantID) != "" {
+		query += ` AND variant_id = ?`
+		args = append(args, strings.TrimSpace(filter.VariantID))
+	}
+	if strings.TrimSpace(filter.Source) != "" {
+		query += ` AND source = ?`
+		args = append(args, strings.TrimSpace(filter.Source))
+	}
+	if search := strings.ToLower(strings.TrimSpace(filter.Query)); search != "" {
+		like := "%" + search + "%"
+		query += ` AND (lower(product_name) LIKE ? OR lower(variant_label) LIKE ? OR lower(sku) LIKE ? OR lower(reason) LIKE ? OR lower(note) LIKE ?)`
+		args = append(args, like, like, like, like, like)
 	}
 	query += ` ORDER BY created_at DESC, rowid DESC LIMIT ?`
 	args = append(args, limit)

@@ -4,11 +4,18 @@ Releases are built and published by the `Release` GitHub Actions workflow
 (`.github/workflows/release.yml`). It builds on Windows and Ubuntu runners and
 publishes:
 
-- `Meridien-Core-<version>-windows-amd64-setup.exe` — NSIS installer
+- `Meridien-Core-windows-amd64-setup.exe` — NSIS installer
   (per-user install, no administrator prompt).
-- `Meridien-Core-<version>-windows-amd64-portable.exe` — standalone executable.
-- `Meridien-Core-<version>-linux-amd64.deb` — Ubuntu package for amd64 systems.
+- `Meridien-Core-windows-amd64-portable.exe` — standalone executable.
+- `Meridien-Core-linux-amd64.deb` — Ubuntu package for amd64 systems.
 - `SHA256SUMS.txt` — SHA-256 checksums for all release files.
+
+Asset filenames intentionally do not include the version, so the website and
+other links can use GitHub's stable latest-release redirect:
+
+```text
+https://github.com/meridien-core/meridien/releases/latest/download/<asset-name>
+```
 
 The Windows installer bundles the WebView2 download bootstrapper; current
 Windows 10/11 machines normally already have the WebView2 runtime installed.
@@ -24,10 +31,11 @@ installs:
 - `/usr/share/doc/meridien-core/copyright`
 
 It declares runtime dependencies on `libgtk-3-0` and `libwebkit2gtk-4.1-0`.
-Install a downloaded release with:
+Download and install the latest release with:
 
 ```bash
-sudo apt install ./Meridien-Core-0.1.0-linux-amd64.deb
+curl -LO https://github.com/meridien-core/meridien/releases/latest/download/Meridien-Core-linux-amd64.deb
+sudo apt install ./Meridien-Core-linux-amd64.deb
 ```
 
 ## Cutting a release
@@ -48,8 +56,9 @@ sudo apt install ./Meridien-Core-0.1.0-linux-amd64.deb
    and checksums in a published GitHub Release with auto-generated notes.
 
 Pushing the tag is the source of truth: if the tag is `v0.2.0`, the app version,
-Windows file metadata, Linux package version and asset names all become
-`0.2.0`.
+Windows file metadata, and Linux package version all become `0.2.0`. Release
+asset filenames stay versionless so `/releases/latest/download/...` links
+remain stable across releases.
 
 ## Manual workflow run
 
@@ -95,8 +104,9 @@ wails build -clean -platform linux/amd64 -tags webkit2_41 \
 ./scripts/package-deb.sh 0.1.0
 ```
 
-The package is written to:
-`dist/Meridien-Core-0.1.0-linux-amd64.deb`.
+The local packaging script writes the versioned package to
+`dist/Meridien-Core-<version>-linux-amd64.deb`. The release workflow renames it
+to `Meridien-Core-linux-amd64.deb` before publishing.
 
 ## Code signing
 

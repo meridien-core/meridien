@@ -106,8 +106,8 @@ jobs:
           if (-not $installer) { throw 'NSIS installer was not produced in build/bin.' }
           if (-not $portable) { throw 'Portable meridien-core.exe was not produced in build/bin.' }
 
-          Copy-Item $installer.FullName "dist/Meridien-Core-$version-windows-amd64-setup.exe"
-          Copy-Item $portable.FullName "dist/Meridien-Core-$version-windows-amd64-portable.exe"
+          Copy-Item $installer.FullName "dist/Meridien-Core-windows-amd64-setup.exe"
+          Copy-Item $portable.FullName "dist/Meridien-Core-windows-amd64-portable.exe"
 
           $lines = Get-ChildItem dist -Filter '*.exe' | Sort-Object Name | ForEach-Object {
             $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
@@ -171,7 +171,8 @@ jobs:
           version="${{ needs.version.outputs.version }}"
           ./scripts/package-deb.sh "$version" build/bin/meridien-core dist
           cd dist
-          sha256sum "Meridien-Core-${version}-linux-amd64.deb" > SHA256SUMS.txt
+          mv "Meridien-Core-${version}-linux-amd64.deb" "Meridien-Core-linux-amd64.deb"
+          sha256sum "Meridien-Core-linux-amd64.deb" > SHA256SUMS.txt
           cat SHA256SUMS.txt
 
       - name: Upload Linux build artifacts
@@ -216,6 +217,10 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release create "$GITHUB_REF_NAME" dist/* \
-            --title "Meridien Core v${{ needs.version.outputs.version }}" \
-            --generate-notes
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" dist/* --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" dist/* \
+              --title "Meridien Core v${{ needs.version.outputs.version }}" \
+              --generate-notes
+          fi

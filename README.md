@@ -60,12 +60,18 @@ Your data tools live here too: create a one-click backup of your local database 
 
 ## Get Meridien Core
 
-Download the latest release from [GitHub Releases](https://github.com/meridien-core/meridien/releases). Releases include a per-user Windows installer, a portable executable, an Ubuntu `.deb` package for amd64 systems, and SHA-256 checksums.
+Download directly from the latest [GitHub Release](https://github.com/meridien-core/meridien/releases/latest):
 
-On Ubuntu 24.04 or newer, install the downloaded package with:
+- [Windows installer](https://github.com/meridien-core/meridien/releases/latest/download/Meridien-Core-windows-amd64-setup.exe)
+- [Windows portable executable](https://github.com/meridien-core/meridien/releases/latest/download/Meridien-Core-windows-amd64-portable.exe)
+- [Ubuntu package (.deb)](https://github.com/meridien-core/meridien/releases/latest/download/Meridien-Core-linux-amd64.deb)
+- [SHA-256 checksums](https://github.com/meridien-core/meridien/releases/latest/download/SHA256SUMS.txt)
+
+On Ubuntu 24.04 or newer, download and install the package with:
 
 ```bash
-sudo apt install ./Meridien-Core-<version>-linux-amd64.deb
+curl -LO https://github.com/meridien-core/meridien/releases/latest/download/Meridien-Core-linux-amd64.deb
+sudo apt install ./Meridien-Core-linux-amd64.deb
 ```
 
 On other Linux distributions or macOS, Meridien Core can be built from source. See the [development guide](docs/DEVELOPMENT.md) for prerequisites and build instructions.

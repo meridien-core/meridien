@@ -20,6 +20,7 @@ import { formatBytes } from '../lib/utils'
 import { ErrorState, Field, LoadingState, PageHeader } from '../components/shared'
 import { AddressFieldsCard } from '../components/settings/AddressFieldsCard'
 import { CountriesCard } from '../components/settings/CountriesCard'
+import { FontCard } from '../components/settings/FontCard'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input } from '../components/ui/input'
@@ -377,6 +378,8 @@ export default function SettingsPage() {
             </p>
           </CardContent>
         </Card>
+
+        <FontCard />
 
         <CountriesCard />
 

@@ -3,10 +3,12 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import App from './App'
 import { ToastProvider } from './components/ui/toast'
+import { initFont } from './lib/fonts'
 import { initLanguage } from './lib/i18n'
 import './styles.css'
 
 initLanguage()
+initFont()
 
 const queryClient = new QueryClient({
   defaultOptions: {

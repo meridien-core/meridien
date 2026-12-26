@@ -149,7 +149,11 @@ immediately.
   message; the frontend maps them to Arabic and preserves the original English
   text for English mode. Frontend validation errors are translated as well.
 - **Arabic typography** — Noto Sans Arabic is bundled locally as a fallback
-  after Bricolage Grotesque / Geist for Arabic glyphs. No network requests are
+  after Bricolage Grotesque / Geist for Arabic glyphs. Four additional Arabic
+  typefaces are self-hosted as `woff2` files: **Beiruti**, **Alexandria**,
+  **Cairo** and **Tajawal**. Pick one in **Settings → Font** (or keep the
+  default); the choice is saved in `localStorage` as `meridien-font` and applies
+  immediately. All fonts are bundled with the app, so no network requests are
   made at runtime.
 
 ## Geographic address data

@@ -68,6 +68,9 @@ func (s *stubOrderRepo) SetAddress(_ context.Context, orderID string, req *domai
 func (s *stubOrderRepo) SetDeliveryFee(_ context.Context, orderID string, feeCents int64) (*domain.Order, error) {
 	return &domain.Order{ID: orderID, DeliveryFeeCents: feeCents}, nil
 }
+func (s *stubOrderRepo) SetShipment(_ context.Context, shipment *domain.OrderShipment) (*domain.Order, error) {
+	return &domain.Order{ID: shipment.OrderID, Shipment: shipment}, nil
+}
 
 func TestPlaceOrderMergesLinesAndValidates(t *testing.T) {
 	ctx := context.Background()

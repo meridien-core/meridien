@@ -30,6 +30,18 @@ const orderSelect = `
 		COALESCE(c.name, ''),
 		o.total_cents,
 		o.delivery_fee_cents,
+		o.shipping_method,
+		o.shipping_provider_code,
+		o.shipping_provider_name,
+		o.shipping_region_id,
+		o.shipping_region_name,
+		o.shipping_region_name_ar,
+		o.shipping_zone_id,
+		o.shipping_zone_name,
+		o.shipping_zone_name_ar,
+		o.shipping_area_id,
+		o.shipping_area_name,
+		o.shipping_area_name_ar,
 		o.status,
 		o.notes,
 		o.created_at,
@@ -89,7 +101,13 @@ func scanOrder(row rowScanner) (*domain.Order, error) {
 		addrAttrsRaw  sql.NullString
 	)
 	if err := row.Scan(
-		&o.ID, &customerID, &o.CustomerName, &o.TotalCents, &o.DeliveryFeeCents, &status, &o.Notes,
+		&o.ID, &customerID, &o.CustomerName, &o.TotalCents, &o.DeliveryFeeCents,
+		&o.ShippingMethod,
+		&o.ShippingProviderCode, &o.ShippingProviderName,
+		&o.ShippingRegionID, &o.ShippingRegionName, &o.ShippingRegionNameAr,
+		&o.ShippingZoneID, &o.ShippingZoneName, &o.ShippingZoneNameAr,
+		&o.ShippingAreaID, &o.ShippingAreaName, &o.ShippingAreaNameAr,
+		&status, &o.Notes,
 		&createdRaw, &updatedRaw, &o.ItemCount,
 		&addrLabel, &addrLine1, &addrLine2,
 		&addrCountry, &addrCountryN, &addrCountryAr,
@@ -185,6 +203,11 @@ func getOrderByID(ctx context.Context, q DBTX, id string, withItems bool) (*doma
 		}
 		return nil, fmt.Errorf("get order: %w", err)
 	}
+	if shipment, err := loadOrderShipment(ctx, q, id); err != nil {
+		return nil, err
+	} else {
+		order.Shipment = shipment
+	}
 	if withItems {
 		items, err := scanOrderItems(ctx, q, id)
 		if err != nil {
@@ -196,6 +219,45 @@ func getOrderByID(ctx context.Context, q DBTX, id string, withItems bool) (*doma
 		}
 	}
 	return order, nil
+}
+
+func loadOrderShipment(ctx context.Context, q DBTX, orderID string) (*domain.OrderShipment, error) {
+	var (
+		shipment   domain.OrderShipment
+		addressRaw string
+		createdRaw string
+		updatedRaw string
+	)
+	err := q.QueryRowContext(ctx, `
+		SELECT id, order_id, provider_code, provider_name, status,
+			region_id, region_name, region_name_ar,
+			zone_id, zone_name, zone_name_ar,
+			area_id, area_name, area_name_ar,
+			cost_cents, address_json, created_at, updated_at
+		FROM order_shipments WHERE order_id = ?`, orderID).Scan(
+		&shipment.ID, &shipment.OrderID, &shipment.ProviderCode, &shipment.ProviderName, &shipment.Status,
+		&shipment.RegionID, &shipment.RegionName, &shipment.RegionNameAr,
+		&shipment.ZoneID, &shipment.ZoneName, &shipment.ZoneNameAr,
+		&shipment.AreaID, &shipment.AreaName, &shipment.AreaNameAr,
+		&shipment.CostCents, &addressRaw, &createdRaw, &updatedRaw,
+	)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("load order shipment: %w", err)
+	}
+	if strings.TrimSpace(addressRaw) != "" {
+		if err := json.Unmarshal([]byte(addressRaw), &shipment.Address); err != nil {
+			return nil, fmt.Errorf("decode order shipment address: %w", err)
+		}
+		if shipment.Address.Attributes == nil {
+			shipment.Address.Attributes = make([]domain.OrderAddressAttribute, 0)
+		}
+	}
+	shipment.CreatedAt = parseTime(createdRaw)
+	shipment.UpdatedAt = parseTime(updatedRaw)
+	return &shipment, nil
 }
 
 func (r *OrderRepository) List(ctx context.Context, query, status string, limit, offset int) ([]domain.Order, int, error) {
@@ -299,16 +361,28 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 
 		orderID := uuid.NewString()
 		order := &domain.Order{
-			ID:               orderID,
-			CustomerID:       customerID,
-			Status:           domain.OrderStatusPending,
-			Notes:            strings.TrimSpace(cmd.Notes),
-			Items:            make([]domain.OrderItem, 0, len(cmd.Lines)),
-			TotalCents:       cmd.DeliveryFeeCents,
-			DeliveryFeeCents: cmd.DeliveryFeeCents,
-			DeliveryAddress:  addressSnapshot,
-			CreatedAt:        now,
-			UpdatedAt:        now,
+			ID:                   orderID,
+			CustomerID:           customerID,
+			Status:               domain.OrderStatusPending,
+			Notes:                strings.TrimSpace(cmd.Notes),
+			Items:                make([]domain.OrderItem, 0, len(cmd.Lines)),
+			TotalCents:           cmd.DeliveryFeeCents,
+			DeliveryFeeCents:     cmd.DeliveryFeeCents,
+			ShippingMethod:       cmd.ShippingMethod,
+			ShippingProviderCode: cmd.ShippingProviderCode,
+			ShippingProviderName: cmd.ShippingProviderName,
+			ShippingRegionID:     cmd.ShippingRegionID,
+			ShippingRegionName:   cmd.ShippingRegionName,
+			ShippingRegionNameAr: cmd.ShippingRegionNameAr,
+			ShippingZoneID:       cmd.ShippingZoneID,
+			ShippingZoneName:     cmd.ShippingZoneName,
+			ShippingZoneNameAr:   cmd.ShippingZoneNameAr,
+			ShippingAreaID:       cmd.ShippingAreaID,
+			ShippingAreaName:     cmd.ShippingAreaName,
+			ShippingAreaNameAr:   cmd.ShippingAreaNameAr,
+			DeliveryAddress:      addressSnapshot,
+			CreatedAt:            now,
+			UpdatedAt:            now,
 		}
 
 		for _, line := range cmd.Lines {
@@ -396,11 +470,21 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO orders (
-				id, customer_id, total_cents, delivery_fee_cents, status, notes, created_at, updated_at
+				id, customer_id, total_cents, delivery_fee_cents, status, notes,
+				shipping_method, shipping_provider_code, shipping_provider_name,
+				shipping_region_id, shipping_region_name, shipping_region_name_ar,
+				shipping_zone_id, shipping_zone_name, shipping_zone_name_ar,
+				shipping_area_id, shipping_area_name, shipping_area_name_ar,
+				created_at, updated_at
 			)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			order.ID, nullableString(order.CustomerID), order.TotalCents, order.DeliveryFeeCents,
-			string(order.Status), order.Notes, nowRaw, nowRaw,
+			string(order.Status), order.Notes,
+			order.ShippingMethod, order.ShippingProviderCode, order.ShippingProviderName,
+			order.ShippingRegionID, order.ShippingRegionName, order.ShippingRegionNameAr,
+			order.ShippingZoneID, order.ShippingZoneName, order.ShippingZoneNameAr,
+			order.ShippingAreaID, order.ShippingAreaName, order.ShippingAreaNameAr,
+			nowRaw, nowRaw,
 		); err != nil {
 			return fmt.Errorf("create order: %w", err)
 		}
@@ -562,13 +646,141 @@ func (r *OrderRepository) SetDeliveryFee(ctx context.Context, orderID string, fe
 		}
 		newTotal := subtotal + feeCents
 		nowRaw := formatTime(time.Now().UTC())
+		newShippingMethod := "free"
+		if feeCents > 0 {
+			newShippingMethod = "fixed"
+		}
 		if _, err := tx.ExecContext(ctx, `
 			UPDATE orders
-			SET delivery_fee_cents = ?, total_cents = ?, updated_at = ?
-			WHERE id = ?`, feeCents, newTotal, nowRaw, orderID); err != nil {
+			SET delivery_fee_cents = ?, total_cents = ?, shipping_method = ?, updated_at = ?
+			WHERE id = ?`, feeCents, newTotal, newShippingMethod, nowRaw, orderID); err != nil {
 			return fmt.Errorf("update order delivery fee: %w", err)
 		}
 		updated, err = getOrderByID(ctx, tx, orderID, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// SetShipment freezes the carrier destination and a full address snapshot on
+// the order. One shipment per order is supported; updating replaces the
+// existing shipment while keeping its id and creation time.
+func (r *OrderRepository) SetShipment(ctx context.Context, shipment *domain.OrderShipment) (*domain.Order, error) {
+	if shipment == nil {
+		return nil, fmt.Errorf("%w: shipment is required", domain.ErrInvalidShipping)
+	}
+	var updated *domain.Order
+	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
+		order, err := getOrderByID(ctx, tx, shipment.OrderID, false)
+		if err != nil {
+			return err
+		}
+		if order.Status == domain.OrderStatusCancelled {
+			return fmt.Errorf("%w: cannot ship a cancelled order", domain.ErrInvalidShipping)
+		}
+		if strings.TrimSpace(shipment.ProviderCode) == "" || strings.TrimSpace(shipment.ProviderName) == "" {
+			return fmt.Errorf("%w: shipping provider is required", domain.ErrInvalidShipping)
+		}
+		if strings.TrimSpace(shipment.RegionID) == "" || strings.TrimSpace(shipment.ZoneID) == "" {
+			return fmt.Errorf("%w: shipping destination is required", domain.ErrInvalidShipping)
+		}
+		if strings.TrimSpace(shipment.Address.Line1) == "" {
+			return fmt.Errorf("%w: shipping address line 1 is required", domain.ErrInvalidShipping)
+		}
+		now := time.Now().UTC()
+		nowRaw := formatTime(now)
+		attrs := shipment.Address.Attributes
+		if attrs == nil {
+			attrs = make([]domain.OrderAddressAttribute, 0)
+		}
+		addressRaw, err := json.Marshal(struct {
+			Label      string
+			Line1      string
+			Line2      string
+			Location   domain.AddressLocation
+			Attributes []domain.OrderAddressAttribute
+		}{
+			Label: shipment.Address.Label, Line1: shipment.Address.Line1, Line2: shipment.Address.Line2,
+			Location: shipment.Address.Location, Attributes: attrs,
+		})
+		if err != nil {
+			return fmt.Errorf("encode shipment address: %w", err)
+		}
+		var existingID, existingCreated string
+		err = tx.QueryRowContext(ctx, `SELECT id, created_at FROM order_shipments WHERE order_id = ?`, shipment.OrderID).Scan(&existingID, &existingCreated)
+		status := strings.TrimSpace(shipment.Status)
+		if status == "" {
+			status = "created"
+		}
+		if errors.Is(err, sql.ErrNoRows) {
+			shipmentID := shipment.ID
+			if strings.TrimSpace(shipmentID) == "" {
+				shipmentID = uuid.NewString()
+			}
+			if _, err := tx.ExecContext(ctx, `
+				INSERT INTO order_shipments (
+					id, order_id, provider_code, provider_name, status,
+					region_id, region_name, region_name_ar,
+					zone_id, zone_name, zone_name_ar,
+					area_id, area_name, area_name_ar,
+					cost_cents, address_json, created_at, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+				shipmentID, shipment.OrderID, shipment.ProviderCode, shipment.ProviderName, status,
+				shipment.RegionID, shipment.RegionName, shipment.RegionNameAr,
+				shipment.ZoneID, shipment.ZoneName, shipment.ZoneNameAr,
+				shipment.AreaID, shipment.AreaName, shipment.AreaNameAr,
+				shipment.CostCents, string(addressRaw), nowRaw, nowRaw,
+			); err != nil {
+				return fmt.Errorf("create order shipment: %w", err)
+			}
+		} else if err != nil {
+			return fmt.Errorf("load existing order shipment: %w", err)
+		} else {
+			status = strings.TrimSpace(shipment.Status)
+			if status == "" {
+				var existingStatus string
+				if err := tx.QueryRowContext(ctx, `SELECT status FROM order_shipments WHERE id = ?`, existingID).Scan(&existingStatus); err != nil {
+					return fmt.Errorf("load existing shipment status: %w", err)
+				}
+				status = existingStatus
+			}
+			if _, err := tx.ExecContext(ctx, `
+				UPDATE order_shipments SET
+					provider_code = ?, provider_name = ?, status = ?,
+					region_id = ?, region_name = ?, region_name_ar = ?,
+					zone_id = ?, zone_name = ?, zone_name_ar = ?,
+					area_id = ?, area_name = ?, area_name_ar = ?,
+					cost_cents = ?, address_json = ?, updated_at = ?
+				WHERE order_id = ?`,
+				shipment.ProviderCode, shipment.ProviderName, status,
+				shipment.RegionID, shipment.RegionName, shipment.RegionNameAr,
+				shipment.ZoneID, shipment.ZoneName, shipment.ZoneNameAr,
+				shipment.AreaID, shipment.AreaName, shipment.AreaNameAr,
+				shipment.CostCents, string(addressRaw), nowRaw, shipment.OrderID,
+			); err != nil {
+				return fmt.Errorf("update order shipment: %w", err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE orders SET
+				shipping_provider_code = ?, shipping_provider_name = ?,
+				shipping_region_id = ?, shipping_region_name = ?, shipping_region_name_ar = ?,
+				shipping_zone_id = ?, shipping_zone_name = ?, shipping_zone_name_ar = ?,
+				shipping_area_id = ?, shipping_area_name = ?, shipping_area_name_ar = ?,
+				updated_at = ?
+			WHERE id = ?`,
+			shipment.ProviderCode, shipment.ProviderName,
+			shipment.RegionID, shipment.RegionName, shipment.RegionNameAr,
+			shipment.ZoneID, shipment.ZoneName, shipment.ZoneNameAr,
+			shipment.AreaID, shipment.AreaName, shipment.AreaNameAr,
+			nowRaw, shipment.OrderID,
+		); err != nil {
+			return fmt.Errorf("update order shipping snapshot: %w", err)
+		}
+		updated, err = getOrderByID(ctx, tx, shipment.OrderID, true)
 		return err
 	})
 	if err != nil {

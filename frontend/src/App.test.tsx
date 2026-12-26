@@ -97,6 +97,21 @@ describe('unsaved order navigation guard', () => {
     expect(screen.queryByRole('alertdialog')).not.toBeInTheDocument()
   })
 
+  it('opens the dedicated Shipping workspace from the main navigation', async () => {
+    window.history.replaceState(null, '', '#/dashboard')
+    const user = userEvent.setup()
+    renderWithProviders(<App />)
+
+    const navigation = screen.getAllByRole('navigation')[0]
+    await user.click(within(navigation).getByRole('button', { name: /Shipping/ }))
+
+    expect(await screen.findByRole('heading', { name: 'Shipping' })).toBeInTheDocument()
+    expect(window.location.hash).toBe('#/shipping')
+    await waitFor(() => {
+      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'pending', 100, 0)
+    })
+  })
+
   it('localizes the confirmation dialog in Arabic with RTL direction', async () => {
     setLanguage('ar')
     try {

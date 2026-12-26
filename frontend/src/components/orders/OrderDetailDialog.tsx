@@ -9,12 +9,13 @@ import {
   RotateCcw,
   ShoppingCart,
   Trash2,
+  Truck,
   XCircle,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { api } from '../../lib/api'
 import { invalidateOrderData } from '../../lib/invalidate'
-import { formatUnknownError, t } from '../../lib/i18n'
+import { formatUnknownError, t, useLanguage } from '../../lib/i18n'
 import type { Order, OrderItemInput, OrderItemOption, Product } from '../../lib/types'
 import {
   centsToInput,
@@ -26,6 +27,7 @@ import {
 } from '../../lib/utils'
 import { ErrorState, LoadingState, StatusBadge } from '../shared'
 import { DeliveryFeeControl } from './DeliveryFeeControl'
+import { ShipOrderDialog } from './ShipOrderDialog'
 import { activeVariants, choicesForOption, resolveVariant } from './orderLines'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -79,7 +81,9 @@ export function OrderDetailDialog({
 }) {
   const queryClient = useQueryClient()
   const { toast } = useToast()
+  const { language } = useLanguage()
   const [confirmCancel, setConfirmCancel] = useState(false)
+  const [shipOpen, setShipOpen] = useState(false)
   const [addressEditing, setAddressEditing] = useState(false)
   const [addressSelection, setAddressSelection] = useState<OrderAddressSelection>({ mode: 'none' })
   const [addressError, setAddressError] = useState('')
@@ -478,16 +482,29 @@ export function OrderDetailDialog({
                     {t('Delivery address')}
                   </p>
                   {order.status === 'pending' && !addressEditing && (
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={startAddressEdit}
-                      disabled={addressFieldsQuery.isLoading}
-                    >
-                      <Pencil className="h-3.5 w-3.5" />
-                      {order.deliveryAddress ? t('Change address') : t('Add address')}
-                    </Button>
+                    <div className="flex flex-wrap items-center gap-1">
+                      {order.deliveryAddress && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setShipOpen(true)}
+                        >
+                          <Truck className="h-3.5 w-3.5" />
+                          {order.shipment ? t('Update shipment') : t('Ship order')}
+                        </Button>
+                      )}
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        size="sm"
+                        onClick={startAddressEdit}
+                        disabled={addressFieldsQuery.isLoading}
+                      >
+                        <Pencil className="h-3.5 w-3.5" />
+                        {order.deliveryAddress ? t('Change address') : t('Add address')}
+                      </Button>
+                    </div>
                   )}
                 </div>
 
@@ -534,6 +551,43 @@ export function OrderDetailDialog({
                     <div className="mt-2">
                       <OrderAddressSnapshot address={order.deliveryAddress} />
                     </div>
+                    {order.shipment && (
+                      <div className="mt-2 rounded-[12px] border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-xs">
+                        <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                          <Truck className="h-3.5 w-3.5 text-primary" />
+                          {order.shipment.providerName}
+                          <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+                            {order.shipment.status}
+                          </span>
+                        </p>
+                        <p className="mt-1 text-muted-foreground">
+                          {
+                            [
+                              language === 'ar'
+                                ? order.shipment.regionNameAr || order.shipment.regionName
+                                : order.shipment.regionName,
+                              language === 'ar'
+                                ? order.shipment.zoneNameAr || order.shipment.zoneName
+                                : order.shipment.zoneName,
+                              language === 'ar'
+                                ? order.shipment.areaNameAr || order.shipment.areaName
+                                : order.shipment.areaName,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')
+                          }
+                        </p>
+                        <p className="mt-1 text-muted-foreground">
+                          {order.shipment.address.line1}
+                          {order.shipment.address.line2 ? ` — ${order.shipment.address.line2}` : ''}
+                        </p>
+                        <p className="mt-1 text-muted-foreground">
+                          {t('Carrier cost (internal): {price}', {
+                            price: formatMoney(order.shipment.costCents, currency),
+                          })}
+                        </p>
+                      </div>
+                    )}
                     {order.status !== 'pending' && (
                       <p className="mt-1.5 text-[11px] text-muted-foreground">
                         {t('Locked — completed and cancelled orders keep their address snapshot.')}
@@ -1089,6 +1143,21 @@ export function OrderDetailDialog({
             )}
           </div>
         ) : null}
+        {shipOpen && order && (
+          <ShipOrderDialog
+            order={order}
+            customer={selectedCustomer}
+            addressFields={addressFields}
+            currency={currency}
+            onClose={() => setShipOpen(false)}
+            onShipped={(updated) => {
+              queryClient.setQueryData(['order', orderId], updated)
+              invalidateOrderData(queryClient)
+              void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
+              setShipOpen(false)
+            }}
+          />
+        )}
       </DialogContent>
     </Dialog>
   )

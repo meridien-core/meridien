@@ -362,18 +362,31 @@ func OrderAddressRequestFromInput(input *OrderAddressInput) *domain.OrderAddress
 }
 
 type OrderDTO struct {
-	ID               string           `json:"id"`
-	CustomerID       string           `json:"customerId"`
-	CustomerName     string           `json:"customerName"`
-	ItemCount        int              `json:"itemCount"`
-	TotalCents       int64            `json:"totalCents"`
-	DeliveryFeeCents int64            `json:"deliveryFeeCents"`
-	Status           string           `json:"status"`
-	Notes            string           `json:"notes"`
-	Items            []OrderItemDTO   `json:"items"`
-	DeliveryAddress  *OrderAddressDTO `json:"deliveryAddress"`
-	CreatedAt        string           `json:"createdAt"`
-	UpdatedAt        string           `json:"updatedAt"`
+	ID                   string            `json:"id"`
+	CustomerID           string            `json:"customerId"`
+	CustomerName         string            `json:"customerName"`
+	ItemCount            int               `json:"itemCount"`
+	TotalCents           int64             `json:"totalCents"`
+	DeliveryFeeCents     int64             `json:"deliveryFeeCents"`
+	ShippingMethod       string            `json:"shippingMethod"`
+	ShippingProviderCode string            `json:"shippingProviderCode"`
+	ShippingProviderName string            `json:"shippingProviderName"`
+	ShippingRegionID     string            `json:"shippingRegionId"`
+	ShippingRegionName   string            `json:"shippingRegionName"`
+	ShippingRegionNameAr string            `json:"shippingRegionNameAr"`
+	ShippingZoneID       string            `json:"shippingZoneId"`
+	ShippingZoneName     string            `json:"shippingZoneName"`
+	ShippingZoneNameAr   string            `json:"shippingZoneNameAr"`
+	ShippingAreaID       string            `json:"shippingAreaId"`
+	ShippingAreaName     string            `json:"shippingAreaName"`
+	ShippingAreaNameAr   string            `json:"shippingAreaNameAr"`
+	Status               string            `json:"status"`
+	Notes                string            `json:"notes"`
+	Items                []OrderItemDTO    `json:"items"`
+	DeliveryAddress      *OrderAddressDTO  `json:"deliveryAddress"`
+	Shipment             *OrderShipmentDTO `json:"shipment"`
+	CreatedAt            string            `json:"createdAt"`
+	UpdatedAt            string            `json:"updatedAt"`
 }
 
 func OrderFromDomain(o domain.Order) OrderDTO {
@@ -404,18 +417,31 @@ func OrderFromDomain(o domain.Order) OrderDTO {
 		itemCount = len(items)
 	}
 	return OrderDTO{
-		ID:               o.ID,
-		CustomerID:       o.CustomerID,
-		CustomerName:     o.CustomerName,
-		ItemCount:        itemCount,
-		TotalCents:       o.TotalCents,
-		DeliveryFeeCents: o.DeliveryFeeCents,
-		Status:           string(o.Status),
-		Notes:            o.Notes,
-		Items:            items,
-		DeliveryAddress:  OrderAddressFromDomain(o.DeliveryAddress),
-		CreatedAt:        formatTime(o.CreatedAt),
-		UpdatedAt:        formatTime(o.UpdatedAt),
+		ID:                   o.ID,
+		CustomerID:           o.CustomerID,
+		CustomerName:         o.CustomerName,
+		ItemCount:            itemCount,
+		TotalCents:           o.TotalCents,
+		DeliveryFeeCents:     o.DeliveryFeeCents,
+		ShippingMethod:       o.ShippingMethod,
+		ShippingProviderCode: o.ShippingProviderCode,
+		ShippingProviderName: o.ShippingProviderName,
+		ShippingRegionID:     o.ShippingRegionID,
+		ShippingRegionName:   o.ShippingRegionName,
+		ShippingRegionNameAr: o.ShippingRegionNameAr,
+		ShippingZoneID:       o.ShippingZoneID,
+		ShippingZoneName:     o.ShippingZoneName,
+		ShippingZoneNameAr:   o.ShippingZoneNameAr,
+		ShippingAreaID:       o.ShippingAreaID,
+		ShippingAreaName:     o.ShippingAreaName,
+		ShippingAreaNameAr:   o.ShippingAreaNameAr,
+		Status:               string(o.Status),
+		Notes:                o.Notes,
+		Items:                items,
+		DeliveryAddress:      OrderAddressFromDomain(o.DeliveryAddress),
+		Shipment:             OrderShipmentFromDomain(o.Shipment),
+		CreatedAt:            formatTime(o.CreatedAt),
+		UpdatedAt:            formatTime(o.UpdatedAt),
 	}
 }
 
@@ -438,11 +464,16 @@ type OrderLineInput struct {
 }
 
 type PlaceOrderInput struct {
-	CustomerID       string             `json:"customerId"`
-	Notes            string             `json:"notes"`
-	Lines            []OrderLineInput   `json:"lines"`
-	DeliveryAddress  *OrderAddressInput `json:"deliveryAddress"`
-	DeliveryFeeCents int64              `json:"deliveryFeeCents"`
+	CustomerID           string             `json:"customerId"`
+	Notes                string             `json:"notes"`
+	Lines                []OrderLineInput   `json:"lines"`
+	DeliveryAddress      *OrderAddressInput `json:"deliveryAddress"`
+	DeliveryFeeCents     int64              `json:"deliveryFeeCents"`
+	ShippingMethod       string             `json:"shippingMethod"`
+	ShippingProviderCode string             `json:"shippingProviderCode"`
+	ShippingRegionID     string             `json:"shippingRegionId"`
+	ShippingZoneID       string             `json:"shippingZoneId"`
+	ShippingAreaID       string             `json:"shippingAreaId"`
 }
 
 type OrderItemInput struct {

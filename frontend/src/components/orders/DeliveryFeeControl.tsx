@@ -5,8 +5,9 @@ import { Field } from '../shared'
 import { Input } from '../ui/input'
 
 /**
- * Toggle between free delivery and a custom fee for an order that has a
- * delivery address. Rendered only when an address is present.
+ * Customer-facing delivery charge control for an order with a delivery
+ * address. New Order offers only free delivery or a manual fixed fee; carrier
+ * destination resolution and carrier cost live in the Shipping workflow.
  */
 export function DeliveryFeeControl({
   currency,
@@ -37,7 +38,7 @@ export function DeliveryFeeControl({
             {t('Choose free delivery or add a fee for this delivery address.')}
           </p>
         </div>
-        <div className="inline-flex gap-1 rounded-full border border-border bg-muted/50 p-1">
+        <div className="inline-flex flex-wrap gap-1 rounded-full border border-border bg-muted/50 p-1">
           {[
             { value: false, label: t('Free') },
             { value: true, label: t('Add fee') },
@@ -51,7 +52,7 @@ export function DeliveryFeeControl({
                 disabled={disabled}
                 onClick={() => onEnabledChange(choice.value)}
                 className={cn(
-                  'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:opacity-50',
+                  'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                   active
                     ? 'bg-card text-foreground shadow-sm'
                     : 'text-muted-foreground hover:text-foreground',

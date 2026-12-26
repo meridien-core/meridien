@@ -11,6 +11,7 @@ import {
   Save,
   ShoppingCart,
   Store,
+  Truck,
   type LucideIcon,
 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
@@ -23,6 +24,7 @@ import { ErrorState, Field, LoadingState, PageHeader } from '../components/share
 import { AddressFieldsCard } from '../components/settings/AddressFieldsCard'
 import { CountriesCard } from '../components/settings/CountriesCard'
 import { FontCard } from '../components/settings/FontCard'
+import { ShippingCard } from '../components/settings/ShippingCard'
 import { ThemeCard } from '../components/settings/ThemeCard'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
@@ -48,7 +50,7 @@ const CURRENCIES = [
   { code: 'SGD', label: 'SGD — Singapore Dollar' },
 ]
 
-type CategoryKey = 'business' | 'orders' | 'appearance' | 'addresses' | 'data' | 'about'
+type CategoryKey = 'business' | 'orders' | 'shipping' | 'appearance' | 'addresses' | 'data' | 'about'
 
 const CATEGORIES: Array<{
   key: CategoryKey
@@ -58,6 +60,7 @@ const CATEGORIES: Array<{
 }> = [
   { key: 'business', label: 'Business profile', description: 'Profile, contact & currency', icon: Store },
   { key: 'orders', label: 'Orders & inventory', description: 'Defaults & stock alerts', icon: ShoppingCart },
+  { key: 'shipping', label: 'Shipping', description: 'Companies, datasets & zone pricing', icon: Truck },
   { key: 'appearance', label: 'Language & appearance', description: 'Language, theme & font', icon: Languages },
   { key: 'addresses', label: 'Addresses', description: 'Countries & address fields', icon: MapPin },
   { key: 'data', label: 'Data & backups', description: 'Local database & exports', icon: Database },
@@ -608,6 +611,10 @@ export default function SettingsPage() {
               </CardHeader>
               <CardContent>{renderSettingsForm(OperationsSettingsForm)}</CardContent>
             </Card>
+          )}
+
+          {activeCategory === 'shipping' && (
+            <ShippingCard currency={settingsQuery.data?.currency ?? 'EGP'} />
           )}
 
           {activeCategory === 'appearance' && (

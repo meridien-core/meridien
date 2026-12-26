@@ -19,22 +19,29 @@ Everything is stored locally in one SQLite file on your computer.
   audit history (opening balances, product edits, adjustments and order
   movements).
 - **Orders** — a full-page checkout (`#/orders/new`) where you can search or
-  add a customer inline, add/select a delivery address and search the catalog
-  without leaving the page; server-authoritative pricing, atomic stock
-  decrement, duplicate-SKU line merging, price/name snapshots, status filtering,
-  pagination and order detail view.
+  add a customer inline, add/select a delivery address, choose free or fixed
+  customer-facing delivery fee and search the catalog without leaving the page;
+  server-authoritative pricing, atomic stock decrement, duplicate-SKU line
+  merging, price/name snapshots, status filtering, pagination and order detail
+  view.
 - **Order lifecycle** — `pending → completed` or `pending → cancelled`;
   cancelling restores stock exactly once, and cancelled orders never count as
   revenue.
+- **Shipping** — a dedicated Shipping workspace/queue for pending orders with
+  delivery addresses. It reviews the order and customer-facing delivery fee,
+  resolves the delivery address locally against the carrier's frozen zoning
+  dataset or the canonical Egypt map, and snapshots the carrier destination,
+  address and carrier zone cost separately when preparing a shipment.
 - **Customers** — lightweight contact records, search, edit, multiple
   addresses with built-in geographic fields and per-customer order history.
 - **Address geography** — bundled offline country data (Egypt included) for
   country → governorate/state → city → area, postal codes, localized snapshots
   and importable country packs for additional countries.
 - **Settings** — organized into category tabs (Business profile, Orders &
-  inventory, Language & appearance, Addresses, Data & backups, About) with
-  Egyptian pound (`EGP`) as the default currency, business contact/tax details,
-  low-stock threshold, default delivery fee and theme selector.
+  inventory, Shipping, Language & appearance, Addresses, Data & backups, About)
+  with Egyptian pound (`EGP`) as the default currency, business contact/tax
+  details, low-stock threshold, default delivery fee, shipping companies,
+  frozen zoning datasets and per-zone pricing.
 - **Data tools** — one-click SQLite backups (`VACUUM INTO`) and CSV export of
   all orders.
 - **Experience** — clean React UI, custom Meridien Core logo, responsive
@@ -249,6 +256,20 @@ names from GeoNames alternate names plus a curated override list (all CC BY
 4.0). Regenerate it with `--all all.json --admin2 admin2Codes.txt --geonames
 EG.zip`. Attribution is shown in **Settings → Addresses → Countries & regions**.
 
+## Shipping data
+
+Shipping is fully local and never calls carrier APIs. The app ships normalized
+Egypt coverage datasets for **Bosta** (source: the publicly available Bosta
+Egypt Zoning sheet, referenced at
+<https://docs.bosta.co/docs/how-to/format-bosta-address>) and **ABS Courier**
+(source: ABS Courier's publicly accessible dropdown endpoints, documented at
+<https://docs.absegy.com/>). Carrier datasets are frozen per provider; importing
+a replacement preserves the business-owned zone prices stored separately in
+SQLite. New Order captures only the customer-facing free/fixed delivery fee;
+carrier destination, address and carrier zone cost are snapshotted on shipment
+confirmation. See **Settings → Shipping** to choose the default carrier, manage
+company availability or import custom normalized zoning JSON.
+
 ## Correctness properties
 
 The ERP core is intentionally stricter than the original prototype:
@@ -284,6 +305,8 @@ The ERP core is intentionally stricter than the original prototype:
 │   ├── inventory/            # Stock levels, adjustments and audit ledger service
 │   ├── customer/             # Customer service
 │   ├── analytics/            # Dashboard service
+│   ├── shipping/             # Local carriers, frozen zoning datasets, resolution & pricing
+│   ├── geo/                  # Offline country packs
 │   ├── store/                # SQLite repositories, migrations, backup
 │   ├── dto/                  # JSON DTOs shared with the frontend
 │   └── export/               # CSV export
@@ -291,7 +314,7 @@ The ERP core is intentionally stricter than the original prototype:
 │   └── src/
 │       ├── components/       # UI primitives, order/inventory dialogs, shared states
 │       ├── lib/              # Typed Wails API wrapper, i18n, types, formatting
-│       └── pages/            # Dashboard, Products, Inventory, Orders, Customers, Settings
+│       └── pages/            # Dashboard, Products, Inventory, Orders, Shipping, Customers, Settings
 ├── build/                    # App icons and platform build assets
 └── wails.json
 ```

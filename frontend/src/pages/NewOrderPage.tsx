@@ -162,6 +162,14 @@ function ProductSearchPicker({
   )
 }
 
+function StepLabel({ step }: { step: number }) {
+  return (
+    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
+      {t('Step {count}', { count: step })}
+    </p>
+  )
+}
+
 export default function NewOrderPage({
   currency,
   defaultDeliveryFeeCents = 0,
@@ -212,8 +220,10 @@ export default function NewOrderPage({
   const [newCustomerEmail, setNewCustomerEmail] = useState('')
   const [newCustomerNotes, setNewCustomerNotes] = useState('')
   const [addressSelection, setAddressSelection] = useState<OrderAddressSelection>({ mode: 'none' })
-  const [deliveryFeeEnabled, setDeliveryFeeEnabled] = useState(false)
-  const [deliveryFeeInput, setDeliveryFeeInput] = useState('')
+  const [deliveryFeeEnabled, setDeliveryFeeEnabled] = useState(defaultDeliveryFeeCents > 0)
+  const [deliveryFeeInput, setDeliveryFeeInput] = useState(
+    defaultDeliveryFeeCents > 0 ? centsToInput(defaultDeliveryFeeCents) : '',
+  )
   const [notes, setNotes] = useState('')
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()])
   const [localError, setLocalError] = useState('')
@@ -328,8 +338,8 @@ export default function NewOrderPage({
   })
 
   const hasDeliveryAddress = addressSelection.mode !== 'none'
-  const parsedDeliveryFee =
-    hasDeliveryAddress && deliveryFeeEnabled ? parseMoneyToCents(deliveryFeeInput) : 0
+  const chargeDeliveryFee = hasDeliveryAddress && deliveryFeeEnabled
+  const parsedDeliveryFee = chargeDeliveryFee ? parseMoneyToCents(deliveryFeeInput) : 0
   const deliveryFeeCents = parsedDeliveryFee ?? 0
 
   const parsedLines = lines.map((line) => {
@@ -378,16 +388,20 @@ export default function NewOrderPage({
       }
       const addressError = validateOrderAddressSelection(addressSelection, addressFields)
       if (addressError) throw new Error(addressError)
-      if (hasDeliveryAddress && deliveryFeeEnabled && parsedDeliveryFee === null) {
+      if (chargeDeliveryFee && parsedDeliveryFee === null) {
         throw new Error(t('Enter a valid delivery fee with up to 2 decimal places.'))
       }
-      return api.placeOrder({
+      const payload: import('../lib/types').PlaceOrderInput = {
         customerId: customerId === WALK_IN ? '' : customerId,
         notes: notes.trim(),
         lines: parsedLines.map((entry) => ({ sku: entry.variant!.sku, quantity: entry.qty })),
         deliveryAddress: selectionToInput(addressSelection),
         deliveryFeeCents,
-      })
+      }
+      if (chargeDeliveryFee) {
+        payload.shippingMethod = 'fixed'
+      }
+      return api.placeOrder(payload)
     },
     onSuccess: (order) => {
       invalidateOrderData(queryClient)
@@ -488,6 +502,7 @@ export default function NewOrderPage({
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <div>
+                  <StepLabel step={1} />
                   <CardTitle>{t('Customer')}</CardTitle>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {t('Search existing customers or add a new person/business right here.')}
@@ -709,6 +724,7 @@ export default function NewOrderPage({
             <CardHeader>
               <div className="flex items-start justify-between gap-3">
                 <div>
+                  <StepLabel step={2} />
                   <CardTitle>{t('Delivery address')}</CardTitle>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {t('Pick a saved address, add a new one with built-in governorate/city data, or leave empty for pickup.')}
@@ -744,16 +760,6 @@ export default function NewOrderPage({
                   idPrefix="new-order-delivery-fee"
                 />
               )}
-              <Field label={t('Order notes')} htmlFor="order-notes" hint={t('Optional note saved with the order.')}>
-                <Textarea
-                  id="order-notes"
-                  value={notes}
-                  onChange={(event) => setNotes(event.target.value)}
-                  placeholder={t('e.g. Deliver after 5pm')}
-                  maxLength={500}
-                  rows={2}
-                />
-              </Field>
             </CardContent>
           </Card>
 
@@ -761,6 +767,7 @@ export default function NewOrderPage({
             <CardHeader>
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
+                  <StepLabel step={3} />
                   <CardTitle>{t('Items')}</CardTitle>
                   <p className="mt-1 text-sm text-muted-foreground">
                     {t('Search products, choose options and set quantities. Prices and stock come from the catalog.')}
@@ -916,6 +923,30 @@ export default function NewOrderPage({
               )}
             </CardContent>
           </Card>
+
+          <Card>
+            <CardHeader>
+              <div>
+                <StepLabel step={4} />
+                <CardTitle>{t('Notes & review')}</CardTitle>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  {t('Add optional notes, then review the summary before placing the order.')}
+                </p>
+              </div>
+            </CardHeader>
+            <CardContent>
+              <Field label={t('Order notes')} htmlFor="order-notes" hint={t('Optional note saved with the order.')}>
+                <Textarea
+                  id="order-notes"
+                  value={notes}
+                  onChange={(event) => setNotes(event.target.value)}
+                  placeholder={t('e.g. Deliver after 5pm')}
+                  maxLength={500}
+                  rows={2}
+                />
+              </Field>
+            </CardContent>
+          </Card>
         </div>
 
         <aside className="space-y-3 lg:sticky lg:top-8">
@@ -933,7 +964,7 @@ export default function NewOrderPage({
                 <span>
                   {!hasDeliveryAddress
                     ? t('Pickup')
-                    : deliveryFeeEnabled
+                    : chargeDeliveryFee
                       ? parsedDeliveryFee === null
                         ? '—'
                         : formatMoney(deliveryFeeCents, currency)

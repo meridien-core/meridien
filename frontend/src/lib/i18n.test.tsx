@@ -79,6 +79,8 @@ describe('localization', () => {
     setLanguage('ar')
     expect(t('Products')).toBe('المنتجات')
     expect(t('Free')).toBe('مجاني')
+    expect(translate('ar', 'Ship order')).toBe('تجهيز للشحن')
+    expect(translate('ar', 'Mark completed')).toBe('انهاء الطلب')
   })
 
   it('updates rendered UI and document direction when language changes', async () => {

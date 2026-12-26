@@ -195,6 +195,8 @@ function errorCodeToSentinel(code: string | undefined, message: string): string 
     case 'ORDER_LOCKED': return 'order is locked'
     case 'INVALID_SETTINGS': return 'invalid settings'
     case 'INVALID_COUNTRY_PACK': return 'invalid country pack'
+    case 'INVALID_SHIPPING': return 'invalid shipping'
+    case 'INVALID_SHIPPING_DATASET': return 'invalid shipping dataset'
     default: {
       const prefix = message.split(':')[0]?.trim()
       return prefix || message

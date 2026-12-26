@@ -8,6 +8,7 @@ import {
   Settings as SettingsIcon,
   ShoppingCart,
   Sun,
+  Truck,
   Users,
   type LucideIcon,
 } from 'lucide-react'
@@ -16,6 +17,7 @@ import DashboardPage from './pages/DashboardPage'
 import ProductsPage from './pages/ProductsPage'
 import InventoryPage from './pages/InventoryPage'
 import OrdersPage from './pages/OrdersPage'
+import ShippingPage from './pages/ShippingPage'
 import CustomersPage from './pages/CustomersPage'
 import SettingsPage from './pages/SettingsPage'
 import NewOrderPage from './pages/NewOrderPage'
@@ -49,6 +51,7 @@ const NAV_ITEMS: NavItem[] = [
   { key: 'products', label: 'Products', icon: Package, description: 'Catalog & pricing' },
   { key: 'inventory', label: 'Inventory', icon: Boxes, description: 'Stock & ledger' },
   { key: 'orders', label: 'Orders', icon: ShoppingCart, description: 'Checkout & fulfilment' },
+  { key: 'shipping', label: 'Shipping', icon: Truck, description: 'Carrier queue & preparation' },
   { key: 'customers', label: 'Customers', icon: Users, description: 'People & history' },
   { key: 'settings', label: 'Settings', icon: SettingsIcon, description: 'Profile & backups' },
 ]
@@ -314,6 +317,7 @@ export default function App() {
           {page === 'products' && <ProductsPage onNavigate={navigate} />}
           {page === 'inventory' && <InventoryPage onNavigate={navigate} />}
           {page === 'orders' && <OrdersPage onNavigate={navigate} />}
+          {page === 'shipping' && <ShippingPage />}
           {page === 'new-order' && (
             <NewOrderPage
               currency={settings?.currency ?? 'EGP'}
@@ -328,7 +332,7 @@ export default function App() {
 
         {page !== 'new-order' && (
         <nav
-          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-sidebar/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur lg:hidden"
+          className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-6 border-t border-border bg-sidebar/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur lg:hidden"
           aria-label={t('Main navigation')}
         >
           {MOBILE_NAV_ITEMS.map((item) => {

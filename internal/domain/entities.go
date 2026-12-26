@@ -54,18 +54,31 @@ const (
 // Order is a customer order with its line items snapshotted at checkout.
 // DeliveryAddress is an immutable snapshot captured when the address is chosen.
 type Order struct {
-	ID               string
-	CustomerID       string
-	CustomerName     string
-	ItemCount        int
-	TotalCents       int64
-	DeliveryFeeCents int64
-	Status           OrderStatus
-	Notes            string
-	Items            []OrderItem
-	DeliveryAddress  *OrderAddress
-	CreatedAt        time.Time
-	UpdatedAt        time.Time
+	ID                   string
+	CustomerID           string
+	CustomerName         string
+	ItemCount            int
+	TotalCents           int64
+	DeliveryFeeCents     int64
+	Status               OrderStatus
+	Notes                string
+	ShippingMethod       string
+	ShippingProviderCode string
+	ShippingProviderName string
+	ShippingRegionID     string
+	ShippingRegionName   string
+	ShippingRegionNameAr string
+	ShippingZoneID       string
+	ShippingZoneName     string
+	ShippingZoneNameAr   string
+	ShippingAreaID       string
+	ShippingAreaName     string
+	ShippingAreaNameAr   string
+	Items                []OrderItem
+	DeliveryAddress      *OrderAddress
+	Shipment             *OrderShipment
+	CreatedAt            time.Time
+	UpdatedAt            time.Time
 }
 
 // OrderAddressAttribute is one custom address field value frozen onto an order.
@@ -132,11 +145,23 @@ type OrderItemUpdate struct {
 // PlaceOrderCommand is the intent passed into the order placement use case.
 // Callers submit only SKU and quantity; the catalog resolves all pricing.
 type PlaceOrderCommand struct {
-	CustomerID       string
-	Notes            string
-	Lines            []OrderLine
-	DeliveryAddress  *OrderAddressRequest
-	DeliveryFeeCents int64
+	CustomerID           string
+	Notes                string
+	Lines                []OrderLine
+	DeliveryAddress      *OrderAddressRequest
+	DeliveryFeeCents     int64
+	ShippingMethod       string
+	ShippingProviderCode string
+	ShippingProviderName string
+	ShippingRegionID     string
+	ShippingRegionName   string
+	ShippingRegionNameAr string
+	ShippingZoneID       string
+	ShippingZoneName     string
+	ShippingZoneNameAr   string
+	ShippingAreaID       string
+	ShippingAreaName     string
+	ShippingAreaNameAr   string
 }
 
 // OrderLine is a requested product and quantity.

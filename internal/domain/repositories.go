@@ -29,6 +29,7 @@ type OrderRepository interface {
 	SetCustomer(ctx context.Context, orderID, customerID string) (*Order, error)
 	SetAddress(ctx context.Context, orderID string, req *OrderAddressRequest) (*Order, error)
 	SetDeliveryFee(ctx context.Context, orderID string, feeCents int64) (*Order, error)
+	SetShipment(ctx context.Context, shipment *OrderShipment) (*Order, error)
 }
 
 type CustomerRepository interface {

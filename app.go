@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
 	"time"
 
 	"github.com/meridien-engine/meridien-desktop/internal/analytics"
@@ -15,6 +16,7 @@ import (
 	"github.com/meridien-engine/meridien-desktop/internal/erp"
 	"github.com/meridien-engine/meridien-desktop/internal/export"
 	"github.com/meridien-engine/meridien-desktop/internal/inventory"
+	shippingpkg "github.com/meridien-engine/meridien-desktop/internal/shipping"
 	"github.com/meridien-engine/meridien-desktop/internal/store"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
@@ -32,6 +34,7 @@ type App struct {
 	analytics *analytics.Service
 	settings  domain.SettingsRepository
 	countries *store.CountryPackRepository
+	shipping  *shippingpkg.Service
 }
 
 // NewApp opens the local SQLite database and wires the service layer.
@@ -52,15 +55,25 @@ func NewApp() (*App, error) {
 	addressFieldRepo := store.NewAddressFieldRepository(st)
 	analyticsRepo := store.NewAnalyticsRepository(st)
 	settingsRepo := store.NewSettingsRepository(st)
+	countryRepo := store.NewCountryPackRepository(st)
+	shippingRepo := store.NewShippingRepository(st)
+	shippingSvc := shippingpkg.NewService(shippingRepo, countryRepo)
+	if err := shippingSvc.EnsureBuiltinDatasets(context.Background()); err != nil {
+		_ = st.Close()
+		return nil, fmt.Errorf("seed built-in shipping datasets: %w", err)
+	}
+	erpSvc := erp.NewService(productRepo, orderRepo)
+	erpSvc.SetShippingResolver(shippingSvc)
 
 	return &App{
 		store:     st,
-		erp:       erp.NewService(productRepo, orderRepo),
+		erp:       erpSvc,
 		inventory: inventory.NewService(inventoryRepo),
 		customers: customer.NewService(customerRepo, addressFieldRepo),
 		analytics: analytics.NewService(analyticsRepo),
 		settings:  settingsRepo,
-		countries: store.NewCountryPackRepository(st),
+		countries: countryRepo,
+		shipping:  shippingSvc,
 	}, nil
 }
 
@@ -291,11 +304,16 @@ func (a *App) PlaceOrder(input dto.PlaceOrderInput) (dto.OrderDTO, error) {
 		lines = append(lines, domain.OrderLine{SKU: line.SKU, Quantity: line.Quantity})
 	}
 	order, err := a.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
-		CustomerID:       input.CustomerID,
-		Notes:            input.Notes,
-		Lines:            lines,
-		DeliveryAddress:  dto.OrderAddressRequestFromInput(input.DeliveryAddress),
-		DeliveryFeeCents: input.DeliveryFeeCents,
+		CustomerID:           input.CustomerID,
+		Notes:                input.Notes,
+		Lines:                lines,
+		DeliveryAddress:      dto.OrderAddressRequestFromInput(input.DeliveryAddress),
+		DeliveryFeeCents:     input.DeliveryFeeCents,
+		ShippingMethod:       input.ShippingMethod,
+		ShippingProviderCode: input.ShippingProviderCode,
+		ShippingRegionID:     input.ShippingRegionID,
+		ShippingZoneID:       input.ShippingZoneID,
+		ShippingAreaID:       input.ShippingAreaID,
 	})
 	if err != nil {
 		return dto.OrderDTO{}, domain.Encode(err)
@@ -706,6 +724,196 @@ func (a *App) ExportOrdersCSV(language string) (string, error) {
 
 func (a *App) GetAppVersion() string {
 	return appVersion
+}
+
+// ─── Shipping ────────────────────────────────────────────────────────────────
+
+func (a *App) ListShippingProviders() ([]dto.ShippingProviderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	providers, err := a.shipping.ListProviders(ctx)
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	return dto.ShippingProvidersFromDomain(providers), nil
+}
+
+func (a *App) CreateShippingProvider(input dto.ShippingProviderInput) (dto.ShippingProviderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingProviderDTO{}, domain.Encode(err)
+	}
+	provider, err := a.shipping.CreateProvider(ctx, input.NameEn, input.NameAr)
+	if err != nil {
+		return dto.ShippingProviderDTO{}, domain.Encode(err)
+	}
+	return dto.ShippingProviderFromDomain(*provider), nil
+}
+
+func (a *App) UpdateShippingProvider(input dto.UpdateShippingProviderInput) (dto.ShippingProviderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingProviderDTO{}, domain.Encode(err)
+	}
+	provider, err := a.shipping.UpdateProvider(ctx, input.Code, input.NameEn, input.NameAr, input.IsActive, input.DefaultPriceCents)
+	if err != nil {
+		return dto.ShippingProviderDTO{}, domain.Encode(err)
+	}
+	return dto.ShippingProviderFromDomain(*provider), nil
+}
+
+func (a *App) SetDefaultShippingProvider(code string) error {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return domain.Encode(err)
+	}
+	return domain.Encode(a.shipping.SetDefaultProvider(ctx, code))
+}
+
+func (a *App) ImportShippingDataset(providerCode, data string) (dto.ShippingDatasetDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingDatasetDTO{}, domain.Encode(err)
+	}
+	dataset, err := a.shipping.ImportDataset(ctx, providerCode, []byte(data))
+	if err != nil {
+		return dto.ShippingDatasetDTO{}, domain.Encode(err)
+	}
+	return *dto.ShippingDatasetFromDomain(dataset), nil
+}
+
+func (a *App) ResetShippingDataset(providerCode string) error {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return domain.Encode(err)
+	}
+	return domain.Encode(a.shipping.ResetDataset(ctx, providerCode))
+}
+
+func (a *App) ListShippingRegions(providerCode string) ([]dto.ShippingRegionDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	regions, err := a.shipping.ListRegions(ctx, providerCode)
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	return dto.ShippingRegionsFromDomain(regions), nil
+}
+
+func (a *App) ListShippingZones(providerCode, regionID string) ([]dto.ShippingZoneDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	zones, err := a.shipping.ListZones(ctx, providerCode, regionID)
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	return dto.ShippingZonesFromDomain(zones), nil
+}
+
+func (a *App) ListShippingAreas(providerCode, zoneID string) ([]dto.ShippingAreaDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	areas, err := a.shipping.ListAreas(ctx, providerCode, zoneID)
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	return dto.ShippingAreasFromDomain(areas), nil
+}
+
+func (a *App) SetShippingZonePrice(input dto.ShippingZonePriceInput) (dto.ShippingZoneDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingZoneDTO{}, domain.Encode(err)
+	}
+	zone, err := a.shipping.SetZonePrice(ctx, input.ProviderCode, input.RegionID, input.ZoneID, input.PriceCents)
+	if err != nil {
+		return dto.ShippingZoneDTO{}, domain.Encode(err)
+	}
+	return dto.ShippingZoneFromDomain(*zone), nil
+}
+
+func (a *App) ClearShippingZonePrice(input dto.ShippingZonePriceInput) (dto.ShippingZoneDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingZoneDTO{}, domain.Encode(err)
+	}
+	zone, err := a.shipping.ClearZonePrice(ctx, input.ProviderCode, input.RegionID, input.ZoneID)
+	if err != nil {
+		return dto.ShippingZoneDTO{}, domain.Encode(err)
+	}
+	return dto.ShippingZoneFromDomain(*zone), nil
+}
+
+// ResolveShippingAddress previews how an order address maps to a carrier's
+// frozen destination hierarchy. It never changes stored data or calls a live
+// carrier API.
+func (a *App) ResolveShippingAddress(providerCode string, location dto.AddressLocationDTO) (dto.ShippingAddressResolutionDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingAddressResolutionDTO{}, domain.Encode(err)
+	}
+	resolution, err := a.shipping.ResolveAddress(ctx, providerCode, dto.AddressLocationFromInput(location))
+	if err != nil {
+		return dto.ShippingAddressResolutionDTO{}, domain.Encode(err)
+	}
+	return dto.ShippingAddressResolutionFromDomain(resolution), nil
+}
+
+func (a *App) ShipOrder(orderID string, input dto.ShipOrderInput) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	order, err := a.erp.GetOrder(ctx, orderID)
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	dest, err := a.shipping.ResolveDestination(ctx, input.ProviderCode, input.RegionID, input.ZoneID, input.AreaID)
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	address := order.DeliveryAddress
+	if input.Address != nil {
+		chosen := dto.OrderAddressFromDTO(*input.Address)
+		chosen.Label = strings.TrimSpace(chosen.Label)
+		chosen.Line1 = strings.TrimSpace(chosen.Line1)
+		chosen.Line2 = strings.TrimSpace(chosen.Line2)
+		chosen.Location.PostalCode = strings.TrimSpace(chosen.Location.PostalCode)
+		address = &chosen
+	}
+	if address == nil || strings.TrimSpace(address.Line1) == "" {
+		return dto.OrderDTO{}, domain.Encode(fmt.Errorf("%w: shipping requires a delivery address", domain.ErrInvalidShipping))
+	}
+	shipment := &domain.OrderShipment{
+		OrderID:      order.ID,
+		ProviderCode: dest.ProviderCode,
+		ProviderName: dest.ProviderName,
+		Status:       "created",
+		RegionID:     dest.RegionID,
+		RegionName:   dest.RegionName,
+		RegionNameAr: dest.RegionNameAr,
+		ZoneID:       dest.ZoneID,
+		ZoneName:     dest.ZoneName,
+		ZoneNameAr:   dest.ZoneNameAr,
+		AreaID:       dest.AreaID,
+		AreaName:     dest.AreaName,
+		AreaNameAr:   dest.AreaNameAr,
+		CostCents:    dest.PriceCents,
+		Address:      *address,
+	}
+	updated, err := a.erp.ShipOrder(ctx, shipment)
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	return dto.OrderFromDomain(*updated), nil
 }
 
 // ─── Country address data ───────────────────────────────────────────────────

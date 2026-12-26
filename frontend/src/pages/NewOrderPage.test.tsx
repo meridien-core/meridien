@@ -217,6 +217,98 @@ describe('NewOrderPage', () => {
     expect(fee).toHaveValue('32.50')
   })
 
+  it('offers only free/fixed customer-facing delivery fees with no carrier setup', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <NewOrderPage
+        currency="EGP"
+        defaultDeliveryFeeCents={3250}
+        onBack={() => {}}
+        onPlaced={() => {}}
+      />,
+    )
+    await screen.findByText(/Build the whole order on one page/i)
+    expect(screen.queryByText('Standard')).not.toBeInTheDocument()
+    expect(screen.queryByLabelText(/Shipping company/i)).not.toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: /New address/i }))
+    await user.click(await screen.findByLabelText(/Governorate/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
+    await user.click(screen.getByLabelText(/City/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
+    await user.type(screen.getByLabelText(/Address line 1/), '5 Nile St')
+
+    expect(await screen.findByLabelText('Delivery fee (EGP)')).toHaveValue('32.50')
+    expect(screen.getByRole('button', { name: 'Add fee' })).toHaveAttribute('aria-pressed', 'true')
+
+    await user.click(screen.getByLabelText('Search products for line 1'))
+    await user.type(screen.getByLabelText('Search products for line 1'), 'wid')
+    await user.click(await screen.findByRole('option', { name: /Widget/ }))
+    await user.click(screen.getAllByRole('button', { name: 'Place order' })[0])
+
+    await waitFor(() => {
+      expect(mockedApi.placeOrder).toHaveBeenCalledWith({
+        customerId: '',
+        notes: '',
+        lines: [{ sku: 'WID-1', quantity: 1 }],
+        deliveryAddress: {
+          addressId: '',
+          label: '',
+          line1: '5 Nile St',
+          line2: '',
+          location: {
+            ...emptyLocation('EG'),
+            countryName: 'Egypt',
+            countryNameAr: 'مصر',
+            governorateId: 'EG-C',
+            governorateName: 'Cairo',
+            governorateNameAr: 'القاهرة',
+            cityId: 'EG-C-city',
+            cityName: 'Cairo',
+            cityNameAr: 'القاهرة',
+            postalCode: '',
+          },
+          attributes: {},
+        },
+        deliveryFeeCents: 3250,
+        shippingMethod: 'fixed',
+      })
+    })
+  })
+
+  it('submits a free delivery fee without carrier fields', async () => {
+    const user = userEvent.setup()
+    mockedApi.placeOrder.mockClear()
+    renderWithProviders(
+      <NewOrderPage currency="EGP" onBack={() => {}} onPlaced={() => {}} />,
+    )
+    await screen.findByText(/Build the whole order on one page/i)
+
+    await user.click(screen.getByRole('button', { name: /New address/i }))
+    await user.click(await screen.findByLabelText(/Governorate/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
+    await user.click(screen.getByLabelText(/City/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
+    await user.type(screen.getByLabelText(/Address line 1/), '5 Nile St')
+
+    await user.click(screen.getByRole('button', { name: 'Free' }))
+    await user.click(screen.getByLabelText('Search products for line 1'))
+    await user.type(screen.getByLabelText('Search products for line 1'), 'wid')
+    await user.click(await screen.findByRole('option', { name: /Widget/ }))
+    await user.click(screen.getAllByRole('button', { name: 'Place order' })[0])
+
+    await waitFor(() => {
+      const payload = mockedApi.placeOrder.mock.calls.at(-1)?.[0]
+      expect(payload).toMatchObject({
+        customerId: '',
+        lines: [{ sku: 'WID-1', quantity: 1 }],
+        deliveryFeeCents: 0,
+      })
+      expect(payload).not.toHaveProperty('shippingMethod')
+      expect(payload).not.toHaveProperty('shippingProviderCode')
+    })
+  })
+
   it('searches an existing customer and submits a new geographic delivery address', async () => {
     const user = userEvent.setup()
     const onPlaced = vi.fn()

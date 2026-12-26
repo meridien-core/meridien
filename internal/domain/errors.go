@@ -46,6 +46,13 @@ var (
 	// ErrInvalidCountryPack is returned for malformed or unsupported imported
 	// country address-data packs.
 	ErrInvalidCountryPack = errors.New("invalid country pack")
+
+	// ErrInvalidShipping is returned for invalid shipping provider or
+	// destination input.
+	ErrInvalidShipping = errors.New("invalid shipping")
+
+	// ErrInvalidShippingDataset is returned for malformed carrier zoning data.
+	ErrInvalidShippingDataset = errors.New("invalid shipping dataset")
 )
 
 // UserError is a wire-encoded error carrying a stable code and English message.
@@ -78,6 +85,8 @@ var errorCodes = []struct {
 	{ErrOrderLocked, "ORDER_LOCKED"},
 	{ErrInvalidSettings, "INVALID_SETTINGS"},
 	{ErrInvalidCountryPack, "INVALID_COUNTRY_PACK"},
+	{ErrInvalidShipping, "INVALID_SHIPPING"},
+	{ErrInvalidShippingDataset, "INVALID_SHIPPING_DATASET"},
 }
 
 func codeForError(err error) string {

@@ -1,5 +1,6 @@
 import { getLanguage } from './i18n'
 import type {
+  AddressLocation,
   CountryPack,
   CountrySummary,
   CreateProductInput,
@@ -17,6 +18,16 @@ import type {
   Product,
   RevenuePoint,
   Settings,
+  ShipOrderInput,
+  ShippingAddressResolution,
+  ShippingArea,
+  ShippingDataset,
+  ShippingProvider,
+  ShippingProviderInput,
+  ShippingRegion,
+  ShippingZone,
+  ShippingZonePriceInput,
+  UpdateShippingProviderInput,
   AddressFieldDefinition,
   AddressFieldInput,
   StockMovement,
@@ -87,6 +98,31 @@ export const api = {
     call<Order>('UpdateOrderDeliveryFee', id, deliveryFeeCents),
   listOrdersByCustomer: (customerId: string) =>
     call<Order[]>('ListOrdersByCustomer', customerId),
+  shipOrder: (id: string, input: ShipOrderInput) => call<Order>('ShipOrder', id, input),
+
+  listShippingProviders: () => call<ShippingProvider[]>('ListShippingProviders'),
+  createShippingProvider: (input: ShippingProviderInput) =>
+    call<ShippingProvider>('CreateShippingProvider', input),
+  updateShippingProvider: (input: UpdateShippingProviderInput) =>
+    call<ShippingProvider>('UpdateShippingProvider', input),
+  setDefaultShippingProvider: (code: string) =>
+    call<void>('SetDefaultShippingProvider', code),
+  importShippingDataset: (providerCode: string, data: string) =>
+    call<ShippingDataset>('ImportShippingDataset', providerCode, data),
+  resetShippingDataset: (providerCode: string) =>
+    call<void>('ResetShippingDataset', providerCode),
+  listShippingRegions: (providerCode: string) =>
+    call<ShippingRegion[]>('ListShippingRegions', providerCode),
+  listShippingZones: (providerCode: string, regionId: string) =>
+    call<ShippingZone[]>('ListShippingZones', providerCode, regionId),
+  listShippingAreas: (providerCode: string, zoneId: string) =>
+    call<ShippingArea[]>('ListShippingAreas', providerCode, zoneId),
+  resolveShippingAddress: (providerCode: string, location: AddressLocation) =>
+    call<ShippingAddressResolution>('ResolveShippingAddress', providerCode, location),
+  setShippingZonePrice: (input: ShippingZonePriceInput) =>
+    call<ShippingZone>('SetShippingZonePrice', input),
+  clearShippingZonePrice: (input: ShippingZonePriceInput) =>
+    call<ShippingZone>('ClearShippingZonePrice', input),
 
   listCustomers: (query = '') => call<Customer[]>('ListCustomers', query),
   createCustomer: (input: CustomerInput) => call<Customer>('CreateCustomer', input),

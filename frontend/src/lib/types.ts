@@ -3,6 +3,7 @@ export type PageKey =
   | 'products'
   | 'inventory'
   | 'orders'
+  | 'shipping'
   | 'customers'
   | 'settings'
   | 'new-order'
@@ -130,6 +131,27 @@ export interface OrderAddressInput {
   attributes: Record<string, string>
 }
 
+export interface OrderShipment {
+  id: string
+  orderId: string
+  providerCode: string
+  providerName: string
+  status: string
+  regionId: string
+  regionName: string
+  regionNameAr: string
+  zoneId: string
+  zoneName: string
+  zoneNameAr: string
+  areaId: string
+  areaName: string
+  areaNameAr: string
+  costCents: number
+  address: OrderAddress
+  createdAt: string
+  updatedAt: string
+}
+
 export interface Order {
   id: string
   customerId: string
@@ -137,12 +159,129 @@ export interface Order {
   itemCount: number
   totalCents: number
   deliveryFeeCents: number
+  shippingMethod?: '' | 'free' | 'fixed' | 'standard'
+  shippingProviderCode?: string
+  shippingProviderName?: string
+  shippingRegionId?: string
+  shippingRegionName?: string
+  shippingRegionNameAr?: string
+  shippingZoneId?: string
+  shippingZoneName?: string
+  shippingZoneNameAr?: string
+  shippingAreaId?: string
+  shippingAreaName?: string
+  shippingAreaNameAr?: string
   status: OrderStatus
   notes: string
   items: OrderItem[]
   deliveryAddress: OrderAddress | null
+  shipment?: OrderShipment | null
   createdAt: string
   updatedAt: string
+}
+
+export interface ShippingDataset {
+  providerCode: string
+  version: string
+  kind: string
+  partial: boolean
+  isBuiltin: boolean
+  sourceJson: string
+  licenseNote: string
+  regionCount: number
+  cityCount: number
+  areaCount: number
+  importedAt: string
+}
+
+export interface ShippingProvider {
+  code: string
+  nameEn: string
+  nameAr: string
+  isActive: boolean
+  isBuiltin: boolean
+  useDefaultMap: boolean
+  defaultPriceCents: number
+  isDefault: boolean
+  dataset: ShippingDataset | null
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ShippingProviderInput {
+  nameEn: string
+  nameAr: string
+}
+
+export interface UpdateShippingProviderInput {
+  code: string
+  nameEn: string
+  nameAr: string
+  isActive: boolean
+  defaultPriceCents: number
+}
+
+export interface ShippingRegion {
+  id: string
+  nameEn: string
+  nameAr: string
+  zoneCount: number
+  areaCount: number
+}
+
+export interface ShippingZone {
+  id: string
+  regionId: string
+  nameEn: string
+  nameAr: string
+  areaCount: number
+  defaultPriceCents: number
+  priceCents: number
+  hasOverride: boolean
+}
+
+export interface ShippingArea {
+  id: string
+  zoneId: string
+  nameEn: string
+  nameAr: string
+  pickupAvailable: boolean | null
+  dropoffAvailable: boolean | null
+}
+
+export interface ShippingZonePriceInput {
+  providerCode: string
+  regionId: string
+  zoneId: string
+  priceCents: number
+}
+
+export interface ShippingAddressResolution {
+  providerCode: string
+  providerName: string
+  providerNameAr: string
+  regionId: string
+  regionName: string
+  regionNameAr: string
+  regionMatched: boolean
+  zoneId: string
+  zoneName: string
+  zoneNameAr: string
+  zoneMatched: boolean
+  areaId: string
+  areaName: string
+  areaNameAr: string
+  areaMatched: boolean
+  priceCents: number
+  hasPrice: boolean
+}
+
+export interface ShipOrderInput {
+  providerCode: string
+  regionId: string
+  zoneId: string
+  areaId: string
+  address: OrderAddress
 }
 
 export interface OrderPage {
@@ -161,12 +300,19 @@ export interface OrderItemInput {
   quantity: number
 }
 
+export type ShippingMethod = 'free' | 'fixed' | 'standard'
+
 export interface PlaceOrderInput {
   customerId: string
   notes: string
   lines: OrderLineInput[]
   deliveryAddress: OrderAddressInput | null
   deliveryFeeCents: number
+  shippingMethod?: ShippingMethod
+  shippingProviderCode?: string
+  shippingRegionId?: string
+  shippingZoneId?: string
+  shippingAreaId?: string
 }
 
 export type CustomerType = 'individual' | 'business'

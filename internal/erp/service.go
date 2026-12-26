@@ -13,14 +13,26 @@ import (
 
 const maxLineQuantity = 1_000_000
 
+// ShippingResolver validates a carrier/commercial-zone destination and returns
+// its frozen names plus effective user-owned zone price.
+type ShippingResolver interface {
+	ResolveDestination(ctx context.Context, providerCode, regionExternalID, zoneExternalID, areaExternalID string) (*domain.ResolvedShippingDestination, error)
+}
+
 // Service orchestrates catalog and order use cases.
 type Service struct {
 	products domain.ProductRepository
 	orders   domain.OrderRepository
+	shipping ShippingResolver
 }
 
 func NewService(products domain.ProductRepository, orders domain.OrderRepository) *Service {
 	return &Service{products: products, orders: orders}
+}
+
+// SetShippingResolver wires shipping destination pricing into order placement.
+func (s *Service) SetShippingResolver(resolver ShippingResolver) {
+	s.shipping = resolver
 }
 
 // ─── Products ────────────────────────────────────────────────────────────────
@@ -284,6 +296,73 @@ func (s *Service) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderCommand) 
 	if cmd.DeliveryFeeCents < 0 {
 		return nil, fmt.Errorf("%w: delivery fee cannot be negative", domain.ErrInvalidOrder)
 	}
+
+	method := strings.ToLower(strings.TrimSpace(cmd.ShippingMethod))
+	if method == "" {
+		if cmd.DeliveryFeeCents > 0 {
+			method = domain.ShippingMethodFixed
+		} else {
+			method = domain.ShippingMethodFree
+		}
+	}
+	switch method {
+	case domain.ShippingMethodFree:
+		cmd.DeliveryFeeCents = 0
+		cmd.ShippingProviderCode = ""
+		cmd.ShippingProviderName = ""
+		cmd.ShippingRegionID = ""
+		cmd.ShippingRegionName = ""
+		cmd.ShippingRegionNameAr = ""
+		cmd.ShippingZoneID = ""
+		cmd.ShippingZoneName = ""
+		cmd.ShippingZoneNameAr = ""
+		cmd.ShippingAreaID = ""
+		cmd.ShippingAreaName = ""
+		cmd.ShippingAreaNameAr = ""
+	case domain.ShippingMethodFixed:
+		cmd.ShippingProviderCode = ""
+		cmd.ShippingProviderName = ""
+		cmd.ShippingRegionID = ""
+		cmd.ShippingRegionName = ""
+		cmd.ShippingRegionNameAr = ""
+		cmd.ShippingZoneID = ""
+		cmd.ShippingZoneName = ""
+		cmd.ShippingZoneNameAr = ""
+		cmd.ShippingAreaID = ""
+		cmd.ShippingAreaName = ""
+		cmd.ShippingAreaNameAr = ""
+	case domain.ShippingMethodStandard:
+		if cmd.DeliveryAddress == nil {
+			return nil, fmt.Errorf("%w: standard shipping requires a delivery address", domain.ErrInvalidOrder)
+		}
+		if s.shipping == nil {
+			return nil, fmt.Errorf("%w: shipping configuration is not available", domain.ErrInvalidShipping)
+		}
+		dest, err := s.shipping.ResolveDestination(ctx,
+			strings.TrimSpace(cmd.ShippingProviderCode),
+			strings.TrimSpace(cmd.ShippingRegionID),
+			strings.TrimSpace(cmd.ShippingZoneID),
+			strings.TrimSpace(cmd.ShippingAreaID),
+		)
+		if err != nil {
+			return nil, err
+		}
+		cmd.DeliveryFeeCents = dest.PriceCents
+		cmd.ShippingProviderCode = dest.ProviderCode
+		cmd.ShippingProviderName = dest.ProviderName
+		cmd.ShippingRegionID = dest.RegionID
+		cmd.ShippingRegionName = dest.RegionName
+		cmd.ShippingRegionNameAr = dest.RegionNameAr
+		cmd.ShippingZoneID = dest.ZoneID
+		cmd.ShippingZoneName = dest.ZoneName
+		cmd.ShippingZoneNameAr = dest.ZoneNameAr
+		cmd.ShippingAreaID = dest.AreaID
+		cmd.ShippingAreaName = dest.AreaName
+		cmd.ShippingAreaNameAr = dest.AreaNameAr
+	default:
+		return nil, fmt.Errorf("%w: unknown shipping method %q", domain.ErrInvalidOrder, method)
+	}
+	cmd.ShippingMethod = method
 	if cmd.DeliveryFeeCents > 0 && cmd.DeliveryAddress == nil {
 		return nil, fmt.Errorf("%w: delivery fee requires a delivery address", domain.ErrInvalidOrder)
 	}
@@ -381,6 +460,20 @@ func (s *Service) UpdateOrderAddress(ctx context.Context, id string, req *domain
 		return nil, domain.ErrNotFound
 	}
 	return s.orders.SetAddress(ctx, strings.TrimSpace(id), req)
+}
+
+// ShipOrder freezes the selected carrier destination and address snapshot on
+// the order. It does not change the customer-facing delivery fee or order
+// accounting; those remain separate from carrier shipment assignment.
+func (s *Service) ShipOrder(ctx context.Context, shipment *domain.OrderShipment) (*domain.Order, error) {
+	if shipment == nil {
+		return nil, fmt.Errorf("%w: shipment is required", domain.ErrInvalidShipping)
+	}
+	shipment.OrderID = strings.TrimSpace(shipment.OrderID)
+	if shipment.OrderID == "" {
+		return nil, fmt.Errorf("%w: order id is required", domain.ErrInvalidShipping)
+	}
+	return s.orders.SetShipment(ctx, shipment)
 }
 
 // UpdateOrderDeliveryFee changes the fee on a pending order that has a

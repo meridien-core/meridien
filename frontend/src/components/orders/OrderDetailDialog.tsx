@@ -14,6 +14,7 @@ import {
 import { useMemo, useState } from 'react'
 import { api } from '../../lib/api'
 import { invalidateOrderData } from '../../lib/invalidate'
+import { formatUnknownError, t } from '../../lib/i18n'
 import type { Order, OrderItemInput, OrderItemOption, Product } from '../../lib/types'
 import {
   centsToInput,
@@ -125,15 +126,15 @@ export function OrderDetailDialog({
       invalidateOrderData(queryClient)
       void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
       toast({
-        title: 'Customer updated',
+        title: t('Customer updated'),
         description: updated.customerId
-          ? `Order #${shortId(updated.id)} is now linked to ${updated.customerName}.`
-          : `Order #${shortId(updated.id)} is now a walk-in order.`,
+          ? t('Order #{id} is now linked to {name}.', { id: shortId(updated.id), name: updated.customerName })
+          : t('Order #{id} is now a walk-in order.', { id: shortId(updated.id) }),
         variant: 'success',
       })
     },
     onError: (error) => {
-      toast({ title: 'Could not update customer', description: (error as Error).message, variant: 'error' })
+      toast({ title: t('Could not update customer'), description: formatUnknownError(error), variant: 'error' })
     },
   })
 
@@ -150,15 +151,15 @@ export function OrderDetailDialog({
       setFeeEditing(false)
       setAddressError('')
       toast({
-        title: updated.deliveryAddress ? 'Delivery address updated' : 'Delivery address removed',
+        title: updated.deliveryAddress ? t('Delivery address updated') : t('Delivery address removed'),
         description: updated.deliveryAddress
-          ? `Order #${shortId(updated.id)} will be delivered to ${updated.deliveryAddress.line1}.`
-          : `Order #${shortId(updated.id)} is now marked for pickup.`,
+          ? t('Order #{id} will be delivered to {line}.', { id: shortId(updated.id), line: updated.deliveryAddress.line1 })
+          : t('Order #{id} is now marked for pickup.', { id: shortId(updated.id) }),
         variant: 'success',
       })
     },
     onError: (error) => {
-      toast({ title: 'Could not update address', description: (error as Error).message, variant: 'error' })
+      toast({ title: t('Could not update address'), description: formatUnknownError(error), variant: 'error' })
     },
   })
 
@@ -171,16 +172,16 @@ export function OrderDetailDialog({
       setFeeEditing(false)
       setFeeError('')
       toast({
-        title: updated.deliveryFeeCents > 0 ? 'Delivery fee updated' : 'Delivery set to free',
+        title: updated.deliveryFeeCents > 0 ? t('Delivery fee updated') : t('Delivery set to free'),
         description:
           updated.deliveryFeeCents > 0
-            ? `Order #${shortId(updated.id)} has a delivery fee of ${formatMoney(updated.deliveryFeeCents, currency)}.`
-            : `Order #${shortId(updated.id)} now has free delivery.`,
+            ? t('Order #{id} has a delivery fee of {fee}.', { id: shortId(updated.id), fee: formatMoney(updated.deliveryFeeCents, currency) })
+            : t('Order #{id} now has free delivery.', { id: shortId(updated.id) }),
         variant: 'success',
       })
     },
     onError: (error) => {
-      toast({ title: 'Could not update delivery fee', description: (error as Error).message, variant: 'error' })
+      toast({ title: t('Could not update delivery fee'), description: formatUnknownError(error), variant: 'error' })
     },
   })
 
@@ -193,15 +194,15 @@ export function OrderDetailDialog({
       setItemEditing(false)
       setItemError('')
       toast({
-        title: 'Order items updated',
-        description: `Order #${shortId(updated.id)} now has ${updated.itemCount} item${
-          updated.itemCount === 1 ? '' : 's'
-        } · ${formatMoney(updated.totalCents, currency)}. Stock changes were logged.`,
+        title: t('Order items updated'),
+        description: updated.itemCount === 1
+          ? t('Order #{id} now has {count} item · {total}. Stock changes were logged.', { id: shortId(updated.id), count: updated.itemCount, total: formatMoney(updated.totalCents, currency) })
+          : t('Order #{id} now has {count} items · {total}. Stock changes were logged.', { id: shortId(updated.id), count: updated.itemCount, total: formatMoney(updated.totalCents, currency) }),
         variant: 'success',
       })
     },
     onError: (error) => {
-      setItemError((error as Error).message)
+      setItemError(formatUnknownError(error))
     },
   })
 
@@ -210,18 +211,18 @@ export function OrderDetailDialog({
     onSuccess: (order) => {
       invalidateOrderData(queryClient)
       toast({
-        title: order.status === 'completed' ? 'Order completed' : 'Order cancelled',
+        title: order.status === 'completed' ? t('Order completed') : t('Order cancelled'),
         description:
           order.status === 'completed'
-            ? `Order #${shortId(order.id)} was marked as completed.`
-            : `Order #${shortId(order.id)} was cancelled and stock was restored.`,
+            ? t('Order #{id} was marked as completed.', { id: shortId(order.id) })
+            : t('Order #{id} was cancelled and stock was restored.', { id: shortId(order.id) }),
         variant: 'success',
       })
       setConfirmCancel(false)
       void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
     },
     onError: (error) => {
-      toast({ title: 'Could not update order', description: (error as Error).message, variant: 'error' })
+      toast({ title: t('Could not update order'), description: formatUnknownError(error), variant: 'error' })
     },
   })
 
@@ -292,7 +293,7 @@ export function OrderDetailDialog({
     if (feeEnabled) {
       const cents = parseMoneyToCents(feeInput)
       if (cents === null) {
-        setFeeError('Enter a valid delivery fee with up to 2 decimal places.')
+        setFeeError(t('Enter a valid delivery fee with up to 2 decimal places.'))
         return
       }
       setFeeError('')
@@ -352,14 +353,14 @@ export function OrderDetailDialog({
 
   function saveItems() {
     if (itemLines.length === 0) {
-      setItemError('An order needs at least one line item.')
+      setItemError(t('An order needs at least one line item.'))
       return
     }
     const payload: OrderItemInput[] = []
     for (const [index, line] of itemLines.entries()) {
       const raw = line.quantity.trim()
       if (!/^\d+$/.test(raw) || Number(raw) <= 0) {
-        setItemError(`Enter a positive whole quantity for line ${index + 1}.`)
+        setItemError(t('Enter a positive whole quantity for line {count}.', { count: index + 1 }))
         return
       }
       const quantity = Number(raw)
@@ -370,24 +371,25 @@ export function OrderDetailDialog({
       const product = line.productId ? productByID.get(line.productId) : undefined
       const variant = resolveVariant(product, line.selections)
       if (!product) {
-        setItemError(`Select a product for line ${index + 1}.`)
+        setItemError(t('Select a product for line {count}.', { count: index + 1 }))
         return
       }
       if (!variant) {
-        setItemError(`Select all options for ${product.name}.`)
+        setItemError(t('Select all options for {name}.', { name: product.name }))
         return
       }
       if (variant.stockQty <= 0) {
         setItemError(
-          `${product.name}${variant.label ? ` — ${variant.label}` : ''} is out of stock.`,
+          t('{label} is out of stock.', { label: `${product.name}${variant.label ? ` — ${variant.label}` : ''}` }),
         )
         return
       }
       if (quantity > variant.stockQty) {
+        const stockName = `${product.name}${variant.label ? ` (${variant.label})` : ''}`
         setItemError(
-          `Only ${variant.stockQty} unit${variant.stockQty === 1 ? '' : 's'} of ${product.name}${
-            variant.label ? ` (${variant.label})` : ''
-          } are in stock.`,
+          variant.stockQty === 1
+            ? t('Only {count} unit of {name} are in stock.', { count: variant.stockQty, name: stockName })
+            : t('Only {count} units of {name} are in stock.', { count: variant.stockQty, name: stockName }),
         )
         return
       }
@@ -398,24 +400,24 @@ export function OrderDetailDialog({
   }
 
   const itemErrorMessage =
-    itemError || (itemMutation.isError ? (itemMutation.error as Error).message : '')
+    itemError || (itemMutation.isError ? formatUnknownError(itemMutation.error) : '')
 
   return (
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2">
-            <DialogTitle>Order #{shortId(order?.id ?? orderId)}</DialogTitle>
+            <DialogTitle>{t('Order #{id}', { id: shortId(order?.id ?? orderId) })}</DialogTitle>
             {order && <StatusBadge status={order.status} />}
           </div>
           <DialogDescription className="break-all font-mono text-xs">{orderId}</DialogDescription>
         </DialogHeader>
 
         {orderQuery.isLoading ? (
-          <LoadingState label="Loading order…" />
+          <LoadingState label={t('Loading order…')} />
         ) : orderQuery.isError ? (
           <ErrorState
-            message={(orderQuery.error as Error).message}
+            message={formatUnknownError(orderQuery.error)}
             onRetry={() => void orderQuery.refetch()}
           />
         ) : order ? (
@@ -424,7 +426,7 @@ export function OrderDetailDialog({
               <div className="sm:col-span-2">
                 <div className="flex items-center justify-between gap-2">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Customer
+                    {t('Customer')}
                   </p>
                   {customerMutation.isPending && (
                     <Loader2 className="h-3.5 w-3.5 animate-spin text-muted-foreground" />
@@ -437,12 +439,12 @@ export function OrderDetailDialog({
                 >
                   <SelectTrigger
                     className="mt-1.5 h-8 bg-card"
-                    aria-label="Order customer"
+                    aria-label={t('Order customer')}
                   >
-                    <SelectValue placeholder="Walk-in customer" />
+                    <SelectValue placeholder={t('Walk-in customer')} />
                   </SelectTrigger>
                   <SelectContent>
-                    <SelectItem value={WALK_IN}>Walk-in customer</SelectItem>
+                    <SelectItem value={WALK_IN}>{t('Walk-in customer')}</SelectItem>
                     {(customersQuery.data ?? []).map((customer) => (
                       <SelectItem key={customer.id} value={customer.id}>
                         {customer.name}
@@ -451,19 +453,19 @@ export function OrderDetailDialog({
                   </SelectContent>
                 </Select>
                 <p className="mt-1 text-[11px] text-muted-foreground">
-                  Assigning a customer updates this order’s history without changing its items or total.
+                  {t('Assigning a customer updates this order’s history without changing its items or total.')}
                 </p>
               </div>
               <div>
                 <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                  Placed
+                  {t('Placed')}
                 </p>
                 <p className="mt-1 text-sm font-medium">{formatDateTime(order.createdAt)}</p>
               </div>
               {order.notes && (
                 <div className="sm:col-span-2">
                   <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                    Notes
+                    {t('Notes')}
                   </p>
                   <p className="mt-1 whitespace-pre-wrap text-sm">{order.notes}</p>
                 </div>
@@ -473,7 +475,7 @@ export function OrderDetailDialog({
                 <div className="flex items-center justify-between gap-2">
                   <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                     <MapPin className="h-3.5 w-3.5" />
-                    Delivery address
+                    {t('Delivery address')}
                   </p>
                   {order.status === 'pending' && !addressEditing && (
                     <Button
@@ -484,7 +486,7 @@ export function OrderDetailDialog({
                       disabled={addressFieldsQuery.isLoading}
                     >
                       <Pencil className="h-3.5 w-3.5" />
-                      {order.deliveryAddress ? 'Change address' : 'Add address'}
+                      {order.deliveryAddress ? t('Change address') : t('Add address')}
                     </Button>
                   )}
                 </div>
@@ -514,7 +516,7 @@ export function OrderDetailDialog({
                           setAddressError('')
                         }}
                       >
-                        Cancel
+                        {t('Cancel')}
                       </Button>
                       <Button
                         type="button"
@@ -523,7 +525,7 @@ export function OrderDetailDialog({
                         onClick={saveAddress}
                       >
                         {addressMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                        Save address
+                        {t('Save address')}
                       </Button>
                     </div>
                   </div>
@@ -534,15 +536,15 @@ export function OrderDetailDialog({
                     </div>
                     {order.status !== 'pending' && (
                       <p className="mt-1.5 text-[11px] text-muted-foreground">
-                        Locked — completed and cancelled orders keep their address snapshot.
+                        {t('Locked — completed and cancelled orders keep their address snapshot.')}
                       </p>
                     )}
                   </>
                 ) : (
                   <p className="mt-1.5 text-sm text-muted-foreground">
                     {order.status === 'pending'
-                      ? 'No delivery address — pickup order. Add one if you plan to deliver.'
-                      : 'No delivery address — this was a pickup order.'}
+                      ? t('No delivery address — pickup order. Add one if you plan to deliver.')
+                      : t('No delivery address — this was a pickup order.')}
                   </p>
                 )}
               </div>
@@ -550,7 +552,7 @@ export function OrderDetailDialog({
 
             <div className="space-y-2">
               <div className="flex items-center justify-between gap-2">
-                <p className="text-sm font-medium">Line items</p>
+                <p className="text-sm font-medium">{t('Line items')}</p>
                 {order.status === 'pending' && !itemEditing && (
                   <Button
                     type="button"
@@ -559,7 +561,7 @@ export function OrderDetailDialog({
                     onClick={() => startItemEdit(order)}
                   >
                     <Pencil className="h-3.5 w-3.5" />
-                    Edit items
+                    {t('Edit items')}
                   </Button>
                 )}
               </div>
@@ -567,8 +569,7 @@ export function OrderDetailDialog({
               {order.status === 'pending' && itemEditing ? (
                 <div className="space-y-3 rounded-lg border border-border p-3 sm:p-4">
                   <p className="text-xs text-muted-foreground">
-                    Existing lines keep their original price and product snapshot; new lines use
-                    current catalog prices. Stock is adjusted and logged when you save.
+                    {t('Existing lines keep their original price and product snapshot; new lines use current catalog prices. Stock is adjusted and logged when you save.')}
                   </p>
                   {itemErrorMessage && (
                     <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
@@ -576,7 +577,7 @@ export function OrderDetailDialog({
                     </div>
                   )}
                   {productsQuery.isLoading ? (
-                    <LoadingState label="Loading catalog…" />
+                    <LoadingState label={t('Loading catalog…')} />
                   ) : (
                     <div className="space-y-2.5">
                       {itemDrafts.map((entry, index) => {
@@ -610,7 +611,7 @@ export function OrderDetailDialog({
                                   )}
                                   <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
                                     {line.sku} · {formatMoney(line.unitPriceCents ?? 0, currency)}{' '}
-                                    each
+                                    {t('each')}
                                   </p>
                                 </div>
                                 <div className="flex items-center gap-2">
@@ -620,7 +621,7 @@ export function OrderDetailDialog({
                                       updateItemLine(line.key, { quantity: e.target.value })
                                     }
                                     inputMode="numeric"
-                                    aria-label={`Quantity for line ${index + 1}`}
+                                    aria-label={t('Quantity for line {count}', { count: index + 1 })}
                                     className="h-9 w-20 text-end"
                                   />
                                   <span className="w-20 text-end text-sm font-medium">
@@ -631,8 +632,8 @@ export function OrderDetailDialog({
                                     variant="ghost"
                                     size="icon-sm"
                                     className="text-muted-foreground hover:text-destructive"
-                                    title="Remove line"
-                                    aria-label={`Remove line ${index + 1}`}
+                                    title={t('Remove line')}
+                                    aria-label={t('Remove line {count}', { count: index + 1 })}
                                     onClick={() =>
                                       setItemLines((current) =>
                                         current.filter((entryLine) => entryLine.key !== line.key),
@@ -653,9 +654,9 @@ export function OrderDetailDialog({
                                     >
                                       <SelectTrigger
                                         className="min-w-[180px] flex-1"
-                                        aria-label={`Product for new line ${index + 1}`}
+                                        aria-label={t('Product for new line {count}', { count: index + 1 })}
                                       >
-                                        <SelectValue placeholder="Select a product…" />
+                                        <SelectValue placeholder={t('Select a product…')} />
                                       </SelectTrigger>
                                       <SelectContent>
                                         {products.map((productOption) => {
@@ -684,10 +685,12 @@ export function OrderDetailDialog({
                                                 ? ` · ${simpleVariant.sku}`
                                                 : ''}
                                               {outOfStock
-                                                ? ' — Out of stock'
+                                                ? ` — ${t('Out of stock')}`
                                                 : simple && simpleVariant
-                                                  ? ` — ${formatMoney(simpleVariant.priceCents, currency)} (${simpleVariant.stockQty} in stock)`
-                                                  : ` — ${active.length} variant${active.length === 1 ? '' : 's'} (${totalStock} in stock)`}
+                                                  ? ` — ${formatMoney(simpleVariant.priceCents, currency)} (${t('{stock} in stock', { stock: simpleVariant.stockQty })})`
+                                                  : ` — ${active.length === 1
+                                                      ? t('{count} variant', { count: active.length })
+                                                      : t('{count} variants', { count: active.length })} (${t('{stock} in stock', { stock: totalStock })})`}
                                             </SelectItem>
                                           )
                                         })}
@@ -711,7 +714,7 @@ export function OrderDetailDialog({
                                           >
                                             <SelectTrigger
                                               className="min-w-[130px] flex-1"
-                                              aria-label={`${option.name} for new line ${index + 1}`}
+                                              aria-label={t('{option} for new line {count}', { option: option.name, count: index + 1 })}
                                             >
                                               <SelectValue placeholder={option.name} />
                                             </SelectTrigger>
@@ -734,7 +737,7 @@ export function OrderDetailDialog({
                                         updateItemLine(line.key, { quantity: e.target.value })
                                       }
                                       inputMode="numeric"
-                                      aria-label={`Quantity for new line ${index + 1}`}
+                                      aria-label={t('Quantity for new line {count}', { count: index + 1 })}
                                       className="h-9 w-20 text-end"
                                     />
                                     <span className="w-20 text-end text-sm font-medium">
@@ -745,8 +748,8 @@ export function OrderDetailDialog({
                                       variant="ghost"
                                       size="icon-sm"
                                       className="text-muted-foreground hover:text-destructive"
-                                      title="Remove line"
-                                      aria-label={`Remove new line ${index + 1}`}
+                                      title={t('Remove line')}
+                                      aria-label={t('Remove new line {count}', { count: index + 1 })}
                                       onClick={() =>
                                         setItemLines((current) =>
                                           current.filter(
@@ -770,8 +773,8 @@ export function OrderDetailDialog({
                                   >
                                     {variant.sku} ·{' '}
                                     {variant.stockQty <= 0
-                                      ? 'Out of stock'
-                                      : `${variant.stockQty} in stock`}
+                                      ? t('Out of stock')
+                                      : t('{stock} in stock', { stock: variant.stockQty })}
                                   </p>
                                 ) : product &&
                                   product.options.length > 0 &&
@@ -779,7 +782,7 @@ export function OrderDetailDialog({
                                     (option) => !!line.selections[option.key],
                                   ) ? (
                                   <p className="text-[11px] text-muted-foreground">
-                                    This combination is not available.
+                                    {t('This combination is not available.')}
                                   </p>
                                 ) : null}
                               </div>
@@ -790,7 +793,7 @@ export function OrderDetailDialog({
                       {itemLines.length === 0 && (
                         <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
                           <ShoppingCart className="mx-auto mb-1.5 h-4 w-4" />
-                          No line items. Add a product to continue.
+                          {t('No line items. Add a product to continue.')}
                         </p>
                       )}
                       <Button
@@ -801,26 +804,26 @@ export function OrderDetailDialog({
                         disabled={products.length === 0}
                       >
                         <Plus className="h-3.5 w-3.5" />
-                        Add item
+                        {t('Add item')}
                       </Button>
                     </div>
                   )}
 
                   <div className="space-y-1.5 border-t border-border/70 pt-3 text-sm">
                     <div className="flex items-center justify-between gap-4">
-                      <span className="text-muted-foreground">Items subtotal</span>
+                      <span className="text-muted-foreground">{t('Items subtotal')}</span>
                       <span>{formatMoney(itemPreviewSubtotal, currency)}</span>
                     </div>
                     <div className="flex items-center justify-between gap-4">
-                      <span className="text-muted-foreground">Delivery fee</span>
+                      <span className="text-muted-foreground">{t('Delivery fee')}</span>
                       <span>
                         {order.deliveryFeeCents > 0
                           ? formatMoney(order.deliveryFeeCents, currency)
-                          : 'Free'}
+                          : t('Free')}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-1.5">
-                      <span className="font-medium">Preview total</span>
+                      <span className="font-medium">{t('Preview total')}</span>
                       <span className="text-base font-semibold">
                         {formatMoney(itemPreviewTotal, currency)}
                       </span>
@@ -838,7 +841,7 @@ export function OrderDetailDialog({
                         setItemError('')
                       }}
                     >
-                      Cancel
+                      {t('Cancel')}
                     </Button>
                     <Button
                       type="button"
@@ -847,7 +850,7 @@ export function OrderDetailDialog({
                       onClick={saveItems}
                     >
                       {itemMutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                      Save items
+                      {t('Save items')}
                     </Button>
                   </div>
                 </div>
@@ -856,10 +859,10 @@ export function OrderDetailDialog({
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead>Product</TableHead>
-                    <TableHead className="text-end">Qty</TableHead>
-                    <TableHead className="text-end">Unit price</TableHead>
-                    <TableHead className="text-end">Line total</TableHead>
+                    <TableHead>{t('Product')}</TableHead>
+                    <TableHead className="text-end">{t('Qty')}</TableHead>
+                    <TableHead className="text-end">{t('Unit price')}</TableHead>
+                    <TableHead className="text-end">{t('Line total')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -900,7 +903,7 @@ export function OrderDetailDialog({
               <div className="border-t border-border bg-muted/30 px-4 py-3">
                 <div className="space-y-1.5 text-sm">
                   <div className="flex items-center justify-between gap-4">
-                    <span className="text-muted-foreground">Items subtotal</span>
+                    <span className="text-muted-foreground">{t('Items subtotal')}</span>
                     <span>
                       {formatMoney(
                         order.items.reduce(
@@ -914,12 +917,12 @@ export function OrderDetailDialog({
                   {order.deliveryAddress && (
                     <>
                       <div className="flex items-center justify-between gap-4">
-                        <span className="text-muted-foreground">Delivery fee</span>
+                        <span className="text-muted-foreground">{t('Delivery fee')}</span>
                         <span className="flex items-center gap-1.5">
                           <span>
                             {order.deliveryFeeCents > 0
                               ? formatMoney(order.deliveryFeeCents, currency)
-                              : 'Free'}
+                              : t('Free')}
                           </span>
                           {order.status === 'pending' && !feeEditing && (
                             <Button
@@ -929,14 +932,14 @@ export function OrderDetailDialog({
                               onClick={startFeeEdit}
                             >
                               <Pencil className="h-3.5 w-3.5" />
-                              {order.deliveryFeeCents > 0 ? 'Edit fee' : 'Add fee'}
+                              {order.deliveryFeeCents > 0 ? t('Edit fee') : t('Add fee')}
                             </Button>
                           )}
                         </span>
                       </div>
                       {order.status !== 'pending' && (
                         <p className="text-[11px] text-muted-foreground">
-                          Locked — completed and cancelled orders keep their delivery fee.
+                          {t('Locked — completed and cancelled orders keep their delivery fee.')}
                         </p>
                       )}
                       {feeEditing && order.status === 'pending' && (
@@ -971,7 +974,7 @@ export function OrderDetailDialog({
                                 setFeeError('')
                               }}
                             >
-                              Cancel
+                              {t('Cancel')}
                             </Button>
                             <Button
                               type="button"
@@ -982,7 +985,7 @@ export function OrderDetailDialog({
                               {feeMutation.isPending && (
                                 <Loader2 className="h-3.5 w-3.5 animate-spin" />
                               )}
-                              Save fee
+                              {t('Save fee')}
                             </Button>
                           </div>
                         </div>
@@ -990,7 +993,7 @@ export function OrderDetailDialog({
                     </>
                   )}
                   <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-1.5">
-                    <span className="text-sm font-medium text-muted-foreground">Total</span>
+                    <span className="text-sm font-medium text-muted-foreground">{t('Total')}</span>
                     <span className="text-base font-semibold">
                       {formatMoney(order.totalCents, currency)}
                     </span>
@@ -1009,9 +1012,9 @@ export function OrderDetailDialog({
                     <div className="flex items-start gap-3">
                       <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
                       <div className="flex-1">
-                        <p className="text-sm font-semibold">Cancel this order?</p>
+                        <p className="text-sm font-semibold">{t('Cancel this order?')}</p>
                         <p className="mt-1 text-sm text-muted-foreground">
-                          All item quantities will be returned to stock. This cannot be undone.
+                          {t('All item quantities will be returned to stock. This cannot be undone.')}
                         </p>
                         <div className="mt-3 flex flex-wrap justify-end gap-2">
                           <Button
@@ -1021,7 +1024,7 @@ export function OrderDetailDialog({
                             disabled={mutation.isPending}
                             onClick={() => setConfirmCancel(false)}
                           >
-                            Keep order
+                            {t('Keep order')}
                           </Button>
                           <Button
                             type="button"
@@ -1031,7 +1034,7 @@ export function OrderDetailDialog({
                             onClick={() => mutation.mutate('cancelled')}
                           >
                             {mutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                            Yes, cancel & restock
+                            {t('Yes, cancel & restock')}
                           </Button>
                         </div>
                       </div>
@@ -1041,7 +1044,7 @@ export function OrderDetailDialog({
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div className="flex items-start gap-2 text-sm text-muted-foreground">
                       <Clock className="mt-0.5 h-4 w-4 shrink-0" />
-                      Pending order. Mark it complete after fulfilment, or cancel to return stock.
+                      {t('Pending order. Mark it complete after fulfilment, or cancel to return stock.')}
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-2">
                       <Button
@@ -1052,7 +1055,7 @@ export function OrderDetailDialog({
                         onClick={() => setConfirmCancel(true)}
                       >
                         <XCircle className="h-4 w-4" />
-                        Cancel order
+                        {t('Cancel order')}
                       </Button>
                       <Button
                         type="button"
@@ -1064,7 +1067,7 @@ export function OrderDetailDialog({
                         ) : (
                           <CheckCircle2 className="h-4 w-4" />
                         )}
-                        Mark completed
+                        {t('Mark completed')}
                       </Button>
                     </div>
                   </div>
@@ -1075,13 +1078,13 @@ export function OrderDetailDialog({
             {order.status === 'completed' && (
               <div className="flex items-center gap-2 rounded-lg border border-success/25 bg-success/5 px-4 py-3 text-sm text-success">
                 <CheckCircle2 className="h-4 w-4 shrink-0" />
-                This order is completed. Stock remains deducted from the catalog.
+                {t('This order is completed. Stock remains deducted from the catalog.')}
               </div>
             )}
             {order.status === 'cancelled' && (
               <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
                 <XCircle className="h-4 w-4 shrink-0" />
-                This order was cancelled and its stock was restored.
+                {t('This order was cancelled and its stock was restored.')}
               </div>
             )}
           </div>

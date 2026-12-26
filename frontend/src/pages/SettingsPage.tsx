@@ -13,7 +13,7 @@ import {
 } from 'lucide-react'
 import { useEffect, useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
-import { useDirection } from '../lib/direction'
+import { formatUnknownError, t, useLanguage } from '../lib/i18n'
 import type { Settings } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { formatBytes } from '../lib/utils'
@@ -58,10 +58,10 @@ function SettingsForm({ initial }: { initial: Settings }) {
 
   const mutation = useMutation({
     mutationFn: () => {
-      if (!businessName.trim()) throw new Error('Business name is required.')
+      if (!businessName.trim()) throw new Error(t('Business name is required.'))
       const parsedThreshold = Number(threshold)
       if (threshold.trim() === '' || !Number.isInteger(parsedThreshold) || parsedThreshold < 0) {
-        throw new Error('Low-stock threshold must be a whole number of zero or more.')
+        throw new Error(t('Low-stock threshold must be a whole number of zero or more.'))
       }
       return api.saveSettings({
         businessName: businessName.trim(),
@@ -78,14 +78,14 @@ function SettingsForm({ initial }: { initial: Settings }) {
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
       void queryClient.invalidateQueries({ queryKey: ['products'] })
       toast({
-        title: 'Settings saved',
-        description: 'Your business profile and preferences are up to date.',
+        title: t('Settings saved'),
+        description: t('Your business profile and preferences are up to date.'),
         variant: 'success',
       })
     },
   })
 
-  const errorMessage = localError || (mutation.isError ? (mutation.error as Error).message : '')
+  const errorMessage = localError || (mutation.isError ? formatUnknownError(mutation.error) : '')
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -100,38 +100,38 @@ function SettingsForm({ initial }: { initial: Settings }) {
           {errorMessage}
         </div>
       )}
-      <Field label="Business name" htmlFor="settings-business" hint="Shown across the app and in exports.">
+      <Field label={t('Business name')} htmlFor="settings-business" hint={t('Shown across the app and in exports.')}>
         <Input
           id="settings-business"
           value={businessName}
           onChange={(e) => setBusinessName(e.target.value)}
-          placeholder="e.g. Meridien Goods Co."
+          placeholder={t('e.g. Meridien Goods Co.')}
           maxLength={255}
         />
       </Field>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field
-          label="Currency"
+          label={t('Currency')}
           htmlFor="settings-currency"
-          hint="Used to format every price, order total and export."
+          hint={t('Used to format every price, order total and export.')}
         >
           <Select value={currency} onValueChange={setCurrency}>
             <SelectTrigger id="settings-currency">
-              <SelectValue placeholder="Select currency" />
+              <SelectValue placeholder={t('Select currency')} />
             </SelectTrigger>
             <SelectContent>
               {CURRENCIES.map((option) => (
                 <SelectItem key={option.code} value={option.code}>
-                  {option.label}
+                  {t(option.label)}
                 </SelectItem>
               ))}
             </SelectContent>
           </Select>
         </Field>
         <Field
-          label="Low-stock threshold"
+          label={t('Low-stock threshold')}
           htmlFor="settings-threshold"
-          hint="Products at or below this many units are flagged as low stock."
+          hint={t('Products at or below this many units are flagged as low stock.')}
         >
           <Input
             id="settings-threshold"
@@ -149,7 +149,7 @@ function SettingsForm({ initial }: { initial: Settings }) {
           ) : (
             <Save className="h-4 w-4" />
           )}
-          Save settings
+          {t('Save settings')}
         </Button>
       </div>
     </form>
@@ -169,13 +169,13 @@ function DataCard() {
     onSuccess: (dest) => {
       if (!dest) return
       toast({
-        title: 'Backup created',
-        description: `Database backup saved to ${dest}`,
+        title: t('Backup created'),
+        description: t('Database backup saved to {dest}', { dest }),
         variant: 'success',
       })
     },
     onError: (error) => {
-      toast({ title: 'Backup failed', description: (error as Error).message, variant: 'error' })
+      toast({ title: t('Backup failed'), description: formatUnknownError(error), variant: 'error' })
     },
   })
 
@@ -184,13 +184,13 @@ function DataCard() {
     onSuccess: (dest) => {
       if (!dest) return
       toast({
-        title: 'CSV exported',
-        description: `Orders exported to ${dest}`,
+        title: t('CSV exported'),
+        description: t('Orders exported to {dest}', { dest }),
         variant: 'success',
       })
     },
     onError: (error) => {
-      toast({ title: 'Export failed', description: (error as Error).message, variant: 'error' })
+      toast({ title: t('Export failed'), description: formatUnknownError(error), variant: 'error' })
     },
   })
 
@@ -199,10 +199,9 @@ function DataCard() {
       <CardHeader>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <CardTitle>Data &amp; backups</CardTitle>
+            <CardTitle>{t('Data & backups')}</CardTitle>
             <CardDescription>
-              Everything lives in a single SQLite file on this computer. Back it up regularly and export
-              orders whenever you need them in a spreadsheet.
+              {t('Everything lives in a single SQLite file on this computer. Back it up regularly and export orders whenever you need them in a spreadsheet.')}
             </CardDescription>
           </div>
           <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -212,17 +211,17 @@ function DataCard() {
       </CardHeader>
       <CardContent className="space-y-5">
         {dbQuery.isLoading ? (
-          <LoadingState label="Inspecting local database…" />
+          <LoadingState label={t('Inspecting local database…')} />
         ) : dbQuery.isError ? (
           <ErrorState
-            message={(dbQuery.error as Error).message}
+            message={formatUnknownError(dbQuery.error)}
             onRetry={() => void dbQuery.refetch()}
           />
         ) : dbQuery.data ? (
           <div className="rounded-lg border border-border bg-muted/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.09em] text-muted-foreground">
-                Database file
+                {t('Database file')}
               </p>
               <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[0.62rem] font-medium text-muted-foreground">
                 {formatBytes(dbQuery.data.sizeBytes)}
@@ -236,10 +235,10 @@ function DataCard() {
           <div className="flex flex-col rounded-lg border border-border p-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <HardDriveDownload className="h-4 w-4 text-primary" />
-              Backup database
+              {t('Backup database')}
             </div>
             <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted-foreground">
-              Writes a consistent snapshot of the database to a file you choose.
+              {t('Writes a consistent snapshot of the database to a file you choose.')}
             </p>
             <Button
               className="mt-4 self-start"
@@ -252,16 +251,16 @@ function DataCard() {
               ) : (
                 <Download className="h-4 w-4" />
               )}
-              Choose backup file…
+              {t('Choose backup file…')}
             </Button>
           </div>
           <div className="flex flex-col rounded-lg border border-border p-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
               <Download className="h-4 w-4 text-primary" />
-              Export orders to CSV
+              {t('Export orders to CSV')}
             </div>
             <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted-foreground">
-              Exports all orders with statuses, totals and line items for spreadsheets.
+              {t('Exports all orders with statuses, totals and line items for spreadsheets.')}
             </p>
             <Button
               className="mt-4 self-start"
@@ -274,7 +273,7 @@ function DataCard() {
               ) : (
                 <Download className="h-4 w-4" />
               )}
-              Choose CSV file…
+              {t('Choose CSV file…')}
             </Button>
           </div>
         </div>
@@ -301,13 +300,13 @@ export default function SettingsPage() {
     queryKey: ['app-version'],
     queryFn: () => api.getAppVersion(),
   })
-  const { direction, setDirection } = useDirection()
+  const { language, setLanguage } = useLanguage()
 
   return (
     <div>
       <PageHeader
-        title="Settings"
-        description="Configure your business profile, currency preference and local data backups."
+        title={t('Settings')}
+        description={t('Configure your business profile, currency preference and local data backups.')}
       />
 
       <div className="grid gap-6">
@@ -315,9 +314,9 @@ export default function SettingsPage() {
           <CardHeader>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <CardTitle>Business profile</CardTitle>
+                <CardTitle>{t('Business profile')}</CardTitle>
                 <CardDescription>
-                  These preferences apply across the app immediately after saving.
+                  {t('These preferences apply across the app immediately after saving.')}
                 </CardDescription>
               </div>
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -327,10 +326,10 @@ export default function SettingsPage() {
           </CardHeader>
           <CardContent>
             {settingsQuery.isLoading ? (
-              <LoadingState label="Loading settings…" />
+              <LoadingState label={t('Loading settings…')} />
             ) : settingsQuery.isError ? (
               <ErrorState
-                message={(settingsQuery.error as Error).message}
+                message={formatUnknownError(settingsQuery.error)}
                 onRetry={() => void settingsQuery.refetch()}
               />
             ) : settingsQuery.data ? (
@@ -343,9 +342,9 @@ export default function SettingsPage() {
           <CardHeader>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <CardTitle>Layout direction</CardTitle>
+                <CardTitle>{t('Language')}</CardTitle>
                 <CardDescription>
-                  Choose left-to-right or right-to-left layout for Arabic and English. Applies immediately and is saved on this device.
+                  {t('Choose the app language. Arabic uses a right-to-left layout and English uses left-to-right.')}
                 </CardDescription>
               </div>
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
@@ -357,23 +356,23 @@ export default function SettingsPage() {
             <div className="flex flex-wrap items-center gap-2">
               <Button
                 type="button"
-                variant={direction === 'ltr' ? 'default' : 'outline'}
-                onClick={() => setDirection('ltr')}
-                aria-pressed={direction === 'ltr'}
+                variant={language === 'en' ? 'default' : 'outline'}
+                onClick={() => setLanguage('en')}
+                aria-pressed={language === 'en'}
               >
-                LTR — Left to right
+                English
               </Button>
               <Button
                 type="button"
-                variant={direction === 'rtl' ? 'default' : 'outline'}
-                onClick={() => setDirection('rtl')}
-                aria-pressed={direction === 'rtl'}
+                variant={language === 'ar' ? 'default' : 'outline'}
+                onClick={() => setLanguage('ar')}
+                aria-pressed={language === 'ar'}
               >
-                RTL — Right to left
+                العربية
               </Button>
             </div>
             <p className="mt-3 text-xs leading-relaxed text-muted-foreground">
-              Layout only for now — interface text is not translated yet.
+              {t('The selected language is saved on this device and applies immediately.')}
             </p>
           </CardContent>
         </Card>
@@ -386,8 +385,8 @@ export default function SettingsPage() {
           <CardHeader>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <CardTitle>About Meridien ERP</CardTitle>
-                <CardDescription>Version and licensing information.</CardDescription>
+                <CardTitle>{t('About Meridien ERP')}</CardTitle>
+                <CardDescription>{t('Version and licensing information.')}</CardDescription>
               </div>
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
                 <Info className="h-5 w-5" />
@@ -395,9 +394,9 @@ export default function SettingsPage() {
             </div>
           </CardHeader>
           <CardContent className="grid gap-2.5">
-            <InfoRow icon={Info} label="Version" value={versionQuery.data ? `v${versionQuery.data}` : '—'} />
-            <InfoRow icon={CheckCircle2} label="License" value="MIT (open source)" />
-            <InfoRow icon={Database} label="Storage" value="Local SQLite · offline-first" />
+            <InfoRow icon={Info} label={t('Version')} value={versionQuery.data ? `v${versionQuery.data}` : '—'} />
+            <InfoRow icon={CheckCircle2} label={t('License')} value={t('MIT (open source)')} />
+            <InfoRow icon={Database} label={t('Storage')} value={t('Local SQLite · offline-first')} />
           </CardContent>
         </Card>
       </div>

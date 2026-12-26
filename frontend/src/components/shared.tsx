@@ -1,6 +1,7 @@
 import { AlertTriangle, Loader2, RefreshCw, type LucideIcon } from 'lucide-react'
 import type { ReactNode } from 'react'
 import type { OrderStatus } from '../lib/types'
+import { t } from '../lib/i18n'
 import { cn } from '../lib/utils'
 import { Badge } from './ui/badge'
 import { Button } from './ui/button'
@@ -18,7 +19,7 @@ export function PageHeader({
   return (
     <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div className="min-w-0">
-        <span className="kicker mb-3">Meridien</span>
+        <span className="kicker mb-3">{t('Meridien')}</span>
         <h1 className="display text-[clamp(2.1rem,4vw,2.9rem)] font-semibold leading-[1.02] tracking-[-0.045em] text-foreground">
           {title}
         </h1>
@@ -54,7 +55,7 @@ export function EmptyState({
   )
 }
 
-export function LoadingState({ label = 'Loading…' }: { label?: string }) {
+export function LoadingState({ label = t('Loading…') }: { label?: string }) {
   return (
     <div className="flex items-center justify-center gap-2 py-16 text-sm text-muted-foreground">
       <Loader2 className="h-4 w-4 animate-spin" />
@@ -73,7 +74,7 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
       {onRetry && (
         <Button variant="outline" size="sm" className="mt-4" onClick={onRetry}>
           <RefreshCw className="h-3.5 w-3.5" />
-          Try again
+          {t('Try again')}
         </Button>
       )}
     </div>
@@ -86,16 +87,16 @@ export function Skeleton({ className }: { className?: string }) {
 
 export function StatusBadge({ status }: { status: OrderStatus | string }) {
   const normalized = String(status).toLowerCase()
-  if (normalized === 'completed') return <Badge variant="success">Completed</Badge>
-  if (normalized === 'pending') return <Badge variant="warning">Pending</Badge>
-  if (normalized === 'cancelled') return <Badge variant="muted">Cancelled</Badge>
+  if (normalized === 'completed') return <Badge variant="success">{t('Completed')}</Badge>
+  if (normalized === 'pending') return <Badge variant="warning">{t('Pending')}</Badge>
+  if (normalized === 'cancelled') return <Badge variant="muted">{t('Cancelled')}</Badge>
   return <Badge variant="outline">{status}</Badge>
 }
 
 export function StockBadge({ stock, threshold }: { stock: number; threshold: number }) {
-  if (stock <= 0) return <Badge variant="destructive">Out of stock</Badge>
-  if (stock <= threshold) return <Badge variant="warning">Low · {stock}</Badge>
-  return <Badge variant="success">{stock} in stock</Badge>
+  if (stock <= 0) return <Badge variant="destructive">{t('Out of stock')}</Badge>
+  if (stock <= threshold) return <Badge variant="warning">{t('Low')} · {stock}</Badge>
+  return <Badge variant="success">{t('{stock} in stock', { stock })}</Badge>
 }
 
 export function Field({

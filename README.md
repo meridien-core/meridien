@@ -32,6 +32,9 @@ Everything is stored locally in one SQLite file on your computer.
   all orders.
 - **Experience** — clean React UI, responsive sidebar, light/dark themes,
   loading/empty/error states and toast notifications.
+- **Localization** — full English and Arabic interface. Arabic switches the
+  app to a right-to-left layout automatically; all amounts, dates and
+  quantities use Latin digits, and backend validation errors are translated.
 
 ## Tech stack
 
@@ -124,6 +127,24 @@ Backups use SQLite's `VACUUM INTO`, producing a consistent standalone database
 file. CSV export includes one row per order with its ID, timestamp, status,
 customer, item count, total, currency and notes.
 
+## Languages and localization
+
+The interface ships in **English** and **Arabic**. Pick a language in
+**Settings → Language** or from the language button in the sidebar / mobile
+header. The choice is saved on this device in `localStorage` and applies
+immediately.
+
+- **Direction follows language** — English uses LTR, Arabic uses RTL. There is
+  no separate direction override.
+- **Latin digits everywhere** — numbers, prices, dates and chart labels use
+  `ar-u-nu-latn` in Arabic so data entry and reading stay consistent.
+- **Translated backend errors** — Go errors are encoded with a stable code and
+  message; the frontend maps them to Arabic and preserves the original English
+  text for English mode. Frontend validation errors are translated as well.
+- **Arabic typography** — Noto Sans Arabic is bundled locally as a fallback
+  after Bricolage Grotesque / Geist for Arabic glyphs. No network requests are
+  made at runtime.
+
 ## Correctness properties
 
 The ERP core is intentionally stricter than the original prototype:
@@ -165,7 +186,7 @@ The ERP core is intentionally stricter than the original prototype:
 ├── frontend/                 # React 19 + TypeScript + Vite app
 │   └── src/
 │       ├── components/       # UI primitives, order/inventory dialogs, shared states
-│       ├── lib/              # Typed Wails API wrapper, types, formatting
+│       ├── lib/              # Typed Wails API wrapper, i18n, types, formatting
 │       └── pages/            # Dashboard, Products, Inventory, Orders, Customers, Settings
 ├── build/                    # App icons and platform build assets
 └── wails.json

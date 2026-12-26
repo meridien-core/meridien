@@ -1,48 +1,21 @@
-import { useSyncExternalStore } from 'react'
+import { useLanguage, type Language } from './i18n'
 
 export type Direction = 'ltr' | 'rtl'
 
-const STORAGE_KEY = 'meridien-direction'
-const listeners = new Set<() => void>()
-
-function readStored(): Direction {
-  try {
-    const stored = window.localStorage.getItem(STORAGE_KEY)
-    if (stored === 'rtl' || stored === 'ltr') return stored
-  } catch {
-    // localStorage can be unavailable in privacy-restricted contexts
-  }
-  return 'ltr'
-}
-
-let current: Direction = readStored()
-
-export function applyDirection(dir: Direction, persist = true) {
-  current = dir
-  document.documentElement.dir = dir
-  if (persist) {
-    try {
-      window.localStorage.setItem(STORAGE_KEY, dir)
-    } catch {
-      // ignore persistence failures
-    }
-  }
-  listeners.forEach((listener) => listener())
+export function directionForLanguage(language: Language): Direction {
+  return language === 'ar' ? 'rtl' : 'ltr'
 }
 
 export function initDirection() {
-  applyDirection(readStored(), false)
+  // Direction is derived from the language in initLanguage().
 }
 
-function subscribe(listener: () => void) {
-  listeners.add(listener)
-  return () => listeners.delete(listener)
-}
-
+/** Direction is derived from the active language: Arabic is RTL, English is LTR. */
 export function useDirection() {
-  const direction = useSyncExternalStore(subscribe, () => current, () => 'ltr' as Direction)
+  const { language, setLanguage } = useLanguage()
+  const direction = directionForLanguage(language)
   return {
     direction,
-    setDirection: (dir: Direction) => applyDirection(dir),
+    setDirection: (dir: Direction) => setLanguage(dir === 'rtl' ? 'ar' : 'en'),
   }
 }

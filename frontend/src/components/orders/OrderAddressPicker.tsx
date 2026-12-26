@@ -5,6 +5,7 @@ import type {
   OrderAddress,
   OrderAddressInput,
 } from '../../lib/types'
+import { t } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
 import { DynamicAddressField } from '../address/DynamicAddressField'
 import { Field } from '../shared'
@@ -51,12 +52,12 @@ export function validateOrderAddressSelection(
   fields: AddressFieldDefinition[],
 ): string | null {
   if (selection.mode !== 'new') return null
-  if (!selection.line1.trim()) return 'Delivery address line 1 is required.'
+  if (!selection.line1.trim()) return t('Delivery address line 1 is required.')
   for (const def of fields) {
     if (!def.enabled || !def.required) continue
     const value = (selection.attributes[def.id] ?? '').trim()
     if (def.fieldType === 'checkbox' ? value !== 'true' : !value) {
-      return `“${def.name}” is required for the delivery address.`
+      return t('“{name}” is required for the delivery address.', { name: def.name })
     }
   }
   return null
@@ -135,9 +136,9 @@ export function OrderAddressPicker({
   }
 
   const modes: Array<{ key: OrderAddressSelection['mode']; label: string }> = [
-    { key: 'none', label: 'No address' },
-    ...(hasSaved ? [{ key: 'saved' as const, label: 'Saved address' }] : []),
-    { key: 'new', label: 'New address' },
+    { key: 'none', label: t('No address') },
+    ...(hasSaved ? [{ key: 'saved' as const, label: t('Saved address') }] : []),
+    { key: 'new', label: t('New address') },
   ]
 
   return (
@@ -178,8 +179,8 @@ export function OrderAddressPicker({
       {value.mode === 'none' && (
         <p className="rounded-[12px] border border-dashed border-border bg-muted/20 px-3.5 py-3 text-xs text-muted-foreground">
           {customer
-            ? 'No delivery address for this order — useful for pickup.'
-            : 'Walk-in / pickup order — no delivery address needed.'}
+            ? t('No delivery address for this order — useful for pickup.')
+            : t('Walk-in / pickup order — no delivery address needed.')}
         </p>
       )}
 
@@ -192,7 +193,7 @@ export function OrderAddressPicker({
               const attrs = activeFields
                 .map((def) => {
                   const raw = address.attributes[def.id] ?? ''
-                  const display = def.fieldType === 'checkbox' ? (raw === 'true' ? 'Yes' : '') : raw
+                  const display = def.fieldType === 'checkbox' ? (raw === 'true' ? t('Yes') : '') : raw
                   return display ? { name: def.name, value: display } : null
                 })
                 .filter((entry): entry is { name: string; value: string } => entry !== null)
@@ -214,7 +215,7 @@ export function OrderAddressPicker({
                     {address.isDefault && (
                       <Badge variant="secondary">
                         <Star className="h-3 w-3 fill-current" />
-                        Default
+                        {t('Default')}
                       </Badge>
                     )}
                     <span
@@ -244,35 +245,35 @@ export function OrderAddressPicker({
       {value.mode === 'new' && (
         <div className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5 sm:p-4">
           <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Label" htmlFor="order-address-label" hint="Optional — e.g. Home, Shop, Warehouse.">
+            <Field label={t('Label')} htmlFor="order-address-label" hint={t('Optional — e.g. Home, Shop, Warehouse.')}>
               <Input
                 id="order-address-label"
                 value={value.label}
                 onChange={(e) => onChange({ ...value, label: e.target.value })}
-                placeholder="Home"
+                placeholder={t('Home')}
                 maxLength={100}
               />
             </Field>
-            <Field label="Address line 1 *" htmlFor="order-address-line1">
+            <Field label={t('Address line 1 *')} htmlFor="order-address-line1">
               <Input
                 id="order-address-line1"
                 value={value.line1}
                 onChange={(e) => onChange({ ...value, line1: e.target.value })}
-                placeholder="Street, building, apartment…"
+                placeholder={t('Street, building, apartment…')}
                 maxLength={255}
               />
             </Field>
             <Field
-              label="Address line 2 / Landmark"
+              label={t('Address line 2 / Landmark')}
               htmlFor="order-address-line2"
-              hint="Optional nearby landmark or extra details."
+              hint={t('Optional nearby landmark or extra details.')}
               className="sm:col-span-2"
             >
               <Input
                 id="order-address-line2"
                 value={value.line2}
                 onChange={(e) => onChange({ ...value, line2: e.target.value })}
-                placeholder="e.g. Next to the central pharmacy"
+                placeholder={t('e.g. Next to the central pharmacy')}
                 maxLength={255}
               />
             </Field>
@@ -293,8 +294,8 @@ export function OrderAddressPicker({
           )}
           <p className="text-[11px] text-muted-foreground">
             {customer
-              ? 'This address is saved to the customer’s profile (if not already there) and snapshotted on this order.'
-              : 'This address is saved as a snapshot on this walk-in order only. Select a customer to add it to their profile.'}
+              ? t('This address is saved to the customer’s profile (if not already there) and snapshotted on this order.')
+              : t('This address is saved as a snapshot on this walk-in order only. Select a customer to add it to their profile.')}
           </p>
         </div>
       )}

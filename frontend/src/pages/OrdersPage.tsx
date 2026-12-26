@@ -33,6 +33,7 @@ import { api } from '../lib/api'
 import { useDebouncedValue } from '../lib/hooks'
 import type { Order } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
+import { formatUnknownError, t } from '../lib/i18n'
 import { cn, formatDateTime, formatMoney, shortId } from '../lib/utils'
 
 const PAGE_SIZE = 10
@@ -99,7 +100,7 @@ export default function OrdersPage() {
         accessorKey: 'id',
         header: ({ column }) => (
           <SortButton
-            label="Order"
+            label={t('Order')}
             sorted={column.getIsSorted()}
             onClick={column.getToggleSortingHandler()}
           />
@@ -114,7 +115,7 @@ export default function OrdersPage() {
         accessorKey: 'createdAt',
         header: ({ column }) => (
           <SortButton
-            label="Date"
+            label={t('Date')}
             sorted={column.getIsSorted()}
             onClick={column.getToggleSortingHandler()}
           />
@@ -127,10 +128,10 @@ export default function OrdersPage() {
       },
       {
         id: 'customer',
-        accessorFn: (row) => row.customerName || 'Walk-in',
+        accessorFn: (row) => row.customerName || t('Walk-in'),
         header: ({ column }) => (
           <SortButton
-            label="Customer"
+            label={t('Customer')}
             sorted={column.getIsSorted()}
             onClick={column.getToggleSortingHandler()}
           />
@@ -140,14 +141,14 @@ export default function OrdersPage() {
             {row.original.customerName ? (
               <span className="text-sm font-medium">{row.original.customerName}</span>
             ) : (
-              <span className="text-sm text-muted-foreground">Walk-in</span>
+              <span className="text-sm text-muted-foreground">{t('Walk-in')}</span>
             )}
             <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
               <MapPin className="h-3 w-3 shrink-0" />
               <span className="max-w-[190px] truncate">
                 {row.original.deliveryAddress
                   ? `${row.original.deliveryAddress.label ? `${row.original.deliveryAddress.label} · ` : ''}${row.original.deliveryAddress.line1}`
-                  : 'Pickup'}
+                  : t('Pickup')}
               </span>
             </p>
           </div>
@@ -158,7 +159,7 @@ export default function OrdersPage() {
         header: ({ column }) => (
           <div className="flex justify-end">
             <SortButton
-              label="Items"
+              label={t('Items')}
               align="right"
               sorted={column.getIsSorted()}
               onClick={column.getToggleSortingHandler()}
@@ -172,7 +173,7 @@ export default function OrdersPage() {
         header: ({ column }) => (
           <div className="flex justify-end">
             <SortButton
-              label="Total"
+              label={t('Total')}
               align="right"
               sorted={column.getIsSorted()}
               onClick={column.getToggleSortingHandler()}
@@ -189,7 +190,7 @@ export default function OrdersPage() {
         accessorKey: 'status',
         header: ({ column }) => (
           <SortButton
-            label="Status"
+            label={t('Status')}
             sorted={column.getIsSorted()}
             onClick={column.getToggleSortingHandler()}
           />
@@ -198,17 +199,17 @@ export default function OrdersPage() {
       },
       {
         id: 'actions',
-        header: () => <div className="text-end">Actions</div>,
+        header: () => <div className="text-end">{t('Actions')}</div>,
         cell: ({ row }) => (
           <div className="flex justify-end">
             <Button
               variant="ghost"
               size="sm"
               onClick={() => setDetailId(row.original.id)}
-              aria-label={`View order ${shortId(row.original.id)}`}
+              aria-label={t('View order {id}', { id: shortId(row.original.id) })}
             >
               <Eye className="h-3.5 w-3.5" />
-              View
+              {t('View')}
             </Button>
           </div>
         ),
@@ -236,12 +237,12 @@ export default function OrdersPage() {
   return (
     <div>
       <PageHeader
-        title="Orders"
-        description="Create orders, track fulfilment and review historical order snapshots."
+        title={t('Orders')}
+        description={t('Create orders, track fulfilment and review historical order snapshots.')}
         actions={
           <Button onClick={() => setNewOrderOpen(true)}>
             <Plus className="h-4 w-4" />
-            New order
+            {t('New order')}
           </Button>
         }
       />
@@ -257,7 +258,7 @@ export default function OrdersPage() {
                   setSearch(e.target.value)
                   setPage(0)
                 }}
-                placeholder="Search order ID or customer…"
+                placeholder={t('Search order ID or customer…')}
                 className="ps-9"
               />
             </div>
@@ -268,14 +269,14 @@ export default function OrdersPage() {
                 setPage(0)
               }}
             >
-              <SelectTrigger className="w-full sm:w-44" aria-label="Filter by status">
-                <SelectValue placeholder="All statuses" />
+              <SelectTrigger className="w-full sm:w-44" aria-label={t('Filter by status')}>
+                <SelectValue placeholder={t('All statuses')} />
               </SelectTrigger>
               <SelectContent>
-                <SelectItem value="all">All statuses</SelectItem>
-                <SelectItem value="pending">Pending</SelectItem>
-                <SelectItem value="completed">Completed</SelectItem>
-                <SelectItem value="cancelled">Cancelled</SelectItem>
+                <SelectItem value="all">{t('All statuses')}</SelectItem>
+                <SelectItem value="pending">{t('Pending')}</SelectItem>
+                <SelectItem value="completed">{t('Completed')}</SelectItem>
+                <SelectItem value="cancelled">{t('Cancelled')}</SelectItem>
               </SelectContent>
             </Select>
             {isFiltered && (
@@ -288,15 +289,15 @@ export default function OrdersPage() {
                   setPage(0)
                 }}
               >
-                Clear filters
+                {t('Clear filters')}
               </Button>
             )}
           </div>
           <Button
             variant="outline"
             size="icon"
-            title="Refresh orders"
-            aria-label="Refresh orders"
+            title={t('Refresh orders')}
+            aria-label={t('Refresh orders')}
             onClick={() => void ordersQuery.refetch()}
           >
             <RefreshCw className={cn('h-4 w-4', ordersQuery.isFetching && 'animate-spin')} />
@@ -311,17 +312,17 @@ export default function OrdersPage() {
           </div>
         ) : ordersQuery.isError ? (
           <ErrorState
-            message={(ordersQuery.error as Error).message}
+            message={formatUnknownError(ordersQuery.error)}
             onRetry={() => void ordersQuery.refetch()}
           />
         ) : orders.length === 0 ? (
           <EmptyState
             icon={ShoppingBag}
-            title={isFiltered ? 'No matching orders' : 'No orders yet'}
+            title={isFiltered ? t('No matching orders') : t('No orders yet')}
             description={
               isFiltered
-                ? 'Try adjusting your search or status filter.'
-                : 'Create your first order to start tracking sales and stock movement.'
+                ? t('Try adjusting your search or status filter.')
+                : t('Create your first order to start tracking sales and stock movement.')
             }
             action={
               isFiltered ? (
@@ -333,12 +334,12 @@ export default function OrdersPage() {
                     setPage(0)
                   }}
                 >
-                  Clear filters
+                  {t('Clear filters')}
                 </Button>
               ) : (
                 <Button onClick={() => setNewOrderOpen(true)}>
                   <Plus className="h-4 w-4" />
-                  New order
+                  {t('New order')}
                 </Button>
               )
             }
@@ -373,7 +374,9 @@ export default function OrdersPage() {
             </Table>
             <div className="flex flex-col items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground sm:flex-row">
               <span>
-                Showing {rangeStart}–{rangeEnd} of {total} order{total === 1 ? '' : 's'}
+                {total === 1
+                  ? t('Showing {start}–{end} of {total} order', { start: rangeStart, end: rangeEnd, total })
+                  : t('Showing {start}–{end} of {total} orders', { start: rangeStart, end: rangeEnd, total })}
               </span>
               <div className="flex items-center gap-2">
                 <Button
@@ -383,10 +386,10 @@ export default function OrdersPage() {
                   onClick={() => setPage((current) => Math.max(0, current - 1))}
                 >
                   <ChevronLeft className="h-4 w-4" />
-                  Previous
+                  {t('Previous')}
                 </Button>
                 <span className="px-1 text-xs font-medium">
-                  Page {page + 1} of {pageCount}
+                  {t('Page {page} of {pages}', { page: page + 1, pages: pageCount })}
                 </span>
                 <Button
                   variant="outline"
@@ -394,7 +397,7 @@ export default function OrdersPage() {
                   disabled={page >= pageCount - 1}
                   onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
                 >
-                  Next
+                  {t('Next')}
                   <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>

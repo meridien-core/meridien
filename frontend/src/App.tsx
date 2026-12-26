@@ -20,7 +20,7 @@ import OrdersPage from './pages/OrdersPage'
 import CustomersPage from './pages/CustomersPage'
 import SettingsPage from './pages/SettingsPage'
 import { api, isBackendAvailable } from './lib/api'
-import { useDirection, type Direction } from './lib/direction'
+import { useLanguage, t, type Language } from './lib/i18n'
 import type { PageKey } from './lib/types'
 import { cn } from './lib/utils'
 
@@ -78,14 +78,14 @@ function BackendUnavailable() {
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[10px] bg-foreground text-background">
           <Compass className="h-6 w-6" />
         </div>
-        <h1 className="mt-5 text-[1.5rem] font-semibold tracking-[-0.035em]">Meridien ERP desktop backend is not connected</h1>
+        <h1 className="mt-5 text-[1.5rem] font-semibold tracking-[-0.035em]">{t('Meridien ERP desktop backend is not connected')}</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-          This screen needs the local Go backend provided by Wails. Launch the desktop app with{' '}
-          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">wails dev</code> or run a built
-          Meridien ERP binary instead of opening the frontend dev server directly.
+          {t('This screen needs the local Go backend provided by Wails. Launch the desktop app with')}{' '}
+          <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">wails dev</code>{' '}
+          {t('or run a built Meridien ERP binary instead of opening the frontend dev server directly.')}
         </p>
         <div className="mt-5 rounded-lg border border-border bg-muted/40 px-4 py-3 text-start text-xs leading-relaxed text-muted-foreground">
-          <p className="font-semibold text-foreground">Building from source</p>
+          <p className="font-semibold text-foreground">{t('Building from source')}</p>
           <p className="mt-1 font-mono">go install github.com/wailsapp/wails/v2/cmd/wails@latest</p>
           <p className="font-mono">wails dev</p>
         </div>
@@ -99,16 +99,16 @@ function Sidebar({
   onNavigate,
   theme,
   onToggleTheme,
-  direction,
-  onToggleDirection,
+  language,
+  onToggleLanguage,
   version,
 }: {
   page: PageKey
   onNavigate: (page: PageKey) => void
   theme: Theme
   onToggleTheme: () => void
-  direction: Direction
-  onToggleDirection: () => void
+  language: Language
+  onToggleLanguage: () => void
   version?: string
 }) {
   return (
@@ -118,16 +118,16 @@ function Sidebar({
           <Compass className="h-[18px] w-[18px]" />
         </div>
         <div className="min-w-0">
-          <p className="font-display text-[1.05rem] font-semibold leading-tight tracking-[-0.03em] text-foreground">Meridien ERP</p>
+          <p className="font-display text-[1.05rem] font-semibold leading-tight tracking-[-0.03em] text-foreground">{t('Meridien ERP')}</p>
           <p className="mt-0.5 truncate font-mono text-[0.58rem] font-medium uppercase tracking-[0.1em] text-muted-foreground">
-            Local workspace
+            {t('Local workspace')}
           </p>
         </div>
       </div>
 
       <div className="mx-5 mb-3 h-px bg-border" />
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-1" aria-label="Main navigation">
+      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-1" aria-label={t('Main navigation')}>
         {NAV_ITEMS.map((item) => {
           const active = page === item.key
           const Icon = item.icon
@@ -149,14 +149,14 @@ function Sidebar({
               )}
               <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground group-hover:text-foreground')} />
               <span className="min-w-0 flex-1">
-                <span className="block leading-tight">{item.label}</span>
+                <span className="block leading-tight">{t(item.label)}</span>
                 <span
                   className={cn(
                     'mt-0.5 block truncate font-mono text-[0.58rem] font-medium uppercase tracking-[0.08em]',
                     active ? 'text-primary/75' : 'text-muted-foreground',
                   )}
                 >
-                  {item.description}
+                  {t(item.description)}
                 </span>
               </span>
             </button>
@@ -169,25 +169,25 @@ function Sidebar({
           <button
             type="button"
             onClick={onToggleTheme}
-            title={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+            title={theme === 'dark' ? t('Switch to light theme') : t('Switch to dark theme')}
             className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
           >
             {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
-            {theme === 'dark' ? 'Dark' : 'Light'}
+            {theme === 'dark' ? t('Dark') : t('Light')}
           </button>
           <button
             type="button"
-            onClick={onToggleDirection}
-            title="Switch layout direction"
-            aria-label="Switch layout direction"
+            onClick={onToggleLanguage}
+            title={t('Switch language')}
+            aria-label={t('Switch language')}
             className="flex h-10 flex-1 items-center justify-center gap-2 rounded-full border border-border px-3 text-sm font-medium text-sidebar-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
           >
             <Languages className="h-4 w-4" />
-            {direction === 'rtl' ? 'RTL' : 'LTR'}
+            {language === 'ar' ? 'English' : 'العربية'}
           </button>
         </div>
         <p className="px-3 pb-1 pt-3 font-mono text-[0.58rem] leading-relaxed tracking-[0.04em] text-muted-foreground">
-          {version ? `MERIDIEN ERP v${version}` : 'MERIDIEN ERP'} · DATA STAYS ON THIS DEVICE
+          {version ? `${t('MERIDIEN ERP')} v${version}` : t('MERIDIEN ERP')} · {t('DATA STAYS ON THIS DEVICE')}
         </p>
       </div>
     </aside>
@@ -197,7 +197,7 @@ function Sidebar({
 export default function App() {
   const backendAvailable = isBackendAvailable()
   const { theme, toggle } = useTheme()
-  const { direction, setDirection } = useDirection()
+  const { language, setLanguage } = useLanguage()
   const [page, setPage] = useState<PageKey>(readHash)
 
   useEffect(() => {
@@ -232,8 +232,8 @@ export default function App() {
         onNavigate={navigate}
         theme={theme}
         onToggleTheme={toggle}
-        direction={direction}
-        onToggleDirection={() => setDirection(direction === 'rtl' ? 'ltr' : 'rtl')}
+        language={language}
+        onToggleLanguage={() => setLanguage(language === 'ar' ? 'en' : 'ar')}
         version={versionQuery.data}
       />
 
@@ -244,23 +244,23 @@ export default function App() {
               <div className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-foreground text-background">
                 <Compass className="h-4 w-4" />
               </div>
-              <span className="font-display text-[1rem] font-semibold tracking-[-0.03em]">Meridien ERP</span>
+              <span className="font-display text-[1rem] font-semibold tracking-[-0.03em]">{t('Meridien ERP')}</span>
             </div>
             <div className="flex items-center gap-2">
               <button
                 type="button"
-                onClick={() => setDirection(direction === 'rtl' ? 'ltr' : 'rtl')}
+                onClick={() => setLanguage(language === 'ar' ? 'en' : 'ar')}
                 className="flex h-9 items-center gap-1.5 rounded-full border border-border px-3 font-mono text-[0.62rem] font-semibold uppercase tracking-[0.06em] text-muted-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
-                aria-label="Switch layout direction"
+                aria-label={t('Switch language')}
               >
                 <Languages className="h-4 w-4" />
-                {direction === 'rtl' ? 'RTL' : 'LTR'}
+                {language === 'ar' ? 'English' : 'العربية'}
               </button>
               <button
                 type="button"
                 onClick={toggle}
                 className="rounded-full border border-border p-2 text-muted-foreground transition-colors hover:border-foreground hover:bg-card hover:text-foreground"
-                aria-label={theme === 'dark' ? 'Switch to light theme' : 'Switch to dark theme'}
+                aria-label={theme === 'dark' ? t('Switch to light theme') : t('Switch to dark theme')}
               >
                 {theme === 'dark' ? <Moon className="h-4 w-4" /> : <Sun className="h-4 w-4" />}
               </button>
@@ -270,7 +270,7 @@ export default function App() {
 
         <main className="mx-auto w-full max-w-[1400px] flex-1 px-4 pb-28 pt-6 sm:px-6 lg:px-8 lg:pb-8 lg:pt-8">
           {(page === 'products' || page === 'inventory') && (
-            <div className="mb-5 inline-flex rounded-full border border-border bg-card p-1 lg:hidden" role="tablist" aria-label="Catalog and inventory">
+            <div className="mb-5 inline-flex rounded-full border border-border bg-card p-1 lg:hidden" role="tablist" aria-label={t('Catalog and inventory')}>
               <button
                 type="button"
                 role="tab"
@@ -284,7 +284,7 @@ export default function App() {
                 )}
               >
                 <Package className="h-3.5 w-3.5" />
-                Catalog
+                {t('Catalog')}
               </button>
               <button
                 type="button"
@@ -299,7 +299,7 @@ export default function App() {
                 )}
               >
                 <Boxes className="h-3.5 w-3.5" />
-                Inventory
+                {t('Inventory')}
               </button>
             </div>
           )}
@@ -313,7 +313,7 @@ export default function App() {
 
         <nav
           className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-sidebar/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur lg:hidden"
-          aria-label="Main navigation"
+          aria-label={t('Main navigation')}
         >
           {MOBILE_NAV_ITEMS.map((item) => {
             const active =
@@ -334,7 +334,7 @@ export default function App() {
                   <span className="absolute left-1/2 top-0 h-0.5 w-6 -translate-x-1/2 rounded-full bg-primary" />
                 )}
                 <Icon className={cn('h-[19px] w-[19px]', active && 'stroke-[2.2]')} />
-                {item.label}
+                {t(item.label)}
               </button>
             )
           })}

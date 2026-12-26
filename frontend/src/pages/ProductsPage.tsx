@@ -64,6 +64,7 @@ import { api } from '../lib/api'
 import { useDebouncedValue } from '../lib/hooks'
 import type { PageKey, Product, ProductOptionInput, ProductVariantInput } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
+import { formatUnknownError, t } from '../lib/i18n'
 import { centsToInput, cn, formatDateTime, formatMoney, parseMoneyToCents, shortId } from '../lib/utils'
 
 function SortButton({
@@ -343,7 +344,7 @@ function ProductFormDialog({
 
   const mutation = useMutation({
     mutationFn: async () => {
-      if (!name.trim()) throw new Error('Product name is required.')
+      if (!name.trim()) throw new Error(t('Product name is required.'))
 
       const trimmedOptions = optionDrafts.filter(
         (opt) => opt.name.trim() !== '' || opt.valuesText.trim() !== '',
@@ -352,9 +353,9 @@ function ProductFormDialog({
       for (const opt of trimmedOptions) {
         const optionName = opt.name.trim()
         const values = parseValues(opt.valuesText)
-        if (!optionName) throw new Error('Every option needs a name (e.g. Color or Size).')
+        if (!optionName) throw new Error(t('Every option needs a name (e.g. Color or Size).'))
         if (values.length === 0) {
-          throw new Error(`Add at least one comma-separated value for option “${optionName}”.`)
+          throw new Error(t('Add at least one comma-separated value for option “{name}”.', { name: optionName }))
         }
         optionsInput.push({ key: opt.key, name: optionName, values })
       }
@@ -363,17 +364,17 @@ function ProductFormDialog({
       if (optionsInput.length === 0) {
         const draft = simpleDraft()
         const sku = draft.sku.trim()
-        if (!sku) throw new Error('SKU is required.')
+        if (!sku) throw new Error(t('SKU is required.'))
         const priceCents = parseMoneyToCents(draft.price)
         if (priceCents === null) {
-          throw new Error('Enter a valid price with up to 2 decimal places.')
+          throw new Error(t('Enter a valid price with up to 2 decimal places.'))
         }
         const stockQty = Number(draft.stock)
         if (draft.stock.trim() === '' || !Number.isInteger(stockQty) || stockQty < 0) {
           throw new Error(
             product
-              ? 'Stock must be a whole number of zero or more.'
-              : 'Opening stock must be a whole number of zero or more.',
+              ? t('Stock must be a whole number of zero or more.')
+              : t('Opening stock must be a whole number of zero or more.'),
           )
         }
         variantsInput.push({
@@ -387,26 +388,28 @@ function ProductFormDialog({
       } else {
         const activeCombos = combinations.filter((combo) => !excluded.has(combo.key))
         if (activeCombos.length === 0) {
-          throw new Error('Add at least one variant combination.')
+          throw new Error(t('Add at least one variant combination.'))
         }
         const seenSkus = new Set<string>()
         for (const combo of activeCombos) {
           const draft = draftForCombo(combo)
           const sku = draft.sku.trim()
-          if (!sku) throw new Error(`SKU is required for ${combo.label}.`)
+          if (!sku) throw new Error(t('SKU is required for {label}.', { label: combo.label }))
           const skuKey = sku.toLowerCase()
           if (seenSkus.has(skuKey)) {
-            throw new Error(`SKU “${sku}” is used by more than one variant.`)
+            throw new Error(t('SKU “{sku}” is used by more than one variant.', { sku }))
           }
           seenSkus.add(skuKey)
           const priceCents = parseMoneyToCents(draft.price)
           if (priceCents === null) {
-            throw new Error(`Enter a valid price for ${combo.label}.`)
+            throw new Error(t('Enter a valid price for {label}.', { label: combo.label }))
           }
           const stockQty = Number(draft.stock)
           if (draft.stock.trim() === '' || !Number.isInteger(stockQty) || stockQty < 0) {
             throw new Error(
-              `${product ? 'Stock' : 'Opening stock'} for ${combo.label} must be a whole number of zero or more.`,
+              product
+                ? t('Stock for {label} must be a whole number of zero or more.', { label: combo.label })
+                : t('Opening stock for {label} must be a whole number of zero or more.', { label: combo.label }),
             )
           }
           variantsInput.push({
@@ -437,18 +440,18 @@ function ProductFormDialog({
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
       void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
       toast({
-        title: product ? 'Product updated' : 'Product added',
+        title: product ? t('Product updated') : t('Product added'),
         description:
           saved.variants.length === 1
-            ? `${saved.name} (${saved.variants[0].sku}) has been saved.`
-            : `${saved.name} with ${saved.variants.length} variants has been saved.`,
+            ? t('{name} ({sku}) has been saved.', { name: saved.name, sku: saved.variants[0].sku })
+            : t('{name} with {count} variants has been saved.', { name: saved.name, count: saved.variants.length }),
         variant: 'success',
       })
       onOpenChange(false)
     },
   })
 
-  const errorMessage = localError || (mutation.isError ? (mutation.error as Error).message : '')
+  const errorMessage = localError || (mutation.isError ? formatUnknownError(mutation.error) : '')
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -462,11 +465,11 @@ function ProductFormDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{product ? 'Edit product' : 'Add product'}</DialogTitle>
+          <DialogTitle>{product ? t('Edit product') : t('Add product')}</DialogTitle>
           <DialogDescription>
             {product
-              ? 'Update catalog details, options, variants and stock. Stock changes are logged in the stock history.'
-              : 'Create a simple product, or define up to three options and let variants generate automatically.'}
+              ? t('Update catalog details, options, variants and stock. Stock changes are logged in the stock history.')
+              : t('Create a simple product, or define up to three options and let variants generate automatically.')}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -476,12 +479,12 @@ function ProductFormDialog({
             </div>
           )}
           <div className="grid gap-4 sm:grid-cols-2">
-            <Field label="Product name" htmlFor="product-name">
+            <Field label={t('Product name')} htmlFor="product-name">
               <Input
                 id="product-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Cotton T-Shirt"
+                placeholder={t('e.g. Cotton T-Shirt')}
                 maxLength={255}
                 autoFocus
               />
@@ -494,16 +497,16 @@ function ProductFormDialog({
                   onChange={(e) => setIsActive(e.target.checked)}
                   className="h-4 w-4 rounded border-input accent-[var(--primary)]"
                 />
-                Product is active and available for sale
+                {t('Product is active and available for sale')}
               </label>
             </div>
           </div>
-          <Field label="Description" htmlFor="product-description" hint="Optional details shown in the catalog.">
+          <Field label={t('Description')} htmlFor="product-description" hint={t('Optional details shown in the catalog.')}>
             <Textarea
               id="product-description"
               value={description}
               onChange={(e) => setDescription(e.target.value)}
-              placeholder="Short description…"
+              placeholder={t('Short description…')}
               rows={2}
             />
           </Field>
@@ -511,10 +514,9 @@ function ProductFormDialog({
           <section className="space-y-3 rounded-[14px] border border-border bg-muted/20 p-3.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
-                <p className="text-sm font-medium">Options and variants</p>
+                <p className="text-sm font-medium">{t('Options and variants')}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  Add up to 3 options. Enter values comma-separated and every combination generates below.
-                  Leave empty for a simple single-SKU product.
+                  {t('Add up to 3 options. Enter values comma-separated and every combination generates below. Leave empty for a simple single-SKU product.')}
                 </p>
               </div>
               <Button
@@ -531,7 +533,7 @@ function ProductFormDialog({
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add option
+                {t('Add option')}
               </Button>
             </div>
 
@@ -544,8 +546,8 @@ function ProductFormDialog({
                   >
                     <Input
                       value={opt.name}
-                      aria-label={`Option ${index + 1} name`}
-                      placeholder="Option name, e.g. Color"
+                      aria-label={t('Option {count} name', { count: index + 1 })}
+                      placeholder={t('Option name, e.g. Color')}
                       maxLength={100}
                       onChange={(e) => {
                         const nextName = e.target.value
@@ -559,8 +561,8 @@ function ProductFormDialog({
                     />
                     <Input
                       value={opt.valuesText}
-                      aria-label={`Option ${index + 1} values`}
-                      placeholder="Values, comma separated: Red, Blue"
+                      aria-label={t('Option {count} values', { count: index + 1 })}
+                      placeholder={t('Values, comma separated: Red, Blue')}
                       onChange={(e) => {
                         const nextValues = e.target.value
                         setOptionDrafts((current) =>
@@ -577,8 +579,8 @@ function ProductFormDialog({
                         variant="ghost"
                         size="icon-sm"
                         className="text-muted-foreground"
-                        title="Move option up"
-                        aria-label={`Move option ${index + 1} up`}
+                        title={t('Move option up')}
+                        aria-label={t('Move option {count} up', { count: index + 1 })}
                         disabled={index === 0}
                         onClick={() => {
                           setOptionDrafts((current) => {
@@ -597,8 +599,8 @@ function ProductFormDialog({
                         variant="ghost"
                         size="icon-sm"
                         className="text-muted-foreground"
-                        title="Move option down"
-                        aria-label={`Move option ${index + 1} down`}
+                        title={t('Move option down')}
+                        aria-label={t('Move option {count} down', { count: index + 1 })}
                         disabled={index === optionDrafts.length - 1}
                         onClick={() => {
                           setOptionDrafts((current) => {
@@ -617,8 +619,8 @@ function ProductFormDialog({
                         variant="ghost"
                         size="icon-sm"
                         className="text-muted-foreground hover:text-destructive"
-                        title="Remove option"
-                        aria-label={`Remove option ${index + 1}`}
+                        title={t('Remove option')}
+                        aria-label={t('Remove option {count}', { count: index + 1 })}
                         onClick={() => {
                           setOptionDrafts((current) => current.filter((entry) => entry.key !== opt.key))
                           setLocalError('')
@@ -635,18 +637,18 @@ function ProductFormDialog({
 
           {!hasOptions ? (
             <section className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5">
-              <p className="text-sm font-medium">Product details</p>
+              <p className="text-sm font-medium">{t('Product details')}</p>
               <div className="grid gap-4 sm:grid-cols-3">
-                <Field label="SKU" htmlFor="product-sku" hint="Unique code used to identify the product.">
+                <Field label={t('SKU')} htmlFor="product-sku" hint={t('Unique code used to identify the product.')}>
                   <Input
                     id="product-sku"
                     value={simple.sku}
                     onChange={(e) => patchSimpleDraft({ sku: e.target.value })}
-                    placeholder="e.g. WIDGET-001"
+                    placeholder={t('e.g. WIDGET-001')}
                     maxLength={100}
                   />
                 </Field>
-                <Field label={`Price (${currency})`} htmlFor="product-price" hint="Up to 2 decimal places.">
+                <Field label={t('Price ({currency})', { currency })} htmlFor="product-price" hint={t('Up to 2 decimal places.')}>
                   <Input
                     id="product-price"
                     value={simple.price}
@@ -656,9 +658,9 @@ function ProductFormDialog({
                   />
                 </Field>
                 <Field
-                  label={isEditing ? 'Stock' : 'Opening stock'}
+                  label={isEditing ? t('Stock') : t('Opening stock')}
                   htmlFor="product-stock"
-                  hint={isEditing ? 'New absolute quantity. Changes are logged in stock history.' : 'Whole units available now.'}
+                  hint={isEditing ? t('New absolute quantity. Changes are logged in stock history.') : t('Whole units available now.')}
                 >
                   <Input
                     id="product-stock"
@@ -673,19 +675,21 @@ function ProductFormDialog({
           ) : (
             <section className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5">
               <div>
-                <p className="text-sm font-medium">Variants</p>
+                <p className="text-sm font-medium">{t('Variants')}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
-                  {combinations.length} combination{combinations.length === 1 ? '' : 's'} generated.
-                  Editing SKUs, prices and stock is per variant. Stock changes are logged. Removing a
-                  combination keeps it on past orders and archives sold variants.
+                  {combinations.length === 1
+                    ? t('{count} combination generated.', { count: combinations.length })
+                    : t('{count} combinations generated.', { count: combinations.length })}
+                  {' '}
+                  {t('Editing SKUs, prices and stock is per variant. Stock changes are logged. Removing a combination keeps it on past orders and archives sold variants.')}
                 </p>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <Field
-                  label="Base SKU"
+                  label={t('Base SKU')}
                   htmlFor="variant-base-sku"
-                  hint="Used to suggest variant SKUs until you edit a row."
+                  hint={t('Used to suggest variant SKUs until you edit a row.')}
                 >
                   <Input
                     id="variant-base-sku"
@@ -694,14 +698,14 @@ function ProductFormDialog({
                       setBaseSku(e.target.value)
                       setLocalError('')
                     }}
-                    placeholder="e.g. TS"
+                    placeholder={t('e.g. TS')}
                     maxLength={60}
                   />
                 </Field>
                 <Field
-                  label={`Default price (${currency})`}
+                  label={t('Default price ({currency})', { currency })}
                   htmlFor="variant-base-price"
-                  hint="Fills new variant rows until you edit their price."
+                  hint={t('Fills new variant rows until you edit their price.')}
                 >
                   <Input
                     id="variant-base-price"
@@ -717,11 +721,11 @@ function ProductFormDialog({
               </div>
 
               {normalizedOptions.some((opt) => opt.name === '') && (
-                <p className="text-xs font-medium text-destructive">Every option needs a name.</p>
+                <p className="text-xs font-medium text-destructive">{t('Every option needs a name.')}</p>
               )}
               {normalizedOptions.some((opt) => opt.values.length === 0) && (
                 <p className="text-xs font-medium text-destructive">
-                  Every option needs at least one comma-separated value.
+                  {t('Every option needs at least one comma-separated value.')}
                 </p>
               )}
 
@@ -729,11 +733,11 @@ function ProductFormDialog({
                 <div className="overflow-x-auto rounded-[12px] border border-border bg-card">
                   <div className="min-w-[640px]">
                     <div className="grid grid-cols-[minmax(120px,1.1fr)_minmax(130px,1.2fr)_100px_110px_58px_36px] gap-2 border-b border-border bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
-                      <span>Variant</span>
-                      <span>SKU</span>
-                      <span>Price</span>
-                      <span>Stock</span>
-                      <span>Active</span>
+                      <span>{t('Variant')}</span>
+                      <span>{t('SKU')}</span>
+                      <span>{t('Price')}</span>
+                      <span>{t('Stock')}</span>
+                      <span>{t('Active')}</span>
                       <span />
                     </div>
                     {combinations
@@ -753,7 +757,7 @@ function ProductFormDialog({
                               onChange={(e) =>
                                 patchComboDraft(combo, { sku: e.target.value, skuTouched: true })
                               }
-                              aria-label={`SKU for ${combo.label}`}
+                              aria-label={t('SKU for {label}', { label: combo.label })}
                               placeholder="SKU"
                               maxLength={100}
                               className="h-8 font-mono text-xs"
@@ -763,7 +767,7 @@ function ProductFormDialog({
                               onChange={(e) =>
                                 patchComboDraft(combo, { price: e.target.value, priceTouched: true })
                               }
-                              aria-label={`Price for ${combo.label}`}
+                              aria-label={t('Price for {label}', { label: combo.label })}
                               placeholder="0.00"
                               inputMode="decimal"
                               className="h-8"
@@ -771,7 +775,7 @@ function ProductFormDialog({
                             <Input
                               value={draft.stock}
                               onChange={(e) => patchComboDraft(combo, { stock: e.target.value })}
-                              aria-label={`${isEditing ? 'Stock' : 'Opening stock'} for ${combo.label}`}
+                              aria-label={isEditing ? t('Stock for {label}', { label: combo.label }) : t('Opening stock for {label}', { label: combo.label })}
                               inputMode="numeric"
                               className="h-8"
                             />
@@ -782,7 +786,7 @@ function ProductFormDialog({
                                 onChange={(e) =>
                                   patchComboDraft(combo, { isActive: e.target.checked })
                                 }
-                                aria-label={`Active for ${combo.label}`}
+                                aria-label={t('Active for {label}', { label: combo.label })}
                                 className="h-4 w-4 rounded border-input accent-[var(--primary)]"
                               />
                             </label>
@@ -791,8 +795,8 @@ function ProductFormDialog({
                               variant="ghost"
                               size="icon-sm"
                               className="text-muted-foreground hover:text-destructive"
-                              title="Remove variant"
-                              aria-label={`Remove variant ${combo.label}`}
+                              title={t('Remove variant')}
+                              aria-label={t('Remove variant {label}', { label: combo.label })}
                               onClick={() => {
                                 setExcluded((current) => new Set(current).add(combo.key))
                                 setLocalError('')
@@ -805,7 +809,7 @@ function ProductFormDialog({
                       })}
                     {removedCount === combinations.length && (
                       <p className="px-3 py-4 text-center text-xs text-muted-foreground">
-                        Every combination is removed. Restore some or add values.
+                        {t('Every combination is removed. Restore some or add values.')}
                       </p>
                     )}
                   </div>
@@ -819,7 +823,9 @@ function ProductFormDialog({
                   size="sm"
                   onClick={() => setExcluded(new Set())}
                 >
-                  Restore {removedCount} removed combination{removedCount === 1 ? '' : 's'}
+                  {removedCount === 1
+                    ? t('Restore {count} removed combination', { count: removedCount })
+                    : t('Restore {count} removed combinations', { count: removedCount })}
                 </Button>
               )}
             </section>
@@ -827,11 +833,11 @@ function ProductFormDialog({
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" disabled={mutation.isPending}>
               {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {product ? 'Save changes' : 'Add product'}
+              {product ? t('Save changes') : t('Add product')}
             </Button>
           </DialogFooter>
         </form>
@@ -883,10 +889,10 @@ export default function ProductsPage({
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
       void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
-      toast({ title: 'Product archived', description: `${product.name} was removed from the catalog.`, variant: 'success' })
+      toast({ title: t('Product archived'), description: t('{name} was removed from the catalog.', { name: product.name }), variant: 'success' })
     },
     onError: (error) => {
-      toast({ title: 'Could not archive product', description: (error as Error).message, variant: 'error' })
+      toast({ title: t('Could not archive product'), description: formatUnknownError(error), variant: 'error' })
     },
   })
 
@@ -905,7 +911,7 @@ export default function ProductsPage({
         accessorKey: 'name',
         header: ({ column }) => (
           <SortButton
-            label="Product"
+            label={t('Product')}
             sorted={column.getIsSorted()}
             onClick={column.getToggleSortingHandler()}
           />
@@ -920,7 +926,7 @@ export default function ProductsPage({
                 <button
                   type="button"
                   onClick={() => toggleExpanded(product.id)}
-                  aria-label={expanded ? `Collapse ${product.name}` : `Expand ${product.name}`}
+                  aria-label={expanded ? t('Collapse {name}', { name: product.name }) : t('Expand {name}', { name: product.name })}
                   aria-expanded={expanded}
                   className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
                 >
@@ -954,7 +960,7 @@ export default function ProductsPage({
         accessorFn: (row) => row.variants.map((variant) => variant.sku).join(' '),
         header: ({ column }) => (
           <SortButton
-            label="SKU"
+            label={t('SKU')}
             sorted={column.getIsSorted()}
             onClick={column.getToggleSortingHandler()}
           />
@@ -966,7 +972,7 @@ export default function ProductsPage({
           }
           return (
             <div>
-              <span className="text-sm font-medium">{variants.length} variants</span>
+              <span className="text-sm font-medium">{t('{count} variants', { count: variants.length })}</span>
               <p className="font-mono text-[11px] text-muted-foreground">
                 {variants
                   .slice(0, 2)
@@ -985,7 +991,7 @@ export default function ProductsPage({
         header: ({ column }) => (
           <div className="flex justify-end">
             <SortButton
-              label="Price"
+              label={t('Price')}
               align="right"
               sorted={column.getIsSorted()}
               onClick={column.getToggleSortingHandler()}
@@ -1002,7 +1008,7 @@ export default function ProductsPage({
         accessorKey: 'stockQty',
         header: ({ column }) => (
           <SortButton
-            label="Stock"
+            label={t('Stock')}
             sorted={column.getIsSorted()}
             onClick={column.getToggleSortingHandler()}
           />
@@ -1012,7 +1018,7 @@ export default function ProductsPage({
             <StockBadge stock={row.original.stockQty} threshold={lowStockThreshold} />
             {row.original.variants.length > 1 && (
               <p className="text-[11px] text-muted-foreground">
-                total across {row.original.variants.length} variants
+                {t('total across {count} variants', { count: row.original.variants.length })}
               </p>
             )}
           </div>
@@ -1020,17 +1026,17 @@ export default function ProductsPage({
       },
       {
         accessorKey: 'isActive',
-        header: 'Status',
+        header: t('Status'),
         cell: ({ row }) =>
           row.original.isActive ? (
-            <Badge variant="success">Active</Badge>
+            <Badge variant="success">{t('Active')}</Badge>
           ) : (
-            <Badge variant="outline">Inactive</Badge>
+            <Badge variant="outline">{t('Inactive')}</Badge>
           ),
       },
       {
         id: 'actions',
-        header: () => <div className="text-end">Actions</div>,
+        header: () => <div className="text-end">{t('Actions')}</div>,
         cell: ({ row }) => {
           const product = row.original
           return (
@@ -1038,8 +1044,8 @@ export default function ProductsPage({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                title="Edit product"
-                aria-label={`Edit ${product.name}`}
+                title={t('Edit product')}
+                aria-label={t('Edit {name}', { name: product.name })}
                 onClick={() => {
                   setEditing(product)
                   setFormOpen(true)
@@ -1050,8 +1056,8 @@ export default function ProductsPage({
               <Button
                 variant="ghost"
                 size="icon-sm"
-                title="Archive product"
-                aria-label={`Archive ${product.name}`}
+                title={t('Archive product')}
+                aria-label={t('Archive {name}', { name: product.name })}
                 className="text-muted-foreground hover:text-destructive"
                 onClick={() => setArchiving(product)}
               >
@@ -1078,14 +1084,14 @@ export default function ProductsPage({
   return (
     <div>
       <PageHeader
-        title="Products"
-        description="Manage your catalog, variants, SKUs and pricing. Stock levels and audit history live in Inventory; stock stays editable while editing a product."
+        title={t('Products')}
+        description={t('Manage your catalog, variants, SKUs and pricing. Stock levels and audit history live in Inventory; stock stays editable while editing a product.')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {onNavigate && (
               <Button variant="outline" onClick={() => onNavigate('inventory')}>
                 <Boxes className="h-4 w-4" />
-                Open inventory
+                {t('Open inventory')}
               </Button>
             )}
             <Button
@@ -1095,7 +1101,7 @@ export default function ProductsPage({
               }}
             >
               <Plus className="h-4 w-4" />
-              Add product
+              {t('Add product')}
             </Button>
           </div>
         }
@@ -1109,7 +1115,7 @@ export default function ProductsPage({
               <Input
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="Search product, variant or SKU…"
+                placeholder={t('Search product, variant or SKU…')}
                 className="ps-9"
               />
             </div>
@@ -1120,14 +1126,14 @@ export default function ProductsPage({
                 onChange={(e) => setIncludeInactive(e.target.checked)}
                 className="h-4 w-4 rounded border-input accent-[var(--primary)]"
               />
-              Show inactive products
+              {t('Show inactive products')}
             </label>
           </div>
           <Button
             variant="outline"
             size="icon"
-            title="Refresh products"
-            aria-label="Refresh products"
+            title={t('Refresh products')}
+            aria-label={t('Refresh products')}
             onClick={() => void productsQuery.refetch()}
           >
             <RefreshCw className={cn('h-4 w-4', productsQuery.isFetching && 'animate-spin')} />
@@ -1142,17 +1148,17 @@ export default function ProductsPage({
           </div>
         ) : productsQuery.isError ? (
           <ErrorState
-            message={(productsQuery.error as Error).message}
+            message={formatUnknownError(productsQuery.error)}
             onRetry={() => void productsQuery.refetch()}
           />
         ) : products.length === 0 ? (
           <EmptyState
             icon={Boxes}
-            title={search ? 'No matching products' : 'No products yet'}
+            title={search ? t('No matching products') : t('No products yet')}
             description={
               search
-                ? 'Try a different name, variant or SKU, or include inactive products.'
-                : 'Add your first product to start building your catalog and taking orders.'
+                ? t('Try a different name, variant or SKU, or include inactive products.')
+                : t('Add your first product to start building your catalog and taking orders.')
             }
             action={
               !search ? (
@@ -1163,7 +1169,7 @@ export default function ProductsPage({
                   }}
                 >
                   <PackagePlus className="h-4 w-4" />
-                  Add product
+                  {t('Add product')}
                 </Button>
               ) : undefined
             }
@@ -1210,7 +1216,7 @@ export default function ProductsPage({
                                 size="sm"
                                 onClick={() => toggleExpanded(product.id)}
                               >
-                                Collapse
+                                {t('Collapse')}
                               </Button>
                             </div>
                             <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
@@ -1222,9 +1228,9 @@ export default function ProductsPage({
                                   <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-1.5">
                                       <p className="truncate text-sm font-medium">
-                                        {variant.label || 'Default'}
+                                        {variant.label || t('Default')}
                                       </p>
-                                      {!variant.isActive && <Badge variant="outline">Inactive</Badge>}
+                                      {!variant.isActive && <Badge variant="outline">{t('Inactive')}</Badge>}
                                     </div>
                                     <p className="font-mono text-[11px] text-muted-foreground">
                                       {variant.sku} · {formatMoney(variant.priceCents, currency)}
@@ -1268,17 +1274,17 @@ export default function ProductsPage({
       >
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Archive product?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Archive product?')}</AlertDialogTitle>
             <AlertDialogDescription>
               {archiving
-                ? `${archiving.name}${
-                    archiving.variants.length > 1 ? ` and its ${archiving.variants.length} variants` : ''
-                  } will be hidden from the catalog and can no longer be ordered. Existing orders keep their historical snapshots.`
+                ? archiving.variants.length > 1
+                  ? t('{name} and its {count} variants will be hidden from the catalog and can no longer be ordered. Existing orders keep their historical snapshots.', { name: archiving.name, count: archiving.variants.length })
+                  : t('{name} will be hidden from the catalog and can no longer be ordered. Existing orders keep their historical snapshot.', { name: archiving.name })
                 : ''}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={archiveMutation.isPending}
@@ -1287,7 +1293,7 @@ export default function ProductsPage({
                 setArchiving(null)
               }}
             >
-              Archive product
+              {t('Archive product')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

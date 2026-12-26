@@ -43,3 +43,81 @@ var (
 	// ErrInvalidSettings is returned for invalid business settings.
 	ErrInvalidSettings = errors.New("invalid settings")
 )
+
+// UserError is a wire-encoded error carrying a stable code and English message.
+// Unwrap preserves errors.Is / errors.As checks against the original error.
+type UserError struct {
+	Code    string
+	Message string
+	Wire    string
+	Err     error
+}
+
+func (e *UserError) Error() string { return e.Wire }
+func (e *UserError) Unwrap() error { return e.Err }
+
+var errorCodes = []struct {
+	err  error
+	code string
+}{
+	{ErrNotFound, "NOT_FOUND"},
+	{ErrInsufficientStock, "INSUFFICIENT_STOCK"},
+	{ErrInvalidSKU, "INVALID_SKU"},
+	{ErrInvalidOrder, "INVALID_ORDER"},
+	{ErrInvalidProduct, "INVALID_PRODUCT"},
+	{ErrDuplicateSKU, "DUPLICATE_SKU"},
+	{ErrInvalidCustomer, "INVALID_CUSTOMER"},
+	{ErrInvalidAddress, "INVALID_ADDRESS"},
+	{ErrInvalidAddressField, "INVALID_ADDRESS_FIELD"},
+	{ErrCustomerNotFound, "CUSTOMER_NOT_FOUND"},
+	{ErrInvalidTransition, "INVALID_TRANSITION"},
+	{ErrOrderLocked, "ORDER_LOCKED"},
+	{ErrInvalidSettings, "INVALID_SETTINGS"},
+}
+
+func codeForError(err error) string {
+	for _, entry := range errorCodes {
+		if errors.Is(err, entry.err) {
+			return entry.code
+		}
+	}
+	return "INTERNAL"
+}
+
+// Encode converts an error into a wire-friendly UserError with a stable code.
+func Encode(err error) error {
+	if err == nil {
+		return nil
+	}
+	var existing *UserError
+	if errors.As(err, &existing) {
+		return err
+	}
+	message := err.Error()
+	code := codeForError(err)
+	wire := "__MERIDIEN_ERROR__" + `{"code":"` + code + `","message":` + quoteJSON(message) + `}`
+	return &UserError{Code: code, Message: message, Wire: wire, Err: err}
+}
+
+func quoteJSON(value string) string {
+	var out []byte
+	out = append(out, '"')
+	for _, r := range value {
+		switch r {
+		case '\\':
+			out = append(out, '\\', '\\')
+		case '"':
+			out = append(out, '\\', '"')
+		case '\n':
+			out = append(out, '\\', 'n')
+		case '\r':
+			out = append(out, '\\', 'r')
+		case '\t':
+			out = append(out, '\\', 't')
+		default:
+			out = append(out, []byte(string(r))...)
+		}
+	}
+	out = append(out, '"')
+	return string(out)
+}

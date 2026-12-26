@@ -1,4 +1,5 @@
 import { Truck } from 'lucide-react'
+import { t } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
 import { Field } from '../shared'
 import { Input } from '../ui/input'
@@ -30,16 +31,16 @@ export function DeliveryFeeControl({
         <div>
           <p className="flex items-center gap-1.5 text-sm font-medium">
             <Truck className="h-3.5 w-3.5" />
-            Delivery fee
+            {t('Delivery fee')}
           </p>
           <p className="mt-0.5 text-xs text-muted-foreground">
-            Free by default. Add a fee for this delivery address.
+            {t('Free by default. Add a fee for this delivery address.')}
           </p>
         </div>
         <div className="inline-flex gap-1 rounded-full border border-border bg-muted/50 p-1">
           {[
-            { value: false, label: 'Free' },
-            { value: true, label: 'Add fee' },
+            { value: false, label: t('Free') },
+            { value: true, label: t('Add fee') },
           ].map((choice) => {
             const active = enabled === choice.value
             return (
@@ -65,9 +66,9 @@ export function DeliveryFeeControl({
       {enabled && (
         <div className="mt-3 max-w-xs">
           <Field
-            label={`Delivery fee (${currency})`}
+            label={t('Delivery fee ({currency})', { currency })}
             htmlFor={`${idPrefix}-amount`}
-            hint="Up to 2 decimal places."
+            hint={t('Up to 2 decimal places.')}
           >
             <Input
               id={`${idPrefix}-amount`}

@@ -24,6 +24,7 @@ import { api } from '../lib/api'
 import { useDebouncedValue } from '../lib/hooks'
 import type { InventoryItem, PageKey } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
+import { formatUnknownError, t } from '../lib/i18n'
 import { cn } from '../lib/utils'
 
 const MOVEMENT_SOURCES = [
@@ -90,20 +91,20 @@ export default function InventoryPage({
   return (
     <div>
       <PageHeader
-        title="Inventory"
-        description="Track live stock by variant, record manual adjustments and review every stock movement in the audit ledger. Catalog names, variants and prices stay in Products."
+        title={t('Inventory')}
+        description={t('Track live stock by variant, record manual adjustments and review every stock movement in the audit ledger. Catalog names, variants and prices stay in Products.')}
         actions={
           onNavigate ? (
             <Button variant="outline" onClick={() => onNavigate('products')}>
               <Boxes className="h-4 w-4" />
-              View catalog
+              {t('View catalog')}
               <ArrowRight className="h-4 w-4" />
             </Button>
           ) : undefined
         }
       />
 
-      <div className="mb-4 inline-flex rounded-full border border-border bg-card p-1" role="tablist" aria-label="Inventory views">
+      <div className="mb-4 inline-flex rounded-full border border-border bg-card p-1" role="tablist" aria-label={t('Inventory views')}>
         <button
           type="button"
           role="tab"
@@ -117,7 +118,7 @@ export default function InventoryPage({
           )}
         >
           <ClipboardList className="h-3.5 w-3.5" />
-          Stock levels
+          {t('Stock levels')}
         </button>
         <button
           type="button"
@@ -132,7 +133,7 @@ export default function InventoryPage({
           )}
         >
           <History className="h-3.5 w-3.5" />
-          Movement history
+          {t('Movement history')}
         </button>
       </div>
 
@@ -142,7 +143,7 @@ export default function InventoryPage({
             <Card>
               <CardContent className="p-4">
                 <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  Variants tracked
+                  {t('Variants tracked')}
                 </p>
                 <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.04em]">{items.length}</p>
               </CardContent>
@@ -150,7 +151,7 @@ export default function InventoryPage({
             <Card>
               <CardContent className="p-4">
                 <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  Units on hand
+                  {t('Units on hand')}
                 </p>
                 <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.04em]">{totalUnits}</p>
               </CardContent>
@@ -158,12 +159,12 @@ export default function InventoryPage({
             <Card>
               <CardContent className="p-4">
                 <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  Low / out of stock
+                  {t('Low / out of stock')}
                 </p>
                 <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.04em]">
                   {lowStockItems.length}
                   <span className="ms-2 text-sm font-medium text-muted-foreground">
-                    {outOfStockCount} out
+                    {t('{count} out', { count: outOfStockCount })}
                   </span>
                 </p>
               </CardContent>
@@ -171,12 +172,12 @@ export default function InventoryPage({
             <Card>
               <CardContent className="p-4">
                 <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  Ledger reconciliation
+                  {t('Ledger reconciliation')}
                 </p>
                 <p className="mt-2 flex items-center gap-2 font-display text-2xl font-semibold tracking-[-0.04em]">
                   {reconciledCount} / {items.length}
                   {items.length > 0 && reconciledCount === items.length && (
-                    <CheckCircle2 className="h-4 w-4 text-success" aria-label="All variants reconciled" />
+                    <CheckCircle2 className="h-4 w-4 text-success" aria-label={t('All variants reconciled')} />
                   )}
                 </p>
               </CardContent>
@@ -191,9 +192,9 @@ export default function InventoryPage({
                   <Input
                     value={search}
                     onChange={(e) => setSearch(e.target.value)}
-                    placeholder="Search product, variant or SKU…"
+                    placeholder={t('Search product, variant or SKU…')}
                     className="ps-9"
-                    aria-label="Search stock levels"
+                    aria-label={t('Search stock levels')}
                   />
                 </div>
                 <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
@@ -203,7 +204,7 @@ export default function InventoryPage({
                     onChange={(e) => setLowOnly(e.target.checked)}
                     className="h-4 w-4 rounded border-input accent-[var(--primary)]"
                   />
-                  Low stock only
+                  {t('Low stock only')}
                 </label>
                 <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
                   <input
@@ -212,14 +213,14 @@ export default function InventoryPage({
                     onChange={(e) => setIncludeInactive(e.target.checked)}
                     className="h-4 w-4 rounded border-input accent-[var(--primary)]"
                   />
-                  Show inactive
+                  {t('Show inactive')}
                 </label>
               </div>
               <Button
                 variant="outline"
                 size="icon"
-                title="Refresh inventory"
-                aria-label="Refresh inventory"
+                title={t('Refresh inventory')}
+                aria-label={t('Refresh inventory')}
                 onClick={() => void inventoryQuery.refetch()}
               >
                 <RefreshCw className={cn('h-4 w-4', inventoryQuery.isFetching && 'animate-spin')} />
@@ -234,19 +235,19 @@ export default function InventoryPage({
               </div>
             ) : inventoryQuery.isError ? (
               <ErrorState
-                message={(inventoryQuery.error as Error).message}
+                message={formatUnknownError(inventoryQuery.error)}
                 onRetry={() => void inventoryQuery.refetch()}
               />
             ) : visibleItems.length === 0 ? (
               <EmptyState
                 icon={Boxes}
-                title={lowOnly || search ? 'No matching stock levels' : 'No stocked variants yet'}
+                title={lowOnly || search ? t('No matching stock levels') : t('No stocked variants yet')}
                 description={
                   lowOnly
-                    ? `No variants are at or below ${lowStockThreshold} units.`
+                    ? t('No variants are at or below {count} units.', { count: lowStockThreshold })
                     : search
-                      ? 'Try a different product name, variant or SKU.'
-                      : 'Add a product with variants in Products to start tracking stock here.'
+                      ? t('Try a different product name, variant or SKU.')
+                      : t('Add a product with variants in Products to start tracking stock here.')
                 }
                 action={
                   (lowOnly || search) ? (
@@ -257,12 +258,12 @@ export default function InventoryPage({
                         setSearch('')
                       }}
                     >
-                      Clear filters
+                      {t('Clear filters')}
                     </Button>
                   ) : onNavigate ? (
                     <Button onClick={() => onNavigate('products')}>
                       <Boxes className="h-4 w-4" />
-                      Go to Products
+                      {t('Go to Products')}
                     </Button>
                   ) : undefined
                 }
@@ -271,12 +272,12 @@ export default function InventoryPage({
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
-                    <TableHead>Product / variant</TableHead>
-                    <TableHead>SKU</TableHead>
-                    <TableHead>Stock</TableHead>
-                    <TableHead>Ledger</TableHead>
+                    <TableHead>{t('Product / variant')}</TableHead>
+                    <TableHead>{t('SKU')}</TableHead>
+                    <TableHead>{t('Stock')}</TableHead>
+                    <TableHead>{t('Ledger')}</TableHead>
                     <TableHead>
-                      <div className="text-end">Actions</div>
+                      <div className="text-end">{t('Actions')}</div>
                     </TableHead>
                   </TableRow>
                 </TableHeader>
@@ -289,7 +290,7 @@ export default function InventoryPage({
                           <div className="min-w-[180px]">
                             <div className="flex flex-wrap items-center gap-1.5">
                               <p className="font-medium text-foreground">{item.productName}</p>
-                              {inactive && <Badge variant="outline">Inactive</Badge>}
+                              {inactive && <Badge variant="outline">{t('Inactive')}</Badge>}
                             </div>
                             {item.variantLabel && (
                               <p className="mt-0.5 text-xs text-muted-foreground">{item.variantLabel}</p>
@@ -304,13 +305,13 @@ export default function InventoryPage({
                         </TableCell>
                         <TableCell>
                           {item.reconciled ? (
-                            <Badge variant="success">Matched</Badge>
+                            <Badge variant="success">{t('Matched')}</Badge>
                           ) : (
                             <Badge
                               variant="destructive"
-                              title={`Ledger sums to ${item.ledgerQty}, live stock is ${item.stockQty}`}
+                              title={t('Ledger sums to {ledger}, live stock is {stock}', { ledger: item.ledgerQty, stock: item.stockQty })}
                             >
-                              Drift · {item.ledgerQty}
+                              {t('Drift · {value}', { value: item.ledgerQty })}
                             </Badge>
                           )}
                         </TableCell>
@@ -319,17 +320,17 @@ export default function InventoryPage({
                             <Button
                               variant="outline"
                               size="sm"
-                              aria-label={`Adjust stock for ${itemLabel(item)}`}
+                              aria-label={t('Adjust stock for {name}', { name: itemLabel(item) })}
                               onClick={() => setAdjusting(item)}
                             >
                               <SlidersHorizontal className="h-3.5 w-3.5" />
-                              Adjust
+                              {t('Adjust')}
                             </Button>
                             <Button
                               variant="ghost"
                               size="icon-sm"
-                              title="Stock history"
-                              aria-label={`Stock history for ${item.sku}`}
+                              title={t('Stock history')}
+                              aria-label={t('Stock history for {sku}', { sku: item.sku })}
                               onClick={() =>
                                 setHistoryTarget({
                                   variantId: item.variantId,
@@ -360,19 +361,19 @@ export default function InventoryPage({
                 <Input
                   value={historySearch}
                   onChange={(e) => setHistorySearch(e.target.value)}
-                  placeholder="Search product, SKU, reason or note…"
+                  placeholder={t('Search product, SKU, reason or note…')}
                   className="ps-9"
-                  aria-label="Search movement history"
+                  aria-label={t('Search movement history')}
                 />
               </div>
               <Select value={historySource} onValueChange={setHistorySource}>
-                <SelectTrigger className="w-full sm:w-52" aria-label="Filter by movement source">
-                  <SelectValue placeholder="All sources" />
+                <SelectTrigger className="w-full sm:w-52" aria-label={t('Filter by movement source')}>
+                  <SelectValue placeholder={t('All sources')} />
                 </SelectTrigger>
                 <SelectContent>
                   {MOVEMENT_SOURCES.map((source) => (
                     <SelectItem key={source.value} value={source.value}>
-                      {source.label}
+                      {t(source.label)}
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -386,23 +387,22 @@ export default function InventoryPage({
                     setHistorySource('all')
                   }}
                 >
-                  Clear filters
+                  {t('Clear filters')}
                 </Button>
               )}
             </div>
             <Button
               variant="outline"
               size="icon"
-              title="Refresh movement history"
-              aria-label="Refresh movement history"
+              title={t('Refresh movement history')}
+              aria-label={t('Refresh movement history')}
               onClick={() => void historyQuery.refetch()}
             >
               <RefreshCw className={cn('h-4 w-4', historyQuery.isFetching && 'animate-spin')} />
             </Button>
           </div>
           <div className="border-b border-border/70 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
-            Every stock change is appended with product snapshots. Opening balances from before the ledger
-            was introduced are recorded as opening entries and reconcile against live stock.
+            {t('Every stock change is appended with product snapshots. Opening balances from before the ledger was introduced are recorded as opening entries and reconcile against live stock.')}
           </div>
           {historyQuery.isLoading ? (
             <div className="space-y-3 p-5">
@@ -412,17 +412,17 @@ export default function InventoryPage({
             </div>
           ) : historyQuery.isError ? (
             <ErrorState
-              message={(historyQuery.error as Error).message}
+              message={formatUnknownError(historyQuery.error)}
               onRetry={() => void historyQuery.refetch()}
             />
           ) : movements.length === 0 ? (
             <EmptyState
               icon={History}
-              title={historyFiltered ? 'No matching movements' : 'No stock movements yet'}
+              title={historyFiltered ? t('No matching movements') : t('No stock movements yet')}
               description={
                 historyFiltered
-                  ? 'Try a different search or movement source.'
-                  : 'Stock adjustments, product edits and orders will appear here.'
+                  ? t('Try a different search or movement source.')
+                  : t('Stock adjustments, product edits and orders will appear here.')
               }
               action={
                 historyFiltered ? (
@@ -433,7 +433,7 @@ export default function InventoryPage({
                       setHistorySource('all')
                     }}
                   >
-                    Clear filters
+                    {t('Clear filters')}
                   </Button>
                 ) : undefined
               }

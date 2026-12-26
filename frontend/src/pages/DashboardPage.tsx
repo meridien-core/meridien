@@ -27,6 +27,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../co
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { api } from '../lib/api'
 import { useDirection } from '../lib/direction'
+import { formatUnknownError, t, tp } from '../lib/i18n'
 import type { PageKey, RevenuePoint } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import {
@@ -91,7 +92,7 @@ function RevenueTooltip({
       <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{point.label}</p>
       <p className="mt-1 font-display text-[1.05rem] font-semibold tracking-[-0.02em]">{formatMoney(point.revenueCents, currency)}</p>
       <p className="text-xs text-muted-foreground">
-        {point.orderCount} {point.orderCount === 1 ? 'order' : 'orders'}
+        {point.orderCount} {point.orderCount === 1 ? t('order') : t('orders')}
       </p>
     </div>
   )
@@ -132,8 +133,8 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
   return (
     <div>
       <PageHeader
-        title="Dashboard"
-        description="A live snapshot of sales, orders and inventory health for your business."
+        title={t('Dashboard')}
+        description={t('A live snapshot of sales, orders and inventory health for your business.')}
       />
 
       {overview && overview.totalProducts === 0 && (
@@ -144,14 +145,14 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                 <PackagePlus className="h-5 w-5" />
               </div>
               <div>
-                <p className="text-sm font-semibold">Set up your catalog</p>
+                <p className="text-sm font-semibold">{t('Set up your catalog')}</p>
                 <p className="mt-0.5 text-sm text-muted-foreground">
-                  Add your first product to start taking orders. Everything is stored locally on this computer.
+                  {t('Add your first product to start taking orders. Everything is stored locally on this computer.')}
                 </p>
               </div>
             </div>
             <Button onClick={() => onNavigate('products')}>
-              Add a product
+              {t('Add a product')}
               <ArrowRight className="h-4 w-4" />
             </Button>
           </CardContent>
@@ -167,37 +168,37 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
       ) : overviewQuery.isError ? (
         <Card>
           <ErrorState
-            message={(overviewQuery.error as Error).message}
+            message={formatUnknownError(overviewQuery.error)}
             onRetry={() => void overviewQuery.refetch()}
           />
         </Card>
       ) : overview ? (
         <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
           <StatCard
-            title="Total revenue"
+            title={t('Total revenue')}
             value={formatMoney(overview.totalRevenueCents, currency)}
-            hint="From all non-cancelled orders"
+            hint={t('From all non-cancelled orders')}
             icon={Wallet}
             tone="primary"
           />
           <StatCard
-            title="Orders"
+            title={t('Orders')}
             value={String(overview.totalOrders)}
-            hint={`${overview.pendingOrders} pending · ${overview.completedOrders} completed`}
+            hint={`${overview.pendingOrders} ${t('pending')} · ${overview.completedOrders} ${t('completed')}`}
             icon={ShoppingBag}
             tone="success"
           />
           <StatCard
-            title="Customers"
+            title={t('Customers')}
             value={String(overview.totalCustomers)}
-            hint={`${overview.totalProducts} active products in catalog`}
+            hint={t('{count} active products in catalog', { count: overview.totalProducts })}
             icon={Users}
             tone="neutral"
           />
           <StatCard
-            title="Low stock"
+            title={t('Low stock')}
             value={String(overview.lowStockCount)}
-            hint={`At or below ${overview.lowStockThreshold} units`}
+            hint={t('At or below {count} units', { count: overview.lowStockThreshold })}
             icon={AlertTriangle}
             tone={overview.lowStockCount > 0 ? 'warning' : 'success'}
           />
@@ -208,8 +209,8 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
         <Card className="xl:col-span-2">
           <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
             <div>
-              <CardTitle>Revenue</CardTitle>
-              <CardDescription>Daily sales from non-cancelled orders.</CardDescription>
+              <CardTitle>{t('Revenue')}</CardTitle>
+              <CardDescription>{t('Daily sales from non-cancelled orders.')}</CardDescription>
             </div>
             <div className="flex rounded-full border border-border bg-muted/60 p-0.5">
               {([7, 30] as const).map((value) => (
@@ -224,7 +225,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                       : 'text-muted-foreground hover:text-foreground',
                   )}
                 >
-                  {value} days
+                  {t('{count} days', { count: value })}
                 </button>
               ))}
             </div>
@@ -234,7 +235,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
               <Skeleton className="h-[280px] w-full" />
             ) : revenueQuery.isError ? (
               <ErrorState
-                message={(revenueQuery.error as Error).message}
+                message={formatUnknownError(revenueQuery.error)}
                 onRetry={() => void revenueQuery.refetch()}
               />
             ) : (
@@ -291,13 +292,13 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
         <Card>
           <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
             <div>
-              <CardTitle>Low stock</CardTitle>
+              <CardTitle>{t('Low stock')}</CardTitle>
               <CardDescription>
-                At or below {overview?.lowStockThreshold ?? 5} units.
+                {t('At or below {count} units.', { count: overview?.lowStockThreshold ?? 5 })}
               </CardDescription>
             </div>
             <Button variant="ghost" size="sm" onClick={() => onNavigate('inventory')}>
-              Manage
+              {t('Manage')}
               <ArrowRight className="h-3.5 w-3.5" />
             </Button>
           </CardHeader>
@@ -310,7 +311,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
               </div>
             ) : lowStockQuery.isError ? (
               <ErrorState
-                message={(lowStockQuery.error as Error).message}
+                message={formatUnknownError(lowStockQuery.error)}
                 onRetry={() => void lowStockQuery.refetch()}
               />
             ) : lowStock.length === 0 ? (
@@ -318,9 +319,9 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                 <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-success/10 text-success">
                   <CheckCircle2 className="h-5 w-5" />
                 </div>
-                <p className="text-sm font-medium">Inventory looks healthy</p>
+                <p className="text-sm font-medium">{t('Inventory looks healthy')}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Every active variant is above the low-stock threshold.
+                  {t('Every active variant is above the low-stock threshold.')}
                 </p>
               </div>
             ) : (
@@ -338,7 +339,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
                       <p className="font-mono text-[11px] text-muted-foreground">{item.sku}</p>
                     </div>
                     <Badge variant={item.stockQty === 0 ? 'destructive' : 'warning'}>
-                      {item.stockQty} left
+                      {t('{count} left', { count: item.stockQty })}
                     </Badge>
                   </li>
                 ))}
@@ -351,20 +352,20 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
       <Card className="mt-6">
         <CardHeader className="flex flex-row items-start justify-between gap-3 space-y-0">
           <div>
-            <CardTitle>Recent orders</CardTitle>
-            <CardDescription>The latest orders placed in your business.</CardDescription>
+            <CardTitle>{t('Recent orders')}</CardTitle>
+            <CardDescription>{t('The latest orders placed in your business.')}</CardDescription>
           </div>
           <Button variant="ghost" size="sm" onClick={() => onNavigate('orders')}>
-            View all
+            {t('View all')}
             <ArrowRight className="h-3.5 w-3.5" />
           </Button>
         </CardHeader>
         <CardContent className="p-0">
           {recentQuery.isLoading ? (
-            <LoadingState label="Loading orders…" />
+            <LoadingState label={t('Loading orders…')} />
           ) : recentQuery.isError ? (
             <ErrorState
-              message={(recentQuery.error as Error).message}
+              message={formatUnknownError(recentQuery.error)}
               onRetry={() => void recentQuery.refetch()}
             />
           ) : recent.length === 0 ? (
@@ -372,30 +373,30 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
               <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-xl bg-muted text-muted-foreground">
                 <ShoppingBag className="h-5 w-5" />
               </div>
-              <p className="text-sm font-medium">No orders yet</p>
+              <p className="text-sm font-medium">{t('No orders yet')}</p>
               <p className="mt-1 text-xs text-muted-foreground">
-                Create an order from the Orders page to see it here.
+                {t('Create an order from the Orders page to see it here.')}
               </p>
               <Button variant="outline" size="sm" className="mt-4" onClick={() => onNavigate('orders')}>
-                Go to orders
+                {t('Go to orders')}
               </Button>
             </div>
           ) : (
             <Table>
               <TableHeader>
                 <TableRow className="hover:bg-transparent">
-                  <TableHead>Order</TableHead>
-                  <TableHead>Customer</TableHead>
-                  <TableHead>Date</TableHead>
-                  <TableHead>Status</TableHead>
-                  <TableHead className="text-end">Total</TableHead>
+                  <TableHead>{t('Order')}</TableHead>
+                  <TableHead>{t('Customer')}</TableHead>
+                  <TableHead>{t('Date')}</TableHead>
+                  <TableHead>{t('Status')}</TableHead>
+                  <TableHead className="text-end">{t('Total')}</TableHead>
                 </TableRow>
               </TableHeader>
               <TableBody>
                 {recent.map((order) => (
                   <TableRow key={order.id}>
                     <TableCell className="font-mono text-xs font-semibold">{shortId(order.id)}</TableCell>
-                    <TableCell>{order.customerName || <span className="text-muted-foreground">Walk-in</span>}</TableCell>
+                    <TableCell>{order.customerName || <span className="text-muted-foreground">{t('Walk-in')}</span>}</TableCell>
                     <TableCell className="text-muted-foreground">{formatDateTime(order.createdAt)}</TableCell>
                     <TableCell>
                       <StatusBadge status={order.status} />

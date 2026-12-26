@@ -1,5 +1,6 @@
 import { clsx, type ClassValue } from 'clsx'
 import { twMerge } from 'tailwind-merge'
+import { getLanguage, localeForLanguage } from './i18n'
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
@@ -9,11 +10,12 @@ export function cn(...inputs: ClassValue[]) {
 export function formatMoney(cents: number, currency: string): string {
   const code = (currency || 'USD').toUpperCase()
   try {
-    return new Intl.NumberFormat(undefined, {
+    return new Intl.NumberFormat(localeForLanguage(getLanguage()), {
       style: 'currency',
       currency: code,
       minimumFractionDigits: 2,
       maximumFractionDigits: 2,
+      numberingSystem: 'latn',
     }).format(cents / 100)
   } catch {
     return `${code} ${(cents / 100).toFixed(2)}`
@@ -24,11 +26,12 @@ export function formatMoney(cents: number, currency: string): string {
 export function formatMoneyCompact(cents: number, currency: string): string {
   const code = (currency || 'USD').toUpperCase()
   try {
-    return new Intl.NumberFormat(undefined, {
+    return new Intl.NumberFormat(localeForLanguage(getLanguage()), {
       style: 'currency',
       currency: code,
       notation: 'compact',
       maximumFractionDigits: 1,
+      numberingSystem: 'latn',
     }).format(cents / 100)
   } catch {
     return `${(cents / 100).toFixed(0)}`
@@ -56,20 +59,20 @@ export function formatDateTime(iso: string): string {
   if (!iso) return '—'
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' })
+  return date.toLocaleString(localeForLanguage(getLanguage()), { dateStyle: 'medium', timeStyle: 'short', numberingSystem: 'latn' })
 }
 
 export function formatDate(iso: string): string {
   if (!iso) return '—'
   const date = new Date(iso)
   if (Number.isNaN(date.getTime())) return '—'
-  return date.toLocaleDateString(undefined, { dateStyle: 'medium' })
+  return date.toLocaleDateString(localeForLanguage(getLanguage()), { dateStyle: 'medium', numberingSystem: 'latn' })
 }
 
 export function formatDayLabel(isoDate: string): string {
   const date = new Date(`${isoDate}T00:00:00Z`)
   if (Number.isNaN(date.getTime())) return isoDate
-  return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric', timeZone: 'UTC' })
+  return date.toLocaleDateString(localeForLanguage(getLanguage()), { month: 'short', day: 'numeric', timeZone: 'UTC', numberingSystem: 'latn' })
 }
 
 export function formatBytes(bytes: number): string {

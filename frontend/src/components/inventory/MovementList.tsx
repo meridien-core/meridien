@@ -1,6 +1,17 @@
+import { t } from '../../lib/i18n'
 import type { StockMovement } from '../../lib/types'
 import { cn, formatDateTime, shortId } from '../../lib/utils'
 import { Badge } from '../ui/badge'
+
+const SOURCE_LABELS: Record<string, string> = {
+  manual_adjust: 'Manual adjustment',
+  product_edit: 'Product edit',
+  order_sale: 'Order sale',
+  order_cancel: 'Order cancellation',
+  order_edit: 'Order edit',
+  opening: 'Opening stock',
+  opening_balance: 'Opening balance',
+}
 
 export function StockMovementList({ movements }: { movements: StockMovement[] }) {
   return (
@@ -18,7 +29,7 @@ export function StockMovementList({ movements }: { movements: StockMovement[] })
               </p>
               <p className="mt-1 text-xs text-muted-foreground">
                 {formatDateTime(movement.createdAt)}
-                {movement.orderId ? ` · Order #${shortId(movement.orderId)}` : ''}
+                {movement.orderId ? ` · ${t('Order #{id}', { id: shortId(movement.orderId) })}` : ''}
               </p>
             </div>
             <div className="text-end">
@@ -35,12 +46,12 @@ export function StockMovementList({ movements }: { movements: StockMovement[] })
                 {movement.delta > 0 ? `+${movement.delta}` : movement.delta}
               </p>
               <p className="mt-0.5 text-[11px] text-muted-foreground">
-                {movement.previousStock} → {movement.newStock} in stock
+                {t('{count} → {next} in stock', { count: movement.previousStock, next: movement.newStock })}
               </p>
             </div>
           </div>
           <div className="mt-2 flex flex-wrap items-center gap-2 border-t border-border/70 pt-2">
-            <Badge variant="outline">{movement.reason || movement.source}</Badge>
+            <Badge variant="outline">{movement.reason ? t(movement.reason) : t(SOURCE_LABELS[movement.source] ?? movement.source)}</Badge>
             {movement.note && <p className="text-xs text-muted-foreground">{movement.note}</p>}
           </div>
         </div>

@@ -1,4 +1,5 @@
 import { CheckSquare } from 'lucide-react'
+import { t } from '../../lib/i18n'
 import type { AddressFieldDefinition } from '../../lib/types'
 import { Field } from '../shared'
 import { Input, Textarea } from '../ui/input'
@@ -50,7 +51,7 @@ export function DynamicAddressField({
           onChange={(e) => onChange(e.target.value)}
           rows={2}
           maxLength={2000}
-          placeholder={`Enter ${def.name.toLowerCase()}`}
+          placeholder={t('Enter {name}', { name: def.name.toLowerCase() })}
         />
       </Field>
     )
@@ -61,12 +62,12 @@ export function DynamicAddressField({
       <Field label={label} htmlFor={id}>
         <Select value={value || UNSET} onValueChange={(next) => onChange(next === UNSET ? '' : next)}>
           <SelectTrigger id={id}>
-            <SelectValue placeholder="Select…" />
+            <SelectValue placeholder={t('Select…')} />
           </SelectTrigger>
           <SelectContent>
             {!def.required && (
               <SelectItem value={UNSET}>
-                <span className="text-muted-foreground">Not set</span>
+                <span className="text-muted-foreground">{t('Not set')}</span>
               </SelectItem>
             )}
             {def.options.map((option) => (
@@ -88,7 +89,7 @@ export function DynamicAddressField({
         onChange={(e) => onChange(e.target.value)}
         inputMode={def.fieldType === 'number' ? 'decimal' : undefined}
         maxLength={def.fieldType === 'number' ? 50 : 255}
-        placeholder={`Enter ${def.name.toLowerCase()}`}
+        placeholder={t('Enter {name}', { name: def.name.toLowerCase() })}
       />
     </Field>
   )

@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react'
+import { t } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
 
 type ToastVariant = 'default' | 'success' | 'error'
@@ -73,7 +74,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
               type="button"
               onClick={() => dismiss(item.id)}
               className="rounded-md p-1 text-muted-foreground transition hover:bg-accent hover:text-foreground"
-              aria-label="Dismiss notification"
+              aria-label={t('Dismiss notification')}
             >
               <X className="h-3.5 w-3.5" />
             </button>

@@ -34,6 +34,7 @@ import {
 } from 'lucide-react'
 import { useState, type FormEvent } from 'react'
 import { api } from '../../lib/api'
+import { formatUnknownError, t } from '../../lib/i18n'
 import type { AddressFieldDefinition, AddressFieldType } from '../../lib/types'
 import { cn } from '../../lib/utils'
 import { EmptyState, ErrorState, Field, Skeleton } from '../shared'
@@ -90,13 +91,13 @@ function FieldFormDialog({
   const mutation = useMutation({
     mutationFn: () => {
       const trimmedName = name.trim()
-      if (!trimmedName) throw new Error('Field name is required.')
+      if (!trimmedName) throw new Error(t('Field name is required.'))
       const options = optionsText
         .split('\n')
         .map((line) => line.trim())
         .filter(Boolean)
       if (fieldType === 'dropdown' && options.length === 0) {
-        throw new Error('Add at least one dropdown option, one per line.')
+        throw new Error(t('Add at least one dropdown option, one per line.'))
       }
       const payload = {
         name: trimmedName,
@@ -112,15 +113,15 @@ function FieldFormDialog({
     onSuccess: (saved) => {
       void queryClient.invalidateQueries({ queryKey: ['address-fields'] })
       toast({
-        title: field ? 'Field updated' : 'Field added',
-        description: `“${saved.name}” is now available on customer addresses.`,
+        title: field ? t('Field updated') : t('Field added'),
+        description: t('“{name}” is now available on customer addresses.', { name: saved.name }),
         variant: 'success',
       })
       onOpenChange(false)
     },
   })
 
-  const errorMessage = localError || (mutation.isError ? (mutation.error as Error).message : '')
+  const errorMessage = localError || (mutation.isError ? formatUnknownError(mutation.error) : '')
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -132,9 +133,9 @@ function FieldFormDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent>
         <DialogHeader>
-          <DialogTitle>{field ? 'Edit address field' : 'Add address field'}</DialogTitle>
+          <DialogTitle>{field ? t('Edit address field') : t('Add address field')}</DialogTitle>
           <DialogDescription>
-            Custom fields appear on every customer address form in the order shown here.
+            {t('Custom fields appear on every customer address form in the order shown here.')}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
@@ -143,20 +144,20 @@ function FieldFormDialog({
               {errorMessage}
             </div>
           )}
-          <Field label="Field name" htmlFor="address-field-name">
+          <Field label={t('Field name')} htmlFor="address-field-name">
             <Input
               id="address-field-name"
               value={name}
               onChange={(e) => setName(e.target.value)}
-              placeholder="e.g. City"
+              placeholder={t('e.g. City')}
               maxLength={100}
               autoFocus
             />
           </Field>
-          <Field label="Field type" htmlFor="address-field-type">
+          <Field label={t('Field type')} htmlFor="address-field-type">
             <Select value={fieldType} onValueChange={(value) => setFieldType(value as AddressFieldType)}>
               <SelectTrigger id="address-field-type">
-                <SelectValue placeholder="Select type" />
+                <SelectValue placeholder={t('Select type')} />
               </SelectTrigger>
               <SelectContent>
                 {FIELD_TYPES.map((type) => {
@@ -165,7 +166,7 @@ function FieldFormDialog({
                     <SelectItem key={type} value={type}>
                       <span className="flex items-center gap-2">
                         <Icon className="h-3.5 w-3.5 text-muted-foreground" />
-                        {FIELD_TYPE_META[type].label}
+                        {t(FIELD_TYPE_META[type].label)}
                       </span>
                     </SelectItem>
                   )
@@ -175,9 +176,9 @@ function FieldFormDialog({
           </Field>
           {fieldType === 'dropdown' && (
             <Field
-              label="Options"
+              label={t('Options')}
               htmlFor="address-field-options"
-              hint="One option per line. These become the dropdown choices."
+              hint={t('One option per line. These become the dropdown choices.')}
             >
               <Textarea
                 id="address-field-options"
@@ -190,9 +191,9 @@ function FieldFormDialog({
           )}
           <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[12px] border border-border px-3.5 py-3">
             <span>
-              <span className="block text-sm font-medium">Required</span>
+              <span className="block text-sm font-medium">{t('Required')}</span>
               <span className="block text-xs text-muted-foreground">
-                Every address must fill this field.
+                {t('Every address must fill this field.')}
               </span>
             </span>
             <input
@@ -204,11 +205,11 @@ function FieldFormDialog({
           </label>
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" disabled={mutation.isPending}>
               {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {field ? 'Save changes' : 'Add field'}
+              {field ? t('Save changes') : t('Add field')}
             </Button>
           </DialogFooter>
         </form>
@@ -250,8 +251,8 @@ function SortableFieldRow({
         {...attributes}
         {...listeners}
         className="flex h-8 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted-foreground transition hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:cursor-grabbing"
-        aria-label={`Reorder ${field.name}`}
-        title="Drag to reorder"
+        aria-label={t('Reorder {name}', { name: field.name })}
+        title={t('Drag to reorder')}
       >
         <GripVertical className="h-4 w-4" />
       </button>
@@ -265,9 +266,9 @@ function SortableFieldRow({
           <p className={cn('truncate text-sm font-semibold', !field.enabled && 'text-muted-foreground')}>
             {field.name}
           </p>
-          <Badge variant="outline">{FIELD_TYPE_META[field.fieldType].label}</Badge>
-          {field.required && <Badge variant="warning">Required</Badge>}
-          {!field.enabled && <Badge variant="muted">Hidden</Badge>}
+          <Badge variant="outline">{t(FIELD_TYPE_META[field.fieldType].label)}</Badge>
+          {field.required && <Badge variant="warning">{t('Required')}</Badge>}
+          {!field.enabled && <Badge variant="muted">{t('Hidden')}</Badge>}
         </div>
         {field.fieldType === 'dropdown' && field.options.length > 0 && (
           <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
@@ -283,8 +284,8 @@ function SortableFieldRow({
           size="icon-sm"
           onClick={onToggle}
           disabled={busy}
-          title={field.enabled ? 'Hide field from forms' : 'Show field on forms'}
-          aria-label={field.enabled ? `Hide ${field.name}` : `Show ${field.name}`}
+          title={field.enabled ? t('Hide field from forms') : t('Show field on forms')}
+          aria-label={field.enabled ? t('Hide {name}', { name: field.name }) : t('Show {name}', { name: field.name })}
           aria-pressed={field.enabled}
         >
           {field.enabled ? <Eye className="h-4 w-4" /> : <EyeOff className="h-4 w-4" />}
@@ -294,8 +295,8 @@ function SortableFieldRow({
           variant="ghost"
           size="icon-sm"
           onClick={onEdit}
-          title="Edit field"
-          aria-label={`Edit ${field.name}`}
+          title={t('Edit field')}
+          aria-label={t('Edit {name}', { name: field.name })}
         >
           <Pencil className="h-4 w-4" />
         </Button>
@@ -304,8 +305,8 @@ function SortableFieldRow({
           variant="ghost"
           size="icon-sm"
           onClick={onRemove}
-          title="Remove field"
-          aria-label={`Remove ${field.name}`}
+          title={t('Remove field')}
+          aria-label={t('Remove {name}', { name: field.name })}
           className="text-muted-foreground hover:text-destructive"
         >
           <Trash2 className="h-4 w-4" />
@@ -337,8 +338,8 @@ export function AddressFieldsCard() {
     },
     onError: (error) => {
       toast({
-        title: 'Could not reorder fields',
-        description: (error as Error).message,
+        title: t('Could not reorder fields'),
+        description: formatUnknownError(error),
         variant: 'error',
       })
       void queryClient.invalidateQueries({ queryKey: ['address-fields'] })
@@ -360,8 +361,8 @@ export function AddressFieldsCard() {
     },
     onError: (error) => {
       toast({
-        title: 'Could not update field',
-        description: (error as Error).message,
+        title: t('Could not update field'),
+        description: formatUnknownError(error),
         variant: 'error',
       })
     },
@@ -373,18 +374,18 @@ export function AddressFieldsCard() {
       const field = fields.find((f) => f.id === id)
       void queryClient.invalidateQueries({ queryKey: ['address-fields'] })
       toast({
-        title: deleted ? 'Field removed' : 'Field hidden',
+        title: deleted ? t('Field removed') : t('Field hidden'),
         description: deleted
-          ? `“${field?.name ?? 'Field'}” was deleted.`
-          : `“${field?.name ?? 'Field'}” had saved values, so it was hidden from forms and its data is preserved.`,
+          ? t('“{name}” was deleted.', { name: field?.name ?? t('Field') })
+          : t('“{name}” had saved values, so it was hidden from forms and its data is preserved.', { name: field?.name ?? t('Field') }),
         variant: 'success',
       })
       setRemoving(null)
     },
     onError: (error) => {
       toast({
-        title: 'Could not remove field',
-        description: (error as Error).message,
+        title: t('Could not remove field'),
+        description: formatUnknownError(error),
         variant: 'error',
       })
     },
@@ -412,10 +413,9 @@ export function AddressFieldsCard() {
       <CardHeader>
         <div className="flex items-start justify-between gap-4">
           <div>
-            <CardTitle>Address fields</CardTitle>
+            <CardTitle>{t('Address fields')}</CardTitle>
             <CardDescription>
-              Add or remove extra fields shown on every customer address — like City, Area or a
-              delivery zone. Drag rows to change their order.
+              {t('Add or remove extra fields shown on every customer address — like City, Area or a delivery zone. Drag rows to change their order.')}
             </CardDescription>
           </div>
           <Button
@@ -427,7 +427,7 @@ export function AddressFieldsCard() {
             }}
           >
             <Plus className="h-3.5 w-3.5" />
-            Add field
+            {t('Add field')}
           </Button>
         </div>
       </CardHeader>
@@ -440,14 +440,14 @@ export function AddressFieldsCard() {
           </div>
         ) : fieldsQuery.isError ? (
           <ErrorState
-            message={(fieldsQuery.error as Error).message}
+            message={formatUnknownError(fieldsQuery.error)}
             onRetry={() => void fieldsQuery.refetch()}
           />
         ) : fields.length === 0 ? (
           <EmptyState
             icon={ListFilter}
-            title="No custom address fields"
-            description="Addresses always include Label, Address line 1 and Address line 2 / Landmark. Add fields here for anything else you want to record."
+            title={t('No custom address fields')}
+            description={t('Addresses always include Label, Address line 1 and Address line 2 / Landmark. Add fields here for anything else you want to record.')}
             className="py-10"
             action={
               <Button
@@ -459,7 +459,7 @@ export function AddressFieldsCard() {
                 }}
               >
                 <Plus className="h-3.5 w-3.5" />
-                Add field
+                {t('Add field')}
               </Button>
             }
           />
@@ -492,7 +492,7 @@ export function AddressFieldsCard() {
         )}
         <p className="mt-3 flex items-center gap-1.5 text-xs text-muted-foreground">
           <ChevronDown className="h-3.5 w-3.5" />
-          Removing a field that already has values hides it instead of deleting those values.
+          {t('Removing a field that already has values hides it instead of deleting those values.')}
         </p>
       </CardContent>
 
@@ -509,21 +509,20 @@ export function AddressFieldsCard() {
       <AlertDialog open={removing !== null} onOpenChange={(open) => !open && setRemoving(null)}>
         <AlertDialogContent>
           <AlertDialogHeader>
-            <AlertDialogTitle>Remove “{removing?.name}”?</AlertDialogTitle>
+            <AlertDialogTitle>{t('Remove “{name}”?', { name: removing?.name ?? '' })}</AlertDialogTitle>
             <AlertDialogDescription>
-              If no addresses use this field it is deleted permanently. If any address already has a
-              value, the field is hidden from forms and the saved values are kept.
+              {t('If no addresses use this field it is deleted permanently. If any address already has a value, the field is hidden from forms and the saved values are kept.')}
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel>{t('Cancel')}</AlertDialogCancel>
             <AlertDialogAction
               variant="destructive"
               disabled={removeMutation.isPending}
               onClick={() => removing && removeMutation.mutate(removing.id)}
             >
               {removeMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              Remove field
+              {t('Remove field')}
             </AlertDialogAction>
           </AlertDialogFooter>
         </AlertDialogContent>

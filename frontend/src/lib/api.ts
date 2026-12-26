@@ -1,3 +1,4 @@
+import { getLanguage } from './i18n'
 import type {
   CreateProductInput,
   Customer,
@@ -105,7 +106,7 @@ export const api = {
   getSettings: () => call<Settings>('GetSettings'),
   saveSettings: (input: Settings) => call<Settings>('SaveSettings', input),
   getDatabaseInfo: () => call<DatabaseInfo>('GetDatabaseInfo'),
-  backupDatabase: () => call<string>('BackupDatabase'),
-  exportOrdersCsv: () => call<string>('ExportOrdersCSV'),
+  backupDatabase: (language = getLanguage()) => call<string>('BackupDatabase', language),
+  exportOrdersCsv: (language = getLanguage()) => call<string>('ExportOrdersCSV', language),
   getAppVersion: () => call<string>('GetAppVersion'),
 }

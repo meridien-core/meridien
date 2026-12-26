@@ -27,6 +27,7 @@ import type {
   CustomerType,
 } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
+import { formatUnknownError, t } from '../lib/i18n'
 import { formatDate, formatDateTime, formatMoney, initials, shortId } from '../lib/utils'
 import { DynamicAddressField } from '../components/address/DynamicAddressField'
 import { OrderDetailDialog } from '../components/orders/OrderDetailDialog'
@@ -116,9 +117,9 @@ function AddressEditorCard({
         <Input
           value={address.label}
           onChange={(e) => onChange({ label: e.target.value })}
-          placeholder="Label — e.g. Home, Shop, Warehouse"
+          placeholder={t('Label — e.g. Home, Shop, Warehouse')}
           maxLength={100}
-          aria-label="Address label"
+          aria-label={t('Address label')}
           className="h-9"
         />
         <Button
@@ -127,46 +128,46 @@ function AddressEditorCard({
           size="sm"
           onClick={onSetDefault}
           disabled={address.isDefault}
-          title={address.isDefault ? 'Default address' : 'Make default address'}
-          aria-label={address.isDefault ? 'Default address' : 'Make default address'}
+          title={address.isDefault ? t('Default address') : t('Make default address')}
+          aria-label={address.isDefault ? t('Default address') : t('Make default address')}
           aria-pressed={address.isDefault}
           className={cn(address.isDefault && 'text-primary')}
         >
           <Star className={cn('h-3.5 w-3.5', address.isDefault && 'fill-current')} />
-          <span className="hidden sm:inline">{address.isDefault ? 'Default' : 'Set default'}</span>
+          <span className="hidden sm:inline">{address.isDefault ? t('Default') : t('Set default')}</span>
         </Button>
         <Button
           type="button"
           variant="ghost"
           size="icon-sm"
           onClick={onRemove}
-          title="Remove address"
-          aria-label="Remove address"
+          title={t('Remove address')}
+          aria-label={t('Remove address')}
           className="text-muted-foreground hover:text-destructive"
         >
           <Trash2 className="h-4 w-4" />
         </Button>
       </div>
 
-      <Field label="Address line 1 *" htmlFor={`${address.key}-line1`}>
+      <Field label={t('Address line 1 *')} htmlFor={`${address.key}-line1`}>
         <Input
           id={`${address.key}-line1`}
           value={address.line1}
           onChange={(e) => onChange({ line1: e.target.value })}
-          placeholder="Street, building, apartment…"
+          placeholder={t('Street, building, apartment…')}
           maxLength={255}
         />
       </Field>
       <Field
-        label="Address line 2 / Landmark"
+        label={t('Address line 2 / Landmark')}
         htmlFor={`${address.key}-line2`}
-        hint="Optional — nearby landmark or extra address details."
+        hint={t('Optional — nearby landmark or extra address details.')}
       >
         <Input
           id={`${address.key}-line2`}
           value={address.line2}
           onChange={(e) => onChange({ line2: e.target.value })}
-          placeholder="e.g. Next to the central pharmacy"
+          placeholder={t('e.g. Next to the central pharmacy')}
           maxLength={255}
         />
       </Field>
@@ -216,20 +217,20 @@ function CustomerFormDialog({
   const mutation = useMutation({
     mutationFn: () => {
       const trimmedName = name.trim()
-      if (!trimmedName) throw new Error('Customer name is required.')
+      if (!trimmedName) throw new Error(t('Customer name is required.'))
       const trimmedEmail = email.trim()
       if (trimmedEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(trimmedEmail)) {
-        throw new Error('Enter a valid email address or leave the field empty.')
+        throw new Error(t('Enter a valid email address or leave the field empty.'))
       }
       if (addresses.some((address) => !address.line1.trim())) {
-        throw new Error('Every address needs an address line 1, or remove the empty address.')
+        throw new Error(t('Every address needs an address line 1, or remove the empty address.'))
       }
       for (const address of addresses) {
         for (const def of activeFields) {
           if (!def.required) continue
           const value = (address.attributes[def.id] ?? '').trim()
           if (def.fieldType === 'checkbox' ? value !== 'true' : !value) {
-            throw new Error(`“${def.name}” is required on every address.`)
+            throw new Error(t('“{name}” is required on every address.', { name: def.name }))
           }
         }
       }
@@ -269,15 +270,15 @@ function CustomerFormDialog({
       void queryClient.invalidateQueries({ queryKey: ['customers'] })
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       toast({
-        title: customer ? 'Customer updated' : 'Customer added',
-        description: `${saved.name} has been saved.`,
+        title: customer ? t('Customer updated') : t('Customer added'),
+        description: t('{name} has been saved.', { name: saved.name }),
         variant: 'success',
       })
       onOpenChange(false)
     },
   })
 
-  const errorMessage = localError || (mutation.isError ? (mutation.error as Error).message : '')
+  const errorMessage = localError || (mutation.isError ? formatUnknownError(mutation.error) : '')
 
   function handleSubmit(event: FormEvent) {
     event.preventDefault()
@@ -311,11 +312,11 @@ function CustomerFormDialog({
     <Dialog open onOpenChange={onOpenChange}>
       <DialogContent className="max-w-3xl">
         <DialogHeader>
-          <DialogTitle>{customer ? 'Edit customer' : 'Add customer'}</DialogTitle>
+          <DialogTitle>{customer ? t('Edit customer') : t('Add customer')}</DialogTitle>
           <DialogDescription>
             {customer
-              ? 'Update this customer’s details, addresses and notes.'
-              : 'Keep a record of the people and businesses you sell to, with as many addresses as they need.'}
+              ? t('Update this customer’s details, addresses and notes.')
+              : t('Keep a record of the people and businesses you sell to, with as many addresses as they need.')}
           </DialogDescription>
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5">
@@ -327,12 +328,12 @@ function CustomerFormDialog({
 
           <section className="space-y-4">
             <div>
-              <p className="kicker mb-2">Identity</p>
+              <p className="kicker mb-2">{t('Identity')}</p>
               <div className="inline-flex rounded-full border border-border bg-muted/50 p-1">
                 {(
                   [
-                    { value: 'individual', label: 'Individual', icon: User },
-                    { value: 'business', label: 'Business', icon: Building2 },
+                    { value: 'individual', label: t('Individual'), icon: User },
+                    { value: 'business', label: t('Business'), icon: Building2 },
                   ] as const
                 ).map((option) => {
                   const Icon = option.icon
@@ -358,14 +359,14 @@ function CustomerFormDialog({
               </div>
             </div>
             <Field
-              label={type === 'business' ? 'Business name *' : 'Full name *'}
+              label={type === 'business' ? t('Business name *') : t('Full name *')}
               htmlFor="customer-name"
             >
               <Input
                 id="customer-name"
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder={type === 'business' ? 'e.g. Meridien Goods Co.' : 'e.g. Ada Lovelace'}
+                placeholder={type === 'business' ? t('e.g. Meridien Goods Co.') : t('e.g. Ada Lovelace')}
                 maxLength={255}
                 autoFocus
               />
@@ -373,9 +374,9 @@ function CustomerFormDialog({
           </section>
 
           <section className="space-y-3">
-            <p className="kicker">Contact</p>
+            <p className="kicker">{t('Contact')}</p>
             <div className="grid gap-4 sm:grid-cols-2">
-              <Field label="Phone" htmlFor="customer-phone" hint="Optional.">
+              <Field label={t('Phone')} htmlFor="customer-phone" hint={t('Optional.')}>
                 <Input
                   id="customer-phone"
                   value={phone}
@@ -384,7 +385,7 @@ function CustomerFormDialog({
                   maxLength={50}
                 />
               </Field>
-              <Field label="Second phone" htmlFor="customer-phone2" hint="Optional.">
+              <Field label={t('Second phone')} htmlFor="customer-phone2" hint={t('Optional.')}>
                 <Input
                   id="customer-phone2"
                   value={phone2}
@@ -393,7 +394,7 @@ function CustomerFormDialog({
                   maxLength={50}
                 />
               </Field>
-              <Field label="Email" htmlFor="customer-email" hint="Optional." className="sm:col-span-2">
+              <Field label={t('Email')} htmlFor="customer-email" hint={t('Optional.')} className="sm:col-span-2">
                 <Input
                   id="customer-email"
                   type="email"
@@ -409,14 +410,14 @@ function CustomerFormDialog({
           <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <p className="kicker">Addresses</p>
+                <p className="kicker">{t('Addresses')}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
-                  Optional — a customer can have zero or many addresses.
+                  {t('Optional — a customer can have zero or many addresses.')}
                 </p>
               </div>
               <Button type="button" variant="outline" size="sm" onClick={addAddress}>
                 <Plus className="h-3.5 w-3.5" />
-                Add address
+                {t('Add address')}
               </Button>
             </div>
 
@@ -427,7 +428,7 @@ function CustomerFormDialog({
                 className="flex w-full items-center justify-center gap-2 rounded-[14px] border border-dashed border-border bg-muted/20 px-4 py-5 text-sm font-medium text-muted-foreground transition hover:border-primary/40 hover:bg-primary/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               >
                 <Plus className="h-4 w-4" />
-                Add an address
+                {t('Add an address')}
               </button>
             ) : (
               <div className="space-y-3">
@@ -449,19 +450,19 @@ function CustomerFormDialog({
             )}
             {fieldsQuery.isError && (
               <p className="text-xs text-destructive">
-                Could not load custom fields: {(fieldsQuery.error as Error).message}
+                {t('Could not load custom fields: {message}', { message: formatUnknownError(fieldsQuery.error) })}
               </p>
             )}
           </section>
 
           <section className="space-y-3">
-            <p className="kicker">Notes</p>
-            <Field label="Notes" htmlFor="customer-notes" hint="Optional preferences or delivery details.">
+            <p className="kicker">{t('Notes')}</p>
+            <Field label={t('Notes')} htmlFor="customer-notes" hint={t('Optional preferences or delivery details.')}>
               <Textarea
                 id="customer-notes"
                 value={notes}
                 onChange={(e) => setNotes(e.target.value)}
-                placeholder="e.g. Prefers pickup after 5pm"
+                placeholder={t('e.g. Prefers pickup after 5pm')}
                 rows={3}
               />
             </Field>
@@ -469,11 +470,11 @@ function CustomerFormDialog({
 
           <DialogFooter>
             <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" disabled={mutation.isPending}>
               {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-              {customer ? 'Save changes' : 'Add customer'}
+              {customer ? t('Save changes') : t('Add customer')}
             </Button>
           </DialogFooter>
         </form>
@@ -483,7 +484,7 @@ function CustomerFormDialog({
 }
 
 function formatAttributeValue(def: AddressFieldDefinition, value: string): string {
-  if (def.fieldType === 'checkbox') return value === 'true' ? 'Yes' : ''
+  if (def.fieldType === 'checkbox') return value === 'true' ? t('Yes') : ''
   return value
 }
 
@@ -510,7 +511,7 @@ function AddressDisplay({
         {address.isDefault && (
           <Badge variant="secondary">
             <Star className="h-3 w-3 fill-current" />
-            Default
+            {t('Default')}
           </Badge>
         )}
       </div>
@@ -569,12 +570,13 @@ function CustomerDetailDialog({
                 ) : (
                   <User className="h-3 w-3" />
                 )}
-                {customer.type === 'business' ? 'Business' : 'Individual'}
+                {customer.type === 'business' ? t('Business') : t('Individual')}
               </Badge>
             </div>
             <DialogDescription>
-              Added {formatDate(customer.createdAt)} · {customer.orderCount}{' '}
-              {customer.orderCount === 1 ? 'order' : 'orders'}
+              {customer.orderCount === 1
+                ? t('Added {date} · {count} order', { date: formatDate(customer.createdAt), count: customer.orderCount })
+                : t('Added {date} · {count} orders', { date: formatDate(customer.createdAt), count: customer.orderCount })}
             </DialogDescription>
           </DialogHeader>
 
@@ -603,9 +605,9 @@ function CustomerDetailDialog({
             )}
 
             <div>
-              <p className="kicker mb-2">Addresses</p>
+              <p className="kicker mb-2">{t('Addresses')}</p>
               {customer.addresses.length === 0 ? (
-                <p className="text-sm text-muted-foreground">No addresses on file.</p>
+                <p className="text-sm text-muted-foreground">{t('No addresses on file.')}</p>
               ) : (
                 <div className="grid gap-2.5 sm:grid-cols-2">
                   {customer.addresses.map((address) => (
@@ -617,7 +619,7 @@ function CustomerDetailDialog({
 
             {customer.notes && (
               <div>
-                <p className="kicker mb-2">Notes</p>
+                <p className="kicker mb-2">{t('Notes')}</p>
                 <p className="whitespace-pre-wrap rounded-[14px] border border-border p-3.5 text-sm leading-relaxed text-muted-foreground">
                   {customer.notes}
                 </p>
@@ -625,29 +627,28 @@ function CustomerDetailDialog({
             )}
 
             <div>
-              <p className="kicker mb-2">Order history</p>
+              <p className="kicker mb-2">{t('Order history')}</p>
               {ordersQuery.isLoading ? (
-                <LoadingState label="Loading orders…" />
+                <LoadingState label={t('Loading orders…')} />
               ) : ordersQuery.isError ? (
                 <ErrorState
-                  message={(ordersQuery.error as Error).message}
+                  message={formatUnknownError(ordersQuery.error)}
                   onRetry={() => void ordersQuery.refetch()}
                 />
               ) : orders.length === 0 ? (
                 <div className="rounded-[14px] border border-dashed border-border py-7 text-center text-sm text-muted-foreground">
                   <ShoppingBag className="mx-auto mb-2 h-5 w-5" />
-                  This customer has no linked orders yet. Walk-in orders can be assigned to a
-                  customer from the Orders page.
+                  {t('This customer has no linked orders yet. Walk-in orders can be assigned to a customer from the Orders page.')}
                 </div>
               ) : (
                 <div className="overflow-hidden rounded-[14px] border border-border">
                   <Table>
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
-                        <TableHead>Order</TableHead>
-                        <TableHead>Date</TableHead>
-                        <TableHead>Status</TableHead>
-                        <TableHead className="text-end">Total</TableHead>
+                        <TableHead>{t('Order')}</TableHead>
+                        <TableHead>{t('Date')}</TableHead>
+                        <TableHead>{t('Status')}</TableHead>
+                        <TableHead className="text-end">{t('Total')}</TableHead>
                         <TableHead />
                       </TableRow>
                     </TableHeader>
@@ -671,10 +672,10 @@ function CustomerDetailDialog({
                               variant="ghost"
                               size="sm"
                               onClick={() => setDetailId(order.id)}
-                              aria-label={`View order ${shortId(order.id)}`}
+                              aria-label={t('View order {id}', { id: shortId(order.id) })}
                             >
                               <Eye className="h-3.5 w-3.5" />
-                              View
+                              {t('View')}
                             </Button>
                           </TableCell>
                         </TableRow>
@@ -721,8 +722,8 @@ export default function CustomersPage() {
   return (
     <div>
       <PageHeader
-        title="Customers"
-        description="Track the people and businesses you sell to, with multiple addresses and custom fields. Customers are optional at checkout."
+        title={t('Customers')}
+        description={t('Track the people and businesses you sell to, with multiple addresses and custom fields. Customers are optional at checkout.')}
         actions={
           <Button
             onClick={() => {
@@ -731,7 +732,7 @@ export default function CustomersPage() {
             }}
           >
             <UserPlus className="h-4 w-4" />
-            Add customer
+            {t('Add customer')}
           </Button>
         }
       />
@@ -743,15 +744,15 @@ export default function CustomersPage() {
             <Input
               value={search}
               onChange={(e) => setSearch(e.target.value)}
-              placeholder="Search name, phone, address or landmark…"
+              placeholder={t('Search name, phone, address or landmark…')}
               className="ps-9"
             />
           </div>
           <Button
             variant="outline"
             size="icon"
-            title="Refresh customers"
-            aria-label="Refresh customers"
+            title={t('Refresh customers')}
+            aria-label={t('Refresh customers')}
             onClick={() => void customersQuery.refetch()}
           >
             <RefreshCw className={cn('h-4 w-4', customersQuery.isFetching && 'animate-spin')} />
@@ -766,17 +767,17 @@ export default function CustomersPage() {
           </div>
         ) : customersQuery.isError ? (
           <ErrorState
-            message={(customersQuery.error as Error).message}
+            message={formatUnknownError(customersQuery.error)}
             onRetry={() => void customersQuery.refetch()}
           />
         ) : customers.length === 0 ? (
           <EmptyState
             icon={Users}
-            title={search ? 'No matching customers' : 'No customers yet'}
+            title={search ? t('No matching customers') : t('No customers yet')}
             description={
               search
-                ? 'Try a different name, phone number, address or landmark.'
-                : 'Add customers to speed up repeat orders and keep their order history in one place.'
+                ? t('Try a different name, phone number, address or landmark.')
+                : t('Add customers to speed up repeat orders and keep their order history in one place.')
             }
             action={
               !search ? (
@@ -787,7 +788,7 @@ export default function CustomersPage() {
                   }}
                 >
                   <UserPlus className="h-4 w-4" />
-                  Add customer
+                  {t('Add customer')}
                 </Button>
               ) : undefined
             }
@@ -796,11 +797,11 @@ export default function CustomersPage() {
           <Table>
             <TableHeader>
               <TableRow className="hover:bg-transparent">
-                <TableHead>Customer</TableHead>
-                <TableHead>Contact</TableHead>
-                <TableHead>Address</TableHead>
-                <TableHead>Orders</TableHead>
-                <TableHead className="text-end">Actions</TableHead>
+                <TableHead>{t('Customer')}</TableHead>
+                <TableHead>{t('Contact')}</TableHead>
+                <TableHead>{t('Address')}</TableHead>
+                <TableHead>{t('Orders')}</TableHead>
+                <TableHead className="text-end">{t('Actions')}</TableHead>
               </TableRow>
             </TableHeader>
             <TableBody>
@@ -817,11 +818,11 @@ export default function CustomersPage() {
                           <div className="flex flex-wrap items-center gap-1.5">
                             <p className="truncate text-sm font-medium">{customer.name}</p>
                             <Badge variant={customer.type === 'business' ? 'default' : 'outline'}>
-                              {customer.type === 'business' ? 'Business' : 'Individual'}
+                              {customer.type === 'business' ? t('Business') : t('Individual')}
                             </Badge>
                           </div>
                           <p className="text-[11px] text-muted-foreground">
-                            Added {formatDate(customer.createdAt)}
+                            {t('Added {date}', { date: formatDate(customer.createdAt) })}
                             {customer.notes ? ` · ${customer.notes}` : ''}
                           </p>
                         </div>
@@ -860,12 +861,12 @@ export default function CustomersPage() {
                           <p className="mt-0.5 truncate text-muted-foreground">
                             {[address.label, address.line2].filter(Boolean).join(' · ') ||
                               (customer.addresses.length > 1
-                                ? `${customer.addresses.length} addresses`
+                                ? t('{count} addresses', { count: customer.addresses.length })
                                 : '')}
                           </p>
                         </div>
                       ) : (
-                        <span className="text-xs text-muted-foreground">No address</span>
+                        <span className="text-xs text-muted-foreground">{t('No address')}</span>
                       )}
                     </TableCell>
                     <TableCell>
@@ -873,8 +874,10 @@ export default function CustomersPage() {
                         variant={customer.orderCount > 0 ? 'secondary' : 'ghost'}
                         size="sm"
                         onClick={() => setViewing(customer)}
-                        title="View customer details and order history"
-                        aria-label={`View ${customer.orderCount} order${customer.orderCount === 1 ? '' : 's'} for ${customer.name}`}
+                        title={t('View customer details and order history')}
+                        aria-label={customer.orderCount === 1
+                          ? t('View {count} order for {name}', { count: customer.orderCount, name: customer.name })
+                          : t('View {count} orders for {name}', { count: customer.orderCount, name: customer.name })}
                       >
                         <ShoppingBag className="h-3.5 w-3.5" />
                         {customer.orderCount}
@@ -886,10 +889,10 @@ export default function CustomersPage() {
                           variant="ghost"
                           size="sm"
                           onClick={() => setViewing(customer)}
-                          title="Customer details"
+                          title={t('Customer details')}
                         >
                           <Eye className="h-3.5 w-3.5" />
-                          View
+                          {t('View')}
                         </Button>
                         <Button
                           variant="ghost"
@@ -898,8 +901,8 @@ export default function CustomersPage() {
                             setEditing(customer)
                             setFormOpen(true)
                           }}
-                          title="Edit customer"
-                          aria-label={`Edit ${customer.name}`}
+                          title={t('Edit customer')}
+                          aria-label={t('Edit {name}', { name: customer.name })}
                         >
                           <Pencil className="h-4 w-4" />
                         </Button>

@@ -1,6 +1,7 @@
 import { useQuery } from '@tanstack/react-query'
 import { History } from 'lucide-react'
 import { api } from '../../lib/api'
+import { formatUnknownError, t } from '../../lib/i18n'
 import { ErrorState, LoadingState } from '../shared'
 import { StockMovementList } from './MovementList'
 import {
@@ -35,19 +36,19 @@ export function StockHistoryDialog({
             {title}
           </DialogTitle>
           <DialogDescription>
-            Every stock change is logged with the reason, note and linked order where applicable.
+            {t('Every stock change is logged with the reason, note and linked order where applicable.')}
           </DialogDescription>
         </DialogHeader>
         {query.isLoading ? (
-          <LoadingState label="Loading stock history…" />
+          <LoadingState label={t('Loading stock history…')} />
         ) : query.isError ? (
           <ErrorState
-            message={(query.error as Error).message}
+            message={formatUnknownError(query.error)}
             onRetry={() => void query.refetch()}
           />
         ) : movements.length === 0 ? (
           <div className="rounded-[14px] border border-dashed border-border bg-muted/20 px-4 py-8 text-center text-sm text-muted-foreground">
-            No stock movements recorded yet.
+            {t('No stock movements recorded yet.')}
           </div>
         ) : (
           <div className="max-h-[65vh] overflow-y-auto pe-1">

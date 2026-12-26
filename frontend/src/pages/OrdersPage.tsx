@@ -21,7 +21,6 @@ import {
   ShoppingBag,
 } from 'lucide-react'
 import { useMemo, useState } from 'react'
-import { NewOrderDialog } from '../components/orders/NewOrderDialog'
 import { OrderDetailDialog } from '../components/orders/OrderDetailDialog'
 import { EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
 import { Button } from '../components/ui/button'
@@ -31,7 +30,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '.
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { api } from '../lib/api'
 import { useDebouncedValue } from '../lib/hooks'
-import type { Order } from '../lib/types'
+import type { Order, PageKey } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { formatUnknownError, t } from '../lib/i18n'
 import { cn, formatDateTime, formatMoney, shortId } from '../lib/utils'
@@ -70,7 +69,7 @@ function SortButton({
   )
 }
 
-export default function OrdersPage() {
+export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey) => void }) {
   const { data: settings } = useSettingsQuery()
   const currency = settings?.currency ?? 'USD'
 
@@ -79,7 +78,6 @@ export default function OrdersPage() {
   const [statusFilter, setStatusFilter] = useState('all')
   const [page, setPage] = useState(0)
   const [sorting, setSorting] = useState<SortingState>([{ id: 'createdAt', desc: true }])
-  const [newOrderOpen, setNewOrderOpen] = useState(false)
   const [detailId, setDetailId] = useState<string | null>(null)
 
   const ordersQuery = useQuery({
@@ -240,7 +238,7 @@ export default function OrdersPage() {
         title={t('Orders')}
         description={t('Create orders, track fulfilment and review historical order snapshots.')}
         actions={
-          <Button onClick={() => setNewOrderOpen(true)}>
+          <Button onClick={() => onNavigate('new-order')}>
             <Plus className="h-4 w-4" />
             {t('New order')}
           </Button>
@@ -337,7 +335,7 @@ export default function OrdersPage() {
                   {t('Clear filters')}
                 </Button>
               ) : (
-                <Button onClick={() => setNewOrderOpen(true)}>
+                <Button onClick={() => onNavigate('new-order')}>
                   <Plus className="h-4 w-4" />
                   {t('New order')}
                 </Button>
@@ -406,9 +404,6 @@ export default function OrdersPage() {
         )}
       </Card>
 
-      {newOrderOpen && (
-        <NewOrderDialog currency={currency} onOpenChange={(open) => setNewOrderOpen(open)} />
-      )}
       {detailId && (
         <OrderDetailDialog
           orderId={detailId}

@@ -154,6 +154,13 @@ const AR_PATTERNS: Array<[RegExp, string]> = [
   [/^(.+) must be a number$/, 'يجب أن يكون «{1}» رقماً'],
   [/^(.+) has an invalid option$/, '«{1}» يحتوي خياراً غير صالح'],
   [/^(.+) must be true or false$/, 'يجب أن يكون «{1}» صحيحاً أو خاطئاً'],
+  [/^country pack is empty$/, 'حزمة الدولة فارغة'],
+  [/^country pack exceeds 5 MB$/, 'حزمة الدولة تتجاوز 5 ميجابايت'],
+  [/^invalid JSON: (.+)$/, 'JSON غير صالح: {1}'],
+  [/^unsupported formatVersion (\d+)$/, 'إصدار تنسيق غير مدعوم: {1}'],
+  [/^country code must be two letters \(ISO 3166-1 alpha-2\)$/, 'رمز الدولة يجب أن يكون حرفين (ISO 3166-1 alpha-2)'],
+  [/^at least one governorate\/region is required$/, 'مطلوب محافظة/منطقة واحدة على الأقل'],
+  [/^country "(.+)" is not installed$/, 'الدولة «{1}» غير مثبتة'],
   [/^invalid (.+)$/, 'قيمة غير صالحة: {1}'],
 ]
 
@@ -187,6 +194,7 @@ function errorCodeToSentinel(code: string | undefined, message: string): string 
     case 'INVALID_TRANSITION': return 'invalid order status transition'
     case 'ORDER_LOCKED': return 'order is locked'
     case 'INVALID_SETTINGS': return 'invalid settings'
+    case 'INVALID_COUNTRY_PACK': return 'invalid country pack'
     default: {
       const prefix = message.split(':')[0]?.trim()
       return prefix || message

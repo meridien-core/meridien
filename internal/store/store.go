@@ -77,6 +77,10 @@ func Open(path string) (*Store, error) {
 		_ = db.Close()
 		return nil, err
 	}
+	if err := s.seedBuiltinPacks(context.Background()); err != nil {
+		_ = db.Close()
+		return nil, fmt.Errorf("seed built-in country packs: %w", err)
+	}
 	return s, nil
 }
 

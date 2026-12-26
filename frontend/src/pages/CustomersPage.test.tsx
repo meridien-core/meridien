@@ -2,7 +2,8 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../lib/api'
-import type { AddressInput, Customer } from '../lib/types'
+import { emptyLocation } from '../lib/address'
+import type { AddressInput, CountryPack, CountrySummary, Customer } from '../lib/types'
 import { renderWithProviders } from '../test/utils'
 import CustomersPage from './CustomersPage'
 
@@ -11,12 +12,44 @@ vi.mock('../lib/api', () => ({
     listCustomers: vi.fn(),
     listAddressFields: vi.fn(),
     listOrdersByCustomer: vi.fn(),
+    listCountries: vi.fn(),
+    getCountryPack: vi.fn(),
     createCustomer: vi.fn(),
     updateCustomer: vi.fn(),
   },
 }))
 
 const mockedApi = vi.mocked(api)
+
+const egypt: CountrySummary = {
+  code: 'EG',
+  names: { en: 'Egypt', ar: 'مصر' },
+  version: '1',
+  builtin: true,
+  source: '',
+  attribution: '',
+  regions: 1,
+  cities: 1,
+  areas: 0,
+  updatedAt: '',
+}
+
+const egyptPack: CountryPack = {
+  formatVersion: 1,
+  code: 'EG',
+  version: '1',
+  names: { en: 'Egypt', ar: 'مصر' },
+  labels: { admin1: { en: 'Governorate' }, admin2: { en: 'City' }, area: { en: 'Area' } },
+  source: '',
+  attribution: '',
+  regions: [
+    {
+      id: 'EG-C',
+      names: { en: 'Cairo', ar: 'القاهرة' },
+      cities: [{ id: 'EG-C-city', names: { en: 'Cairo', ar: 'القاهرة' }, areas: [] }],
+    },
+  ],
+}
 
 const customer: Customer = {
   id: 'c1',
@@ -34,6 +67,7 @@ const customer: Customer = {
       label: 'Home',
       line1: '1 Home St',
       line2: '',
+      location: emptyLocation(),
       isDefault: true,
       attributes: {},
       createdAt: '',
@@ -53,6 +87,7 @@ function addressesFor(customerId: string, input: AddressInput[]) {
     label: address.label,
     line1: address.line1,
     line2: address.line2,
+    location: address.location,
     isDefault: address.isDefault,
     attributes: address.attributes,
     createdAt: '',
@@ -64,6 +99,8 @@ beforeEach(() => {
   customersState = [customer]
   vi.mocked(mockedApi.listCustomers).mockImplementation(async () => customersState)
   vi.mocked(mockedApi.listAddressFields).mockResolvedValue([])
+  vi.mocked(mockedApi.listCountries).mockResolvedValue([egypt])
+  vi.mocked(mockedApi.getCountryPack).mockResolvedValue(egyptPack)
   vi.mocked(mockedApi.updateCustomer).mockImplementation(async (input) => {
     const existing = customersState.find((entry) => entry.id === input.id) ?? customer
     const saved: Customer = {
@@ -128,6 +165,7 @@ describe('CustomersPage form cache handling', () => {
             label: 'Home',
             line1: '9 New Ave',
             line2: '',
+            location: emptyLocation(),
             isDefault: true,
             attributes: {},
           },
@@ -168,6 +206,10 @@ describe('CustomersPage form cache handling', () => {
     await user.click(screen.getAllByRole('button', { name: 'Add customer' })[0])
     await user.type(screen.getByLabelText(/Full name/), 'New Person')
     await user.click(screen.getByRole('button', { name: /Add address/ }))
+    await user.click(await screen.findByLabelText(/Governorate/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
+    await user.click(screen.getByLabelText(/City/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
     await user.type(screen.getByLabelText(/Address line 1/), ' 7 Fresh St ')
     await user.click(screen.getByRole('button', { name: 'Add customer' }))
 
@@ -184,6 +226,17 @@ describe('CustomersPage form cache handling', () => {
             label: '',
             line1: '7 Fresh St',
             line2: '',
+            location: {
+              ...emptyLocation('EG'),
+              countryName: 'Egypt',
+              countryNameAr: 'مصر',
+              governorateId: 'EG-C',
+              governorateName: 'Cairo',
+              governorateNameAr: 'القاهرة',
+              cityId: 'EG-C-city',
+              cityName: 'Cairo',
+              cityNameAr: 'القاهرة',
+            },
             isDefault: true,
             attributes: {},
           },

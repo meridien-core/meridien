@@ -5,6 +5,7 @@ export type PageKey =
   | 'orders'
   | 'customers'
   | 'settings'
+  | 'new-order'
 
 export type OrderStatus = 'pending' | 'completed' | 'cancelled'
 
@@ -96,10 +97,27 @@ export interface OrderAddressAttribute {
   value: string
 }
 
+export interface AddressLocation {
+  countryCode: string
+  countryName: string
+  countryNameAr: string
+  governorateId: string
+  governorateName: string
+  governorateNameAr: string
+  cityId: string
+  cityName: string
+  cityNameAr: string
+  areaId: string
+  areaName: string
+  areaNameAr: string
+  postalCode: string
+}
+
 export interface OrderAddress {
   label: string
   line1: string
   line2: string
+  location: AddressLocation
   attributes: OrderAddressAttribute[]
 }
 
@@ -108,6 +126,7 @@ export interface OrderAddressInput {
   label: string
   line1: string
   line2: string
+  location: AddressLocation
   attributes: Record<string, string>
 }
 
@@ -160,6 +179,7 @@ export interface CustomerAddress {
   label: string
   line1: string
   line2: string
+  location: AddressLocation
   isDefault: boolean
   attributes: Record<string, string>
   createdAt: string
@@ -185,6 +205,7 @@ export interface AddressInput {
   label: string
   line1: string
   line2: string
+  location: AddressLocation
   isDefault: boolean
   attributes: Record<string, string>
 }
@@ -302,4 +323,45 @@ export interface Settings {
 export interface DatabaseInfo {
   path: string
   sizeBytes: number
+}
+
+export interface CountrySummary {
+  code: string
+  names: Record<string, string>
+  version: string
+  builtin: boolean
+  source: string
+  attribution: string
+  regions: number
+  cities: number
+  areas: number
+  updatedAt: string
+}
+
+export interface CountryArea {
+  id: string
+  names: Record<string, string>
+}
+
+export interface CountryCity {
+  id: string
+  names: Record<string, string>
+  areas: CountryArea[]
+}
+
+export interface CountryRegion {
+  id: string
+  names: Record<string, string>
+  cities: CountryCity[]
+}
+
+export interface CountryPack {
+  formatVersion: number
+  code: string
+  version: string
+  names: Record<string, string>
+  labels: Record<string, Record<string, string>>
+  source: string
+  attribution: string
+  regions: CountryRegion[]
 }

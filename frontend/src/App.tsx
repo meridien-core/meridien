@@ -19,8 +19,10 @@ import InventoryPage from './pages/InventoryPage'
 import OrdersPage from './pages/OrdersPage'
 import CustomersPage from './pages/CustomersPage'
 import SettingsPage from './pages/SettingsPage'
+import NewOrderPage from './pages/NewOrderPage'
 import { api, isBackendAvailable } from './lib/api'
 import { useLanguage, t, type Language } from './lib/i18n'
+import { useSettingsQuery } from './lib/use-settings'
 import type { PageKey } from './lib/types'
 import { cn } from './lib/utils'
 
@@ -47,8 +49,9 @@ const MOBILE_NAV_ITEMS = NAV_ITEMS.filter((item) => item.key !== 'inventory')
 const PAGE_KEYS = new Set<PageKey>(NAV_ITEMS.map((item) => item.key))
 
 function readHash(): PageKey {
-  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0] as PageKey
-  return PAGE_KEYS.has(raw) ? raw : 'dashboard'
+  const raw = window.location.hash.replace(/^#\/?/, '').split('?')[0]
+  if (raw === 'orders/new') return 'new-order'
+  return PAGE_KEYS.has(raw as PageKey) ? (raw as PageKey) : 'dashboard'
 }
 
 function initialTheme(): Theme {
@@ -129,7 +132,7 @@ function Sidebar({
 
       <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-1" aria-label={t('Main navigation')}>
         {NAV_ITEMS.map((item) => {
-          const active = page === item.key
+          const active = page === item.key || (page === 'new-order' && item.key === 'orders')
           const Icon = item.icon
           return (
             <button
@@ -198,6 +201,7 @@ export default function App() {
   const backendAvailable = isBackendAvailable()
   const { theme, toggle } = useTheme()
   const { language, setLanguage } = useLanguage()
+  const { data: settings } = useSettingsQuery()
   const [page, setPage] = useState<PageKey>(readHash)
 
   useEffect(() => {
@@ -214,10 +218,19 @@ export default function App() {
     staleTime: Infinity,
   })
 
-  function navigate(next: PageKey) {
+  function navigate(next: PageKey, force = false) {
+    if (
+      !force &&
+      page === 'new-order' &&
+      next !== 'new-order' &&
+      !window.confirm(t('Discard this unsaved order and leave?'))
+    ) {
+      return
+    }
     setPage(next)
-    if (window.location.hash !== `#/${next}`) {
-      window.history.replaceState(null, '', `#/${next}`)
+    const hash = next === 'new-order' ? '#/orders/new' : `#/${next}`
+    if (window.location.hash !== hash) {
+      window.history.replaceState(null, '', hash)
     }
   }
 
@@ -306,18 +319,27 @@ export default function App() {
           {page === 'dashboard' && <DashboardPage onNavigate={navigate} />}
           {page === 'products' && <ProductsPage onNavigate={navigate} />}
           {page === 'inventory' && <InventoryPage onNavigate={navigate} />}
-          {page === 'orders' && <OrdersPage />}
+          {page === 'orders' && <OrdersPage onNavigate={navigate} />}
+          {page === 'new-order' && (
+            <NewOrderPage
+              currency={settings?.currency ?? 'USD'}
+              onBack={() => navigate('orders')}
+              onPlaced={() => navigate('orders', true)}
+            />
+          )}
           {page === 'customers' && <CustomersPage />}
           {page === 'settings' && <SettingsPage />}
         </main>
 
+        {page !== 'new-order' && (
         <nav
           className="fixed inset-x-0 bottom-0 z-40 grid grid-cols-5 border-t border-border bg-sidebar/95 pb-[max(0.4rem,env(safe-area-inset-bottom))] pt-1.5 backdrop-blur lg:hidden"
           aria-label={t('Main navigation')}
         >
           {MOBILE_NAV_ITEMS.map((item) => {
             const active =
-              page === item.key || (item.key === 'products' && page === 'inventory')
+              page === item.key ||
+              (item.key === 'products' && page === 'inventory')
             const Icon = item.icon
             return (
               <button
@@ -339,6 +361,7 @@ export default function App() {
             )
           })}
         </nav>
+        )}
       </div>
     </div>
   )

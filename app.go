@@ -31,6 +31,7 @@ type App struct {
 	customers *customer.Service
 	analytics *analytics.Service
 	settings  domain.SettingsRepository
+	countries *store.CountryPackRepository
 }
 
 // NewApp opens the local SQLite database and wires the service layer.
@@ -59,6 +60,7 @@ func NewApp() (*App, error) {
 		customers: customer.NewService(customerRepo, addressFieldRepo),
 		analytics: analytics.NewService(analyticsRepo),
 		settings:  settingsRepo,
+		countries: store.NewCountryPackRepository(st),
 	}, nil
 }
 
@@ -658,4 +660,42 @@ func (a *App) ExportOrdersCSV(language string) (string, error) {
 
 func (a *App) GetAppVersion() string {
 	return appVersion
+}
+
+// ─── Country address data ───────────────────────────────────────────────────
+
+func (a *App) ListCountries() ([]dto.CountrySummaryDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	items, err := a.countries.ListCountries(ctx)
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	return dto.CountrySummariesFromGeo(items), nil
+}
+
+func (a *App) GetCountryPack(code string) (dto.CountryPackDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.CountryPackDTO{}, domain.Encode(err)
+	}
+	pack, _, err := a.countries.GetCountryPack(ctx, code)
+	if err != nil {
+		return dto.CountryPackDTO{}, domain.Encode(err)
+	}
+	return dto.CountryPackFromGeo(pack), nil
+}
+
+func (a *App) ImportCountryPack(data string) (dto.CountrySummaryDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.CountrySummaryDTO{}, domain.Encode(err)
+	}
+	summary, err := a.countries.ImportCountryPack(ctx, []byte(data))
+	if err != nil {
+		return dto.CountrySummaryDTO{}, domain.Encode(err)
+	}
+	return dto.CountrySummaryFromGeo(summary), nil
 }

@@ -244,6 +244,61 @@ type OrderItemDTO struct {
 	UnitPriceCents int64                `json:"unitPriceCents"`
 }
 
+// AddressLocationDTO is the built-in geographic part of an address. On input
+// the backend resolves and overwrites the display names from the installed
+// country pack, keeping only ids/postal-code/free-text area trusted.
+type AddressLocationDTO struct {
+	CountryCode       string `json:"countryCode"`
+	CountryName       string `json:"countryName"`
+	CountryNameAr     string `json:"countryNameAr"`
+	GovernorateID     string `json:"governorateId"`
+	GovernorateName   string `json:"governorateName"`
+	GovernorateNameAr string `json:"governorateNameAr"`
+	CityID            string `json:"cityId"`
+	CityName          string `json:"cityName"`
+	CityNameAr        string `json:"cityNameAr"`
+	AreaID            string `json:"areaId"`
+	AreaName          string `json:"areaName"`
+	AreaNameAr        string `json:"areaNameAr"`
+	PostalCode        string `json:"postalCode"`
+}
+
+func AddressLocationFromDomain(l domain.AddressLocation) AddressLocationDTO {
+	return AddressLocationDTO{
+		CountryCode:       l.CountryCode,
+		CountryName:       l.CountryName,
+		CountryNameAr:     l.CountryNameAr,
+		GovernorateID:     l.GovernorateID,
+		GovernorateName:   l.GovernorateName,
+		GovernorateNameAr: l.GovernorateNameAr,
+		CityID:            l.CityID,
+		CityName:          l.CityName,
+		CityNameAr:        l.CityNameAr,
+		AreaID:            l.AreaID,
+		AreaName:          l.AreaName,
+		AreaNameAr:        l.AreaNameAr,
+		PostalCode:        l.PostalCode,
+	}
+}
+
+func AddressLocationFromInput(in AddressLocationDTO) domain.AddressLocation {
+	return domain.AddressLocation{
+		CountryCode:       in.CountryCode,
+		CountryName:       in.CountryName,
+		CountryNameAr:     in.CountryNameAr,
+		GovernorateID:     in.GovernorateID,
+		GovernorateName:   in.GovernorateName,
+		GovernorateNameAr: in.GovernorateNameAr,
+		CityID:            in.CityID,
+		CityName:          in.CityName,
+		CityNameAr:        in.CityNameAr,
+		AreaID:            in.AreaID,
+		AreaName:          in.AreaName,
+		AreaNameAr:        in.AreaNameAr,
+		PostalCode:        in.PostalCode,
+	}
+}
+
 type OrderAddressAttributeDTO struct {
 	FieldID string `json:"fieldId"`
 	Name    string `json:"name"`
@@ -254,6 +309,7 @@ type OrderAddressDTO struct {
 	Label      string                     `json:"label"`
 	Line1      string                     `json:"line1"`
 	Line2      string                     `json:"line2"`
+	Location   AddressLocationDTO         `json:"location"`
 	Attributes []OrderAddressAttributeDTO `json:"attributes"`
 }
 
@@ -273,16 +329,18 @@ func OrderAddressFromDomain(a *domain.OrderAddress) *OrderAddressDTO {
 		Label:      a.Label,
 		Line1:      a.Line1,
 		Line2:      a.Line2,
+		Location:   AddressLocationFromDomain(a.Location),
 		Attributes: attrs,
 	}
 }
 
 type OrderAddressInput struct {
-	AddressID  string            `json:"addressId"`
-	Label      string            `json:"label"`
-	Line1      string            `json:"line1"`
-	Line2      string            `json:"line2"`
-	Attributes map[string]string `json:"attributes"`
+	AddressID  string             `json:"addressId"`
+	Label      string             `json:"label"`
+	Line1      string             `json:"line1"`
+	Line2      string             `json:"line2"`
+	Location   AddressLocationDTO `json:"location"`
+	Attributes map[string]string  `json:"attributes"`
 }
 
 func OrderAddressRequestFromInput(input *OrderAddressInput) *domain.OrderAddressRequest {
@@ -298,6 +356,7 @@ func OrderAddressRequestFromInput(input *OrderAddressInput) *domain.OrderAddress
 		Label:      input.Label,
 		Line1:      input.Line1,
 		Line2:      input.Line2,
+		Location:   AddressLocationFromInput(input.Location),
 		Attributes: attrs,
 	}
 }
@@ -395,15 +454,16 @@ type OrderItemInput struct {
 // ─── Customers ───────────────────────────────────────────────────────────────
 
 type AddressDTO struct {
-	ID         string            `json:"id"`
-	CustomerID string            `json:"customerId"`
-	Label      string            `json:"label"`
-	Line1      string            `json:"line1"`
-	Line2      string            `json:"line2"`
-	IsDefault  bool              `json:"isDefault"`
-	Attributes map[string]string `json:"attributes"`
-	CreatedAt  string            `json:"createdAt"`
-	UpdatedAt  string            `json:"updatedAt"`
+	ID         string             `json:"id"`
+	CustomerID string             `json:"customerId"`
+	Label      string             `json:"label"`
+	Line1      string             `json:"line1"`
+	Line2      string             `json:"line2"`
+	Location   AddressLocationDTO `json:"location"`
+	IsDefault  bool               `json:"isDefault"`
+	Attributes map[string]string  `json:"attributes"`
+	CreatedAt  string             `json:"createdAt"`
+	UpdatedAt  string             `json:"updatedAt"`
 }
 
 func AddressFromDomain(a domain.CustomerAddress) AddressDTO {
@@ -417,6 +477,7 @@ func AddressFromDomain(a domain.CustomerAddress) AddressDTO {
 		Label:      a.Label,
 		Line1:      a.Line1,
 		Line2:      a.Line2,
+		Location:   AddressLocationFromDomain(a.Location),
 		IsDefault:  a.IsDefault,
 		Attributes: attrs,
 		CreatedAt:  formatTime(a.CreatedAt),
@@ -467,12 +528,13 @@ func CustomersFromDomain(customers []domain.Customer) []CustomerDTO {
 }
 
 type AddressInput struct {
-	ID         string            `json:"id"`
-	Label      string            `json:"label"`
-	Line1      string            `json:"line1"`
-	Line2      string            `json:"line2"`
-	IsDefault  bool              `json:"isDefault"`
-	Attributes map[string]string `json:"attributes"`
+	ID         string             `json:"id"`
+	Label      string             `json:"label"`
+	Line1      string             `json:"line1"`
+	Line2      string             `json:"line2"`
+	Location   AddressLocationDTO `json:"location"`
+	IsDefault  bool               `json:"isDefault"`
+	Attributes map[string]string  `json:"attributes"`
 }
 
 func AddressesFromInput(inputs []AddressInput) []domain.CustomerAddress {
@@ -487,6 +549,7 @@ func AddressesFromInput(inputs []AddressInput) []domain.CustomerAddress {
 			Label:      in.Label,
 			Line1:      in.Line1,
 			Line2:      in.Line2,
+			Location:   AddressLocationFromInput(in.Location),
 			IsDefault:  in.IsDefault,
 			Attributes: attrs,
 		})
@@ -695,4 +758,47 @@ type SettingsInput struct {
 type DatabaseInfoDTO struct {
 	Path      string `json:"path"`
 	SizeBytes int64  `json:"sizeBytes"`
+}
+
+// ─── Country address data ───────────────────────────────────────────────────
+
+type CountrySummaryDTO struct {
+	Code        string            `json:"code"`
+	Names       map[string]string `json:"names"`
+	Version     string            `json:"version"`
+	Builtin     bool              `json:"builtin"`
+	Source      string            `json:"source"`
+	Attribution string            `json:"attribution"`
+	Regions     int               `json:"regions"`
+	Cities      int               `json:"cities"`
+	Areas       int               `json:"areas"`
+	UpdatedAt   string            `json:"updatedAt"`
+}
+
+type CountryPackDTO struct {
+	FormatVersion int                          `json:"formatVersion"`
+	Code          string                       `json:"code"`
+	Version       string                       `json:"version"`
+	Names         map[string]string            `json:"names"`
+	Labels        map[string]map[string]string `json:"labels"`
+	Source        string                       `json:"source"`
+	Attribution   string                       `json:"attribution"`
+	Regions       []CountryRegionDTO           `json:"regions"`
+}
+
+type CountryRegionDTO struct {
+	ID     string            `json:"id"`
+	Names  map[string]string `json:"names"`
+	Cities []CountryCityDTO  `json:"cities"`
+}
+
+type CountryCityDTO struct {
+	ID    string            `json:"id"`
+	Names map[string]string `json:"names"`
+	Areas []CountryAreaDTO  `json:"areas"`
+}
+
+type CountryAreaDTO struct {
+	ID    string            `json:"id"`
+	Names map[string]string `json:"names"`
 }

@@ -1,0 +1,2741 @@
+{
+  "formatVersion": 1,
+  "code": "EG",
+  "version": "2026.12",
+  "names": {
+    "en": "Egypt",
+    "ar": "مصر"
+  },
+  "labels": {
+    "admin1": {
+      "en": "Governorate",
+      "ar": "المحافظة"
+    },
+    "admin2": {
+      "en": "City / Markaz",
+      "ar": "المدينة / المركز"
+    },
+    "area": {
+      "en": "Area / District",
+      "ar": "المنطقة / الحي"
+    }
+  },
+  "source": "Governorates and cities: dr5hn/countries-states-cities-database (Egypt); additional markaz: GeoNames EG admin2 codes",
+  "attribution": "Contains data from GeoNames (CC BY 4.0, geonames.org) and countries-states-cities-database (ODbL).",
+  "regions": [
+    {
+      "id": "EG-ALX",
+      "names": {
+        "en": "Alexandria",
+        "ar": "الإسكندرية"
+      },
+      "cities": [
+        {
+          "id": "EG-ALX-city-149594",
+          "names": {
+            "en": "Abu Qir"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-city-149595",
+          "names": {
+            "en": "Agami"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-markaz-361628",
+          "names": {
+            "en": "Al Ajami"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-markaz-11205726",
+          "names": {
+            "en": "Al Muntazah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-city-31787",
+          "names": {
+            "en": "Alexandria"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-city-149596",
+          "names": {
+            "en": "Ar-Raml"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-city-149597",
+          "names": {
+            "en": "Borg El Arab"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-markaz-353929",
+          "names": {
+            "en": "Karmus"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-markaz-352720",
+          "names": {
+            "en": "Markaz Maryut"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-city-149598",
+          "names": {
+            "en": "Montaza"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-city-149599",
+          "names": {
+            "en": "New Borg El Arab"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ALX-city-149600",
+          "names": {
+            "en": "Sidi Bishr"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-ASN",
+      "names": {
+        "en": "Aswan",
+        "ar": "أسوان"
+      },
+      "cities": [
+        {
+          "id": "EG-ASN-city-31756",
+          "names": {
+            "en": "Abu Simbel"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ASN-city-164670",
+          "names": {
+            "en": "As Sibā‘īyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ASN-city-31791",
+          "names": {
+            "en": "Aswan"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ASN-city-164644",
+          "names": {
+            "en": "Darāw"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ASN-city-31819",
+          "names": {
+            "en": "Edfu"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ASN-city-31829",
+          "names": {
+            "en": "Kom Ombo"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ASN-markaz-346518",
+          "names": {
+            "en": "Markaz `Unaybah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-ASN-markaz-355633",
+          "names": {
+            "en": "Markaz Idfu"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-AST",
+      "names": {
+        "en": "Asyut",
+        "ar": "أسيوط"
+      },
+      "cities": [
+        {
+          "id": "EG-AST-city-31755",
+          "names": {
+            "en": "Abnūb"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-city-31758",
+          "names": {
+            "en": "Abū Tīj"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-city-31764",
+          "names": {
+            "en": "Al Badārī"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-city-31781",
+          "names": {
+            "en": "Al Qūşīyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-city-31792",
+          "names": {
+            "en": "Asyūţ"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-city-31807",
+          "names": {
+            "en": "Dayrūţ"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-city-219808",
+          "names": {
+            "en": "El Ghanayem"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-city-31836",
+          "names": {
+            "en": "Manfalūţ"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-markaz-362003",
+          "names": {
+            "en": "Markaz Abu Tij"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-markaz-361479",
+          "names": {
+            "en": "Markaz al Badari"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-markaz-10371124",
+          "names": {
+            "en": "Markaz al Fath"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-markaz-10371125",
+          "names": {
+            "en": "Markaz al Ghanayim"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-markaz-360527",
+          "names": {
+            "en": "Markaz al Qusiyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-markaz-10371126",
+          "names": {
+            "en": "Markaz as Sahil"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-markaz-359782",
+          "names": {
+            "en": "Markaz Asyut"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-markaz-358267",
+          "names": {
+            "en": "Markaz Dayrut"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-AST-city-219801",
+          "names": {
+            "en": "Sahel Selim"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-BH",
+      "names": {
+        "en": "Beheira",
+        "ar": "البحيرة"
+      },
+      "cities": [
+        {
+          "id": "EG-BH-city-31759",
+          "names": {
+            "en": "Abū al Maţāmīr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-164645",
+          "names": {
+            "en": "Abū Ḩummuş"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-31760",
+          "names": {
+            "en": "Ad Dilinjāt"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-164659",
+          "names": {
+            "en": "Al Maḩmūdīyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-164652",
+          "names": {
+            "en": "Ar Raḩmānīyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-31804",
+          "names": {
+            "en": "Damanhur"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-31820",
+          "names": {
+            "en": "Idkū"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-215802",
+          "names": {
+            "en": "Itay El Barud"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-31826",
+          "names": {
+            "en": "Kafr ad Dawwār"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-31830",
+          "names": {
+            "en": "Kawm Ḩamādah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-362880",
+          "names": {
+            "en": "Markaz Abu al Matamir"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-362550",
+          "names": {
+            "en": "Markaz Abu Hummus"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-361828",
+          "names": {
+            "en": "Markaz ad Dilinjat"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-360821",
+          "names": {
+            "en": "Markaz al Mahmudiyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-10645705",
+          "names": {
+            "en": "Markaz ar Rahmaniyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-355999",
+          "names": {
+            "en": "Markaz Hawsh `Isa"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-10430542",
+          "names": {
+            "en": "Markaz Idku"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-355416",
+          "names": {
+            "en": "Markaz Itay al Barud"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-354773",
+          "names": {
+            "en": "Markaz Kafr ad Dawwar"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-markaz-350200",
+          "names": {
+            "en": "Markaz Rashid"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-31857",
+          "names": {
+            "en": "Rosetta"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-164654",
+          "names": {
+            "en": "Shubrākhīt"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BH-city-31879",
+          "names": {
+            "en": "Ḩawsh ‘Īsá"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-BNS",
+      "names": {
+        "en": "Beni Suef",
+        "ar": "بني سويف"
+      },
+      "cities": [
+        {
+          "id": "EG-BNS-city-31768",
+          "names": {
+            "en": "Al Fashn"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-city-31782",
+          "names": {
+            "en": "Al Wāsiţah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-city-31798",
+          "names": {
+            "en": "Banī Suwayf"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-city-164642",
+          "names": {
+            "en": "Bibā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-city-31801",
+          "names": {
+            "en": "Būsh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-markaz-361330",
+          "names": {
+            "en": "Markaz al Fashn"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-markaz-360466",
+          "names": {
+            "en": "Markaz al Wasita"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-markaz-359172",
+          "names": {
+            "en": "Markaz Bani Suwayf"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-markaz-358869",
+          "names": {
+            "en": "Markaz Biba"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-markaz-358599",
+          "names": {
+            "en": "Markaz Bush"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-markaz-355594",
+          "names": {
+            "en": "Markaz Ihnasiya al Madinah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-markaz-10371146",
+          "names": {
+            "en": "Markaz Nasir"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-markaz-347750",
+          "names": {
+            "en": "Markaz Sumusta al Waqf"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BNS-city-31869",
+          "names": {
+            "en": "Sumusţā as Sulţānī"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-C",
+      "names": {
+        "en": "Cairo",
+        "ar": "القاهرة"
+      },
+      "cities": [
+        {
+          "id": "EG-C-markaz-11204016",
+          "names": {
+            "en": "Al Marj"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149582",
+          "names": {
+            "en": "Badr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149583",
+          "names": {
+            "en": "Bulaq"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-31802",
+          "names": {
+            "en": "Cairo"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-160438",
+          "names": {
+            "en": "Cairo Downtown"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149584",
+          "names": {
+            "en": "El Mataria"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149585",
+          "names": {
+            "en": "Fustat"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149586",
+          "names": {
+            "en": "Hadayek El Kobba"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149587",
+          "names": {
+            "en": "Heliopolis"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149588",
+          "names": {
+            "en": "Helwan"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149589",
+          "names": {
+            "en": "Maadi"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-markaz-360929",
+          "names": {
+            "en": "Markaz al Khankah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-markaz-359901",
+          "names": {
+            "en": "Markaz as Saff"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-markaz-7910874",
+          "names": {
+            "en": "Mostafa El Serwy"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-160437",
+          "names": {
+            "en": "Nasr City"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149591",
+          "names": {
+            "en": "New Administrative Capital of Egypt"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-160442",
+          "names": {
+            "en": "New Cairo"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-160440",
+          "names": {
+            "en": "Rehab"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149592",
+          "names": {
+            "en": "Shubra"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-149593",
+          "names": {
+            "en": "Tura"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-C-city-160439",
+          "names": {
+            "en": "Zamalek"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-DK",
+      "names": {
+        "en": "Dakahlia",
+        "ar": "الدقهلية"
+      },
+      "cities": [
+        {
+          "id": "EG-DK-city-31762",
+          "names": {
+            "en": "Aga"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-31770",
+          "names": {
+            "en": "Al Jammālīyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-31774",
+          "names": {
+            "en": "Al Manzalah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-31775",
+          "names": {
+            "en": "Al Manşūrah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-31776",
+          "names": {
+            "en": "Al Maţarīyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-164639",
+          "names": {
+            "en": "As Sinbillāwayn"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-markaz-7910872",
+          "names": {
+            "en": "Bahr El Bakr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-31800",
+          "names": {
+            "en": "Bilqās"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-31808",
+          "names": {
+            "en": "Dikirnis"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-215805",
+          "names": {
+            "en": "Mahallat Damana"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-markaz-361701",
+          "names": {
+            "en": "Markaz Aja"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-markaz-360763",
+          "names": {
+            "en": "Markaz al Mansurah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-markaz-360756",
+          "names": {
+            "en": "Markaz al Manzilah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-markaz-358824",
+          "names": {
+            "en": "Markaz Bilqas"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-markaz-8559274",
+          "names": {
+            "en": "Markaz Minyat An Nasr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-markaz-352180",
+          "names": {
+            "en": "Markaz Mit Ghamr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-31844",
+          "names": {
+            "en": "Minyat an Naşr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-215801",
+          "names": {
+            "en": "Mit Salsil"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-markaz-7910974",
+          "names": {
+            "en": "Mit Yazid"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-164638",
+          "names": {
+            "en": "Mīt Ghamr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-164646",
+          "names": {
+            "en": "Nabarūh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-31865",
+          "names": {
+            "en": "Shirbīn"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DK-city-31876",
+          "names": {
+            "en": "Ţalkhā"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-DT",
+      "names": {
+        "en": "Damietta",
+        "ar": "دمياط"
+      },
+      "cities": [
+        {
+          "id": "EG-DT-city-31794",
+          "names": {
+            "en": "Az Zarqā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-city-31805",
+          "names": {
+            "en": "Damietta"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-city-31815",
+          "names": {
+            "en": "Fāraskūr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-city-215808",
+          "names": {
+            "en": "Kafr El Battikh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-city-215807",
+          "names": {
+            "en": "Kafr Saad"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-markaz-8559275",
+          "names": {
+            "en": "Markaz az Zarqa"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-markaz-356943",
+          "names": {
+            "en": "Markaz Fariskur"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-markaz-8594167",
+          "names": {
+            "en": "Markaz Kafr Sa`d"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-markaz-13427561",
+          "names": {
+            "en": "MarkazDumyat"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-city-164671",
+          "names": {
+            "en": "Mīt Abū Ghālib"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-city-219810",
+          "names": {
+            "en": "New Damietta"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-DT-city-31880",
+          "names": {
+            "en": "‘Izbat al Burj"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-FYM",
+      "names": {
+        "en": "Faiyum",
+        "ar": "الفيوم"
+      },
+      "cities": [
+        {
+          "id": "EG-FYM-city-31769",
+          "names": {
+            "en": "Al Fayyūm"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-FYM-city-31818",
+          "names": {
+            "en": "Ibshawāy"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-FYM-city-31823",
+          "names": {
+            "en": "Iţsā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-FYM-markaz-361322",
+          "names": {
+            "en": "Markaz al Fayyum"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-FYM-markaz-355647",
+          "names": {
+            "en": "Markaz Ibshaway"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-FYM-markaz-355419",
+          "names": {
+            "en": "Markaz Itsa"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-FYM-markaz-347541",
+          "names": {
+            "en": "Markaz Tamiyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-FYM-city-215800",
+          "names": {
+            "en": "Sinnuris"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-FYM-city-31877",
+          "names": {
+            "en": "Ţāmiyah"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-GH",
+      "names": {
+        "en": "Gharbia",
+        "ar": "الغربية"
+      },
+      "cities": [
+        {
+          "id": "EG-GH-city-31777",
+          "names": {
+            "en": "Al Maḩallah al Kubrá"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-city-31799",
+          "names": {
+            "en": "Basyūn"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-city-215810",
+          "names": {
+            "en": "El Santa"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-city-31828",
+          "names": {
+            "en": "Kafr az Zayyāt"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-markaz-360830",
+          "names": {
+            "en": "Markaz al Mahallah al Kubra"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-markaz-359850",
+          "names": {
+            "en": "Markaz as Santah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-markaz-358969",
+          "names": {
+            "en": "Markaz Basyun"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-markaz-350373",
+          "names": {
+            "en": "Markaz Qutur"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-markaz-8561528",
+          "names": {
+            "en": "Markaz Sammanud"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-markaz-346029",
+          "names": {
+            "en": "Markaz Zifta"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-city-31855",
+          "names": {
+            "en": "Quţūr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-city-31860",
+          "names": {
+            "en": "Samannūd"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-city-31872",
+          "names": {
+            "en": "Tanta"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GH-city-31874",
+          "names": {
+            "en": "Zefta"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-GZ",
+      "names": {
+        "en": "Giza",
+        "ar": "الجيزة"
+      },
+      "cities": [
+        {
+          "id": "EG-GZ-city-31766",
+          "names": {
+            "en": "Al Bawīţī"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-31783",
+          "names": {
+            "en": "Al Ḩawāmidīyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-31786",
+          "names": {
+            "en": "Al ‘Ayyāţ"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-215809",
+          "names": {
+            "en": "Atfih"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-31793",
+          "names": {
+            "en": "Awsīm"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-31795",
+          "names": {
+            "en": "Aş Şaff"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-219804",
+          "names": {
+            "en": "Badrashin"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-31816",
+          "names": {
+            "en": "Giza"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-215806",
+          "names": {
+            "en": "Kerdasa"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-31833",
+          "names": {
+            "en": "Madīnat Sittah Uktūbar"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-markaz-361497",
+          "names": {
+            "en": "Markaz al `Ayyat"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-markaz-361474",
+          "names": {
+            "en": "Markaz al Badrashayn"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-markaz-360996",
+          "names": {
+            "en": "Markaz al Jizah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-markaz-360479",
+          "names": {
+            "en": "Markaz al Wahat al Bahriyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-markaz-8146219",
+          "names": {
+            "en": "Markaz Awsim"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-markaz-355547",
+          "names": {
+            "en": "Markaz Imbabah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-city-219812",
+          "names": {
+            "en": "Sheikh Zayed City"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-GZ-markaz-9179486",
+          "names": {
+            "en": "Walikale"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-IS",
+      "names": {
+        "en": "Ismailia",
+        "ar": "الإسماعيلية"
+      },
+      "cities": [
+        {
+          "id": "EG-IS-city-164661",
+          "names": {
+            "en": "Al Qanţarah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-IS-city-164657",
+          "names": {
+            "en": "Fāyīd"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-IS-city-31821",
+          "names": {
+            "en": "Ismailia"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-IS-city-219802",
+          "names": {
+            "en": "Kassassin"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-IS-markaz-10371148",
+          "names": {
+            "en": "Markaz al Isma`iliyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-IS-markaz-350768",
+          "names": {
+            "en": "Markaz al Qantarah Gharb"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-IS-markaz-10371149",
+          "names": {
+            "en": "Markaz al Qantarah Sharq"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-IS-markaz-10371150",
+          "names": {
+            "en": "Markaz Fayid"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-KFS",
+      "names": {
+        "en": "Kafr El-Sheikh",
+        "ar": "كفر الشيخ"
+      },
+      "cities": [
+        {
+          "id": "EG-KFS-city-31784",
+          "names": {
+            "en": "Al Ḩāmūl"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-164648",
+          "names": {
+            "en": "Balţīm"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-164643",
+          "names": {
+            "en": "Biyalā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-31810",
+          "names": {
+            "en": "Disūq"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-31814",
+          "names": {
+            "en": "Fuwwah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-31827",
+          "names": {
+            "en": "Kafr ash Shaykh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-markaz-7911002",
+          "names": {
+            "en": "Kafr El Sheikh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-markaz-361358",
+          "names": {
+            "en": "Markaz al Burullus"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-markaz-7772238",
+          "names": {
+            "en": "Markaz al Hamul"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-markaz-10371122",
+          "names": {
+            "en": "Markaz ar Riyad"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-markaz-358725",
+          "names": {
+            "en": "Markaz Biyala"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-markaz-358107",
+          "names": {
+            "en": "Markaz Disuq"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-markaz-10371123",
+          "names": {
+            "en": "Markaz Mutubas"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-markaz-350795",
+          "names": {
+            "en": "Markaz Qallin"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-markaz-348095",
+          "names": {
+            "en": "Markaz Sidi Salim"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-31845",
+          "names": {
+            "en": "Munshāt ‘Alī Āghā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-164653",
+          "names": {
+            "en": "Muţūbas"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-164650",
+          "names": {
+            "en": "Qillīn"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-219806",
+          "names": {
+            "en": "Sidi Ghazy"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KFS-city-31870",
+          "names": {
+            "en": "Sīdī Sālim"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-LX",
+      "names": {
+        "en": "Luxor",
+        "ar": "الأقصر"
+      },
+      "cities": [
+        {
+          "id": "EG-LX-city-219807",
+          "names": {
+            "en": "Al Zayniyyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-LX-city-215803",
+          "names": {
+            "en": "Armant"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-LX-city-31822",
+          "names": {
+            "en": "Esna"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-LX-city-31832",
+          "names": {
+            "en": "Luxor"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-LX-markaz-360503",
+          "names": {
+            "en": "Markaz al Uqsur"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-LX-city-31840",
+          "names": {
+            "en": "Markaz al Uqşur"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-LX-city-164663",
+          "names": {
+            "en": "Ţūd"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-MT",
+      "names": {
+        "en": "Matrouh",
+        "ar": "مطروح"
+      },
+      "cities": [
+        {
+          "id": "EG-MT-city-164674",
+          "names": {
+            "en": "Al Ḩammām"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MT-city-31785",
+          "names": {
+            "en": "Al ‘Alamayn"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MT-city-164673",
+          "names": {
+            "en": "An-Najaylah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MT-city-164676",
+          "names": {
+            "en": "As Sallūm"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MT-city-164664",
+          "names": {
+            "en": "El Dabaa"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MT-markaz-352605",
+          "names": {
+            "en": "Markaz Matruh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MT-city-31843",
+          "names": {
+            "en": "Mersa Matruh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MT-city-31866",
+          "names": {
+            "en": "Siwa Oasis"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MT-city-164655",
+          "names": {
+            "en": "Sīdī Barānī"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-MN",
+      "names": {
+        "en": "Minya",
+        "ar": "المنيا"
+      },
+      "cities": [
+        {
+          "id": "EG-MN-city-31757",
+          "names": {
+            "en": "Abū Qurqāş"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-city-164669",
+          "names": {
+            "en": "Al ‘Idwah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-city-31797",
+          "names": {
+            "en": "Banī Mazār"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-city-31806",
+          "names": {
+            "en": "Dayr Mawās"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-city-164640",
+          "names": {
+            "en": "Maghāghah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-city-31835",
+          "names": {
+            "en": "Mallawī"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-markaz-361099",
+          "names": {
+            "en": "Markaz al `Idwah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-markaz-359211",
+          "names": {
+            "en": "Markaz Bani Mazar"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-markaz-358273",
+          "names": {
+            "en": "Markaz Dayr Mawas"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-markaz-352950",
+          "names": {
+            "en": "Markaz Mallawi"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-markaz-352626",
+          "names": {
+            "en": "Markaz Matay"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-markaz-362276",
+          "names": {
+            "en": "Markaz Qurqas"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-markaz-349716",
+          "names": {
+            "en": "Markaz Samalut"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-city-31842",
+          "names": {
+            "en": "Maţāy"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-city-31778",
+          "names": {
+            "en": "Minya"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MN-city-31861",
+          "names": {
+            "en": "Samālūţ"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-MNF",
+      "names": {
+        "en": "Monufia",
+        "ar": "المنوفية"
+      },
+      "cities": [
+        {
+          "id": "EG-MNF-city-31767",
+          "names": {
+            "en": "Al Bājūr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-city-31789",
+          "names": {
+            "en": "Ash Shuhadā’"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-city-31790",
+          "names": {
+            "en": "Ashmūn"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-city-164649",
+          "names": {
+            "en": "Birkat as Sab‘"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-markaz-345955",
+          "names": {
+            "en": "Markaz al Bajur"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-markaz-359954",
+          "names": {
+            "en": "Markaz ash Shuhada'"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-markaz-360047",
+          "names": {
+            "en": "Markaz Ashmun"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-markaz-350368",
+          "names": {
+            "en": "Markaz Quwaysina"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-city-31846",
+          "names": {
+            "en": "Munūf"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-city-31854",
+          "names": {
+            "en": "Quwaysinā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-city-31863",
+          "names": {
+            "en": "Shibīn al Kawm"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-MNF-city-31871",
+          "names": {
+            "en": "Talā"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-WAD",
+      "names": {
+        "en": "New Valley",
+        "ar": "الوادي الجديد"
+      },
+      "cities": [
+        {
+          "id": "EG-WAD-city-31772",
+          "names": {
+            "en": "Al Khārijah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-WAD-markaz-12060333",
+          "names": {
+            "en": "Baris Shurtah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-WAD-markaz-360480",
+          "names": {
+            "en": "Markaz al Wahat ad Dakhilah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-WAD-markaz-360478",
+          "names": {
+            "en": "Markaz al Wahat al Kharijah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-WAD-city-164666",
+          "names": {
+            "en": "Mūţ"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-WAD-city-31852",
+          "names": {
+            "en": "Qaşr al Farāfirah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-WAD-markaz-12060332",
+          "names": {
+            "en": "Shurtah al-Farafirah"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-SIN",
+      "names": {
+        "en": "North Sinai",
+        "ar": "شمال سيناء"
+      },
+      "cities": [
+        {
+          "id": "EG-SIN-city-31788",
+          "names": {
+            "en": "Arish"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SIN-city-164668",
+          "names": {
+            "en": "Ash Shaykh Zuwayd"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SIN-city-215812",
+          "names": {
+            "en": "Bir al-Abd"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SIN-markaz-8601180",
+          "names": {
+            "en": "Markaz Bi'r al `Abd"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SIN-markaz-8601179",
+          "names": {
+            "en": "Markaz Rafah"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-PTS",
+      "names": {
+        "en": "Port Said",
+        "ar": "بورسعيد"
+      },
+      "cities": [
+        {
+          "id": "EG-PTS-city-31850",
+          "names": {
+            "en": "Port Said"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-KB",
+      "names": {
+        "en": "Qalyubia",
+        "ar": "القليوبية"
+      },
+      "cities": [
+        {
+          "id": "EG-KB-city-31771",
+          "names": {
+            "en": "Al Khānkah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-city-31779",
+          "names": {
+            "en": "Al Qanāţir al Khayrīyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-city-31796",
+          "names": {
+            "en": "Banhā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-markaz-359279",
+          "names": {
+            "en": "Markaz Banha"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-markaz-8061368",
+          "names": {
+            "en": "Markaz Kafr Shukr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-markaz-7732632",
+          "names": {
+            "en": "Mostorod"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-city-149590",
+          "names": {
+            "en": "Musturud"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-city-160441",
+          "names": {
+            "en": "Obour City"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-city-164656",
+          "names": {
+            "en": "Qahā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-city-31851",
+          "names": {
+            "en": "Qalyub"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-city-31864",
+          "names": {
+            "en": "Shibīn al Qanāṭir"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-city-164637",
+          "names": {
+            "en": "Shubrā al Khaymah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KB-city-31873",
+          "names": {
+            "en": "Toukh"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-KN",
+      "names": {
+        "en": "Qena",
+        "ar": "قنا"
+      },
+      "cities": [
+        {
+          "id": "EG-KN-city-164675",
+          "names": {
+            "en": "Abū Ţisht"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-city-164658",
+          "names": {
+            "en": "Al Waqf"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-city-31809",
+          "names": {
+            "en": "Dishnā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-city-31813",
+          "names": {
+            "en": "Farshūţ"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-city-164672",
+          "names": {
+            "en": "Jarājūs"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-city-31831",
+          "names": {
+            "en": "Kousa"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-markaz-361994",
+          "names": {
+            "en": "Markaz Abu Tisht"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-markaz-360166",
+          "names": {
+            "en": "Markaz Armant"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-markaz-358114",
+          "names": {
+            "en": "Markaz Dishna"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-markaz-355447",
+          "names": {
+            "en": "Markaz Isna"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-markaz-351433",
+          "names": {
+            "en": "Markaz Naj' Hammadi"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-markaz-350547",
+          "names": {
+            "en": "Markaz Qina"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-city-31847",
+          "names": {
+            "en": "Naja' Ḥammādī"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-city-164667",
+          "names": {
+            "en": "Naqādah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-city-215804",
+          "names": {
+            "en": "Qift"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-KN-city-31853",
+          "names": {
+            "en": "Qinā"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-BA",
+      "names": {
+        "en": "Red Sea",
+        "ar": "البحر الأحمر"
+      },
+      "cities": [
+        {
+          "id": "EG-BA-city-31780",
+          "names": {
+            "en": "Al Quşayr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BA-city-31811",
+          "names": {
+            "en": "El Gouna"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BA-city-164665",
+          "names": {
+            "en": "Hala'ib"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BA-city-31817",
+          "names": {
+            "en": "Hurghada"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BA-city-31834",
+          "names": {
+            "en": "Makadi Bay"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BA-city-31841",
+          "names": {
+            "en": "Marsa Alam"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BA-city-31856",
+          "names": {
+            "en": "Ras Gharib"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BA-city-31858",
+          "names": {
+            "en": "Safaga"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-BA-city-219811",
+          "names": {
+            "en": "Shalateen"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-SHR",
+      "names": {
+        "en": "Sharqia",
+        "ar": "الشرقية"
+      },
+      "cities": [
+        {
+          "id": "EG-SHR-city-149220",
+          "names": {
+            "en": "10th of Ramadan"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-215811",
+          "names": {
+            "en": "Abu Hammad"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-219809",
+          "names": {
+            "en": "Abu Kebir"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149228",
+          "names": {
+            "en": "Al Qurein"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-164651",
+          "names": {
+            "en": "At Tall al Kabīr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149223",
+          "names": {
+            "en": "Awlad Saqr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-markaz-7910679",
+          "names": {
+            "en": "Bahr El Bakar"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149224",
+          "names": {
+            "en": "Bilbeis"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149225",
+          "names": {
+            "en": "Diyarb Negm"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149226",
+          "names": {
+            "en": "El Husseiniya"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-219800",
+          "names": {
+            "en": "El Ibrahimiya"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-219803",
+          "names": {
+            "en": "El Qanayat"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149229",
+          "names": {
+            "en": "Faqous"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149230",
+          "names": {
+            "en": "Hihya"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149231",
+          "names": {
+            "en": "Kafr Saqr"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-markaz-362484",
+          "names": {
+            "en": "Markaz Abu Kabir"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149221",
+          "names": {
+            "en": "Markaz Abū Ḩammād"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-markaz-361127",
+          "names": {
+            "en": "Markaz al Husayniyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-markaz-10371147",
+          "names": {
+            "en": "Markaz at Tall al Kabir"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-markaz-359494",
+          "names": {
+            "en": "Markaz az Zaqaziq"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-markaz-358838",
+          "names": {
+            "en": "Markaz Bilbays"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-markaz-358094",
+          "names": {
+            "en": "Markaz Diyarb Najm"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-markaz-352351",
+          "names": {
+            "en": "Markaz Minya al Qamh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149232",
+          "names": {
+            "en": "Mashtoul El Souk"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149233",
+          "names": {
+            "en": "Minya El Qamh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149234",
+          "names": {
+            "en": "New Salhia"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-149235",
+          "names": {
+            "en": "Zagazig"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHR-city-164662",
+          "names": {
+            "en": "Şān al Ḩajar al Qiblīyah"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-SHG",
+      "names": {
+        "en": "Sohag",
+        "ar": "سوهاج"
+      },
+      "cities": [
+        {
+          "id": "EG-SHG-city-31763",
+          "names": {
+            "en": "Akhmīm"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-31765",
+          "names": {
+            "en": "Al Balyanā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-31773",
+          "names": {
+            "en": "Al Manshāh"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-164647",
+          "names": {
+            "en": "Al Marāghah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-215813",
+          "names": {
+            "en": "Dar El Salam"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-31824",
+          "names": {
+            "en": "Girga"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-31825",
+          "names": {
+            "en": "Juhaynah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-markaz-361660",
+          "names": {
+            "en": "Markaz Akhmim"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-markaz-361436",
+          "names": {
+            "en": "Markaz al Balyana"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-markaz-360749",
+          "names": {
+            "en": "Markaz al Maraghah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-markaz-360699",
+          "names": {
+            "en": "Markaz al Munsha'ah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-markaz-359588",
+          "names": {
+            "en": "Markaz Awlad Tawq Sharq"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-markaz-10371120",
+          "names": {
+            "en": "Markaz Dar as Salam"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-markaz-355025",
+          "names": {
+            "en": "Markaz Jirja"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-31838",
+          "names": {
+            "en": "Markaz Jirjā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-markaz-10371119",
+          "names": {
+            "en": "Markaz Juhaynah al Gharbiyah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-markaz-347795",
+          "names": {
+            "en": "Markaz Suhaj"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-31839",
+          "names": {
+            "en": "Markaz Sūhāj"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-31867",
+          "names": {
+            "en": "Sohag"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-164660",
+          "names": {
+            "en": "Sāqultah"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-219805",
+          "names": {
+            "en": "Tunis"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-31875",
+          "names": {
+            "en": "Ţahţā"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SHG-city-164641",
+          "names": {
+            "en": "Ţimā"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-JS",
+      "names": {
+        "en": "South Sinai",
+        "ar": "جنوب سيناء"
+      },
+      "cities": [
+        {
+          "id": "EG-JS-city-31803",
+          "names": {
+            "en": "Dahab"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-JS-city-31812",
+          "names": {
+            "en": "El-Tor"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-JS-markaz-10371116",
+          "names": {
+            "en": "Markaz Atfih"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-JS-city-31849",
+          "names": {
+            "en": "Nuwaybi‘a"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-JS-city-31859",
+          "names": {
+            "en": "Saint Catherine"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-JS-city-31862",
+          "names": {
+            "en": "Sharm el-Sheikh"
+          },
+          "areas": []
+        }
+      ]
+    },
+    {
+      "id": "EG-SUZ",
+      "names": {
+        "en": "Suez",
+        "ar": "السويس"
+      },
+      "cities": [
+        {
+          "id": "EG-SUZ-city-31761",
+          "names": {
+            "en": "Ain Sukhna"
+          },
+          "areas": []
+        },
+        {
+          "id": "EG-SUZ-city-31868",
+          "names": {
+            "en": "Suez"
+          },
+          "areas": []
+        }
+      ]
+    }
+  ]
+}

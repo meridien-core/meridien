@@ -1,5 +1,7 @@
 import { getLanguage } from './i18n'
 import type {
+  CountryPack,
+  CountrySummary,
   CreateProductInput,
   Customer,
   CustomerInput,
@@ -109,4 +111,8 @@ export const api = {
   backupDatabase: (language = getLanguage()) => call<string>('BackupDatabase', language),
   exportOrdersCsv: (language = getLanguage()) => call<string>('ExportOrdersCSV', language),
   getAppVersion: () => call<string>('GetAppVersion'),
+
+  listCountries: () => call<CountrySummary[]>('ListCountries'),
+  getCountryPack: (code: string) => call<CountryPack>('GetCountryPack', code),
+  importCountryPack: (data: string) => call<CountrySummary>('ImportCountryPack', data),
 }

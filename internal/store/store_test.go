@@ -585,15 +585,20 @@ func TestCustomerAddressesAndPluggableFields(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 
-	// Seeded global fields are present by default.
+	// Geographic fields are built in; no optional custom fields are seeded.
 	fields, err := f.fields.List(ctx)
 	if err != nil {
 		t.Fatalf("list seeded fields: %v", err)
 	}
-	if len(fields) != 3 {
-		t.Fatalf("expected 3 seeded address fields, got %d", len(fields))
+	if len(fields) != 0 {
+		t.Fatalf("expected no seeded custom address fields, got %d", len(fields))
 	}
-	city := findField(t, fields, "City")
+	city, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "City", FieldType: domain.AddressFieldText, Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create city field: %v", err)
+	}
 
 	zone, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
 		Name: "  Zone ", FieldType: domain.AddressFieldDropdown, Required: true, Enabled: true,
@@ -659,7 +664,7 @@ func TestCustomerAddressesAndPluggableFields(t *testing.T) {
 	}
 
 	// Reorder fields and hide a field with values instead of deleting it.
-	if err := f.customerSvc.ReorderAddressFields(ctx, []string{zone.ID, city.ID, fields[1].ID, fields[2].ID}); err != nil {
+	if err := f.customerSvc.ReorderAddressFields(ctx, []string{zone.ID, city.ID}); err != nil {
 		t.Fatalf("reorder fields: %v", err)
 	}
 	fields, _ = f.fields.List(ctx)
@@ -782,8 +787,12 @@ func TestAddressFieldValidation(t *testing.T) {
 		t.Fatalf("duplicate reorder ids: %v", err)
 	}
 
-	fields, _ := f.fields.List(ctx)
-	city := findField(t, fields, "City")
+	city, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "City", FieldType: domain.AddressFieldText, Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create city field: %v", err)
+	}
 
 	// Bad typed values are rejected.
 	for _, attrs := range []map[string]string{
@@ -827,11 +836,12 @@ func TestOrderDeliveryAddressSnapshots(t *testing.T) {
 	f.createProduct(t, "A-1", "Alpha", 100, 20)
 	logLine := func() []domain.OrderLine { return []domain.OrderLine{{SKU: "A-1", Quantity: 1}} }
 
-	fields, err := f.fields.List(ctx)
+	city, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "City", FieldType: domain.AddressFieldText, Enabled: true,
+	})
 	if err != nil {
-		t.Fatalf("list fields: %v", err)
+		t.Fatalf("create city field: %v", err)
 	}
-	city := findField(t, fields, "City")
 	zone, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
 		Name: "Zone", FieldType: domain.AddressFieldDropdown, Required: true, Enabled: true,
 		Options: []string{"North", "South"},
@@ -1287,11 +1297,12 @@ func TestOrderManualAddressSavesToCustomer(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	f.createProduct(t, "SAVE-1", "Saveable", 100, 50)
-	fields, err := f.fields.List(ctx)
+	city, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "City", FieldType: domain.AddressFieldText, Enabled: true,
+	})
 	if err != nil {
-		t.Fatalf("list fields: %v", err)
+		t.Fatalf("create city field: %v", err)
 	}
-	city := findField(t, fields, "City")
 	line := []domain.OrderLine{{SKU: "SAVE-1", Quantity: 1}}
 	customer := f.createCustomer(t, "Address Saver")
 	if len(customer.Addresses) != 0 {

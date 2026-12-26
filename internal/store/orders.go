@@ -38,6 +38,19 @@ const orderSelect = `
 		oa.label,
 		oa.line1,
 		oa.line2,
+		oa.country_code,
+		oa.country_name,
+		oa.country_name_ar,
+		oa.governorate_id,
+		oa.governorate_name,
+		oa.governorate_name_ar,
+		oa.city_id,
+		oa.city_name,
+		oa.city_name_ar,
+		oa.area_id,
+		oa.area_name,
+		oa.area_name_ar,
+		oa.postal_code,
 		oa.attributes
 	FROM orders o
 	LEFT JOIN customers c ON c.id = o.customer_id
@@ -52,20 +65,38 @@ const orderItemsSelect = `
 
 func scanOrder(row rowScanner) (*domain.Order, error) {
 	var (
-		o            domain.Order
-		customerID   sql.NullString
-		status       string
-		createdRaw   string
-		updatedRaw   string
-		addrLabel    sql.NullString
-		addrLine1    sql.NullString
-		addrLine2    sql.NullString
-		addrAttrsRaw sql.NullString
+		o             domain.Order
+		customerID    sql.NullString
+		status        string
+		createdRaw    string
+		updatedRaw    string
+		addrLabel     sql.NullString
+		addrLine1     sql.NullString
+		addrLine2     sql.NullString
+		addrCountry   sql.NullString
+		addrCountryN  sql.NullString
+		addrCountryAr sql.NullString
+		addrGovID     sql.NullString
+		addrGovName   sql.NullString
+		addrGovNameAr sql.NullString
+		addrCityID    sql.NullString
+		addrCityName  sql.NullString
+		addrCityAr    sql.NullString
+		addrAreaID    sql.NullString
+		addrAreaName  sql.NullString
+		addrAreaAr    sql.NullString
+		addrPostal    sql.NullString
+		addrAttrsRaw  sql.NullString
 	)
 	if err := row.Scan(
 		&o.ID, &customerID, &o.CustomerName, &o.TotalCents, &o.DeliveryFeeCents, &status, &o.Notes,
 		&createdRaw, &updatedRaw, &o.ItemCount,
-		&addrLabel, &addrLine1, &addrLine2, &addrAttrsRaw,
+		&addrLabel, &addrLine1, &addrLine2,
+		&addrCountry, &addrCountryN, &addrCountryAr,
+		&addrGovID, &addrGovName, &addrGovNameAr,
+		&addrCityID, &addrCityName, &addrCityAr,
+		&addrAreaID, &addrAreaName, &addrAreaAr,
+		&addrPostal, &addrAttrsRaw,
 	); err != nil {
 		return nil, err
 	}
@@ -84,9 +115,24 @@ func scanOrder(row rowScanner) (*domain.Order, error) {
 			}
 		}
 		o.DeliveryAddress = &domain.OrderAddress{
-			Label:      addrLabel.String,
-			Line1:      addrLine1.String,
-			Line2:      addrLine2.String,
+			Label: addrLabel.String,
+			Line1: addrLine1.String,
+			Line2: addrLine2.String,
+			Location: domain.AddressLocation{
+				CountryCode:       addrCountry.String,
+				CountryName:       addrCountryN.String,
+				CountryNameAr:     addrCountryAr.String,
+				GovernorateID:     addrGovID.String,
+				GovernorateName:   addrGovName.String,
+				GovernorateNameAr: addrGovNameAr.String,
+				CityID:            addrCityID.String,
+				CityName:          addrCityName.String,
+				CityNameAr:        addrCityAr.String,
+				AreaID:            addrAreaID.String,
+				AreaName:          addrAreaName.String,
+				AreaNameAr:        addrAreaAr.String,
+				PostalCode:        addrPostal.String,
+			},
 			Attributes: attrs,
 		}
 	}
@@ -887,16 +933,44 @@ func writeOrderAddressTx(ctx context.Context, tx *sql.Tx, orderID string, addr *
 	if err != nil {
 		return fmt.Errorf("encode order address attributes: %w", err)
 	}
+	args := []any{orderID, addr.Label, addr.Line1, addr.Line2}
+	args = append(args, locationColumns(addr.Location)...)
+	args = append(args, string(data), nowRaw, nowRaw)
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO order_addresses (order_id, label, line1, line2, attributes, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)
+		INSERT INTO order_addresses (
+			order_id, label, line1, line2,
+			country_code, country_name, country_name_ar,
+			governorate_id, governorate_name, governorate_name_ar,
+			city_id, city_name, city_name_ar,
+			area_id, area_name, area_name_ar, postal_code,
+			attributes, created_at, updated_at
+		)
+		VALUES (?, ?, ?, ?,
+			?, ?, ?,
+			?, ?, ?,
+			?, ?, ?,
+			?, ?, ?, ?,
+			?, ?, ?)
 		ON CONFLICT(order_id) DO UPDATE SET
 			label = excluded.label,
 			line1 = excluded.line1,
 			line2 = excluded.line2,
+			country_code = excluded.country_code,
+			country_name = excluded.country_name,
+			country_name_ar = excluded.country_name_ar,
+			governorate_id = excluded.governorate_id,
+			governorate_name = excluded.governorate_name,
+			governorate_name_ar = excluded.governorate_name_ar,
+			city_id = excluded.city_id,
+			city_name = excluded.city_name,
+			city_name_ar = excluded.city_name_ar,
+			area_id = excluded.area_id,
+			area_name = excluded.area_name,
+			area_name_ar = excluded.area_name_ar,
+			postal_code = excluded.postal_code,
 			attributes = excluded.attributes,
 			updated_at = excluded.updated_at`,
-		orderID, addr.Label, addr.Line1, addr.Line2, string(data), nowRaw, nowRaw,
+		args...,
 	); err != nil {
 		return fmt.Errorf("write order address: %w", err)
 	}
@@ -1036,11 +1110,23 @@ func resolveOrderAddressTx(ctx context.Context, tx *sql.Tx, customerID string, r
 		if customerID == "" {
 			return nil, fmt.Errorf("%w: a saved delivery address requires a customer", domain.ErrInvalidAddress)
 		}
-		var label, line1, line2 string
+		var (
+			label, line1, line2 string
+			location            domain.AddressLocation
+		)
 		err := tx.QueryRowContext(ctx,
-			`SELECT label, line1, line2 FROM customer_addresses WHERE id = ? AND customer_id = ?`,
+			`SELECT label, line1, line2,
+				country_code, country_name, country_name_ar,
+				governorate_id, governorate_name, governorate_name_ar,
+				city_id, city_name, city_name_ar,
+				area_id, area_name, area_name_ar, postal_code
+			FROM customer_addresses WHERE id = ? AND customer_id = ?`,
 			addressID, customerID,
-		).Scan(&label, &line1, &line2)
+		).Scan(&label, &line1, &line2,
+			&location.CountryCode, &location.CountryName, &location.CountryNameAr,
+			&location.GovernorateID, &location.GovernorateName, &location.GovernorateNameAr,
+			&location.CityID, &location.CityName, &location.CityNameAr,
+			&location.AreaID, &location.AreaName, &location.AreaNameAr, &location.PostalCode)
 		if errors.Is(err, sql.ErrNoRows) {
 			return nil, fmt.Errorf("%w: saved delivery address not found for this customer", domain.ErrInvalidAddress)
 		}
@@ -1078,7 +1164,7 @@ func resolveOrderAddressTx(ctx context.Context, tx *sql.Tx, customerID string, r
 				})
 			}
 		}
-		return &domain.OrderAddress{Label: label, Line1: line1, Line2: line2, Attributes: attrs}, nil
+		return &domain.OrderAddress{Label: label, Line1: line1, Line2: line2, Location: location, Attributes: attrs}, nil
 	}
 
 	label := strings.TrimSpace(req.Label)
@@ -1100,7 +1186,11 @@ func resolveOrderAddressTx(ctx context.Context, tx *sql.Tx, customerID string, r
 	if err != nil {
 		return nil, err
 	}
-	snapshot := &domain.OrderAddress{Label: label, Line1: line1, Line2: line2, Attributes: attrs}
+	location, err := resolveAddressLocationTx(ctx, tx, req.Location)
+	if err != nil {
+		return nil, err
+	}
+	snapshot := &domain.OrderAddress{Label: label, Line1: line1, Line2: line2, Location: location, Attributes: attrs}
 	if customerID != "" {
 		if err := saveManualAddressToCustomerTx(ctx, tx, customerID, snapshot); err != nil {
 			return nil, err
@@ -1128,6 +1218,7 @@ func saveManualAddressToCustomerTx(ctx context.Context, tx *sql.Tx, customerID s
 		if strings.TrimSpace(candidate.Label) != strings.TrimSpace(addr.Label) ||
 			strings.TrimSpace(candidate.Line1) != strings.TrimSpace(addr.Line1) ||
 			strings.TrimSpace(candidate.Line2) != strings.TrimSpace(addr.Line2) ||
+			candidate.Location != addr.Location ||
 			len(candidate.Attributes) != len(desiredAttrs) {
 			continue
 		}
@@ -1154,12 +1245,24 @@ func saveManualAddressToCustomerTx(ctx context.Context, tx *sql.Tx, customerID s
 	}
 	addressID := uuid.NewString()
 	isDefault := len(existing) == 0
+	args := []any{addressID, customerID, strings.TrimSpace(addr.Label), strings.TrimSpace(addr.Line1), strings.TrimSpace(addr.Line2)}
+	args = append(args, locationColumns(addr.Location)...)
+	args = append(args, boolToInt(isDefault), nextOrder, nowRaw, nowRaw)
 	if _, err := tx.ExecContext(ctx, `
 		INSERT INTO customer_addresses
-			(id, customer_id, label, line1, line2, is_default, sort_order, created_at, updated_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-		addressID, customerID, strings.TrimSpace(addr.Label), strings.TrimSpace(addr.Line1),
-		strings.TrimSpace(addr.Line2), boolToInt(isDefault), nextOrder, nowRaw, nowRaw,
+			(id, customer_id, label, line1, line2,
+				country_code, country_name, country_name_ar,
+				governorate_id, governorate_name, governorate_name_ar,
+				city_id, city_name, city_name_ar,
+				area_id, area_name, area_name_ar, postal_code,
+				is_default, sort_order, created_at, updated_at)
+		VALUES (?, ?, ?, ?, ?,
+			?, ?, ?,
+			?, ?, ?,
+			?, ?, ?,
+			?, ?, ?, ?,
+			?, ?, ?, ?)`,
+		args...,
 	); err != nil {
 		return fmt.Errorf("save order address to customer: %w", err)
 	}

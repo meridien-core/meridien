@@ -18,16 +18,22 @@ Everything is stored locally in one SQLite file on your computer.
   filtering, ledger reconciliation and a searchable/filterable stock movement
   audit history (opening balances, product edits, adjustments and order
   movements).
-- **Orders** — checkout with server-authoritative pricing, atomic stock
+- **Orders** — a full-page checkout (`#/orders/new`) where you can search or
+  add a customer inline, add/select a delivery address and search the catalog
+  without leaving the page; server-authoritative pricing, atomic stock
   decrement, duplicate-SKU line merging, price/name snapshots, status filtering,
   pagination and order detail view.
 - **Order lifecycle** — `pending → completed` or `pending → cancelled`;
   cancelling restores stock exactly once, and cancelled orders never count as
   revenue.
-- **Customers** — lightweight contact records, search, edit and per-customer
-  order history.
+- **Customers** — lightweight contact records, search, edit, multiple
+  addresses with built-in geographic fields and per-customer order history.
+- **Address geography** — bundled offline country data (Egypt included) for
+  country → governorate/state → city → area, postal codes, localized snapshots
+  and importable country packs for additional countries.
 - **Settings** — business name, currency (used for every price, total and CSV),
-  low-stock threshold.
+  low-stock threshold, installed countries & regions, optional custom address
+  fields.
 - **Data tools** — one-click SQLite backups (`VACUUM INTO`) and CSV export of
   all orders.
 - **Experience** — clean React UI, responsive sidebar, light/dark themes,
@@ -144,6 +150,78 @@ immediately.
 - **Arabic typography** — Noto Sans Arabic is bundled locally as a fallback
   after Bricolage Grotesque / Geist for Arabic glyphs. No network requests are
   made at runtime.
+
+## Geographic address data
+
+Addresses and order delivery snapshots use built-in geographic fields instead
+of optional custom fields:
+
+- **Country → governorate/state → city → area**, plus an optional **postal
+  code**. Labels are localized from the installed country pack (for example
+  *Governorate* / *المحافظة* in Egypt).
+- **Egypt is bundled** in the desktop binary and works fully offline. The
+  built-in pack contains all 27 governorates and 353 cities/markaz, with Arabic
+  governorate names. When a city has no area list, the area/district is entered
+  as free text; packs that include areas show a selectable list with an
+  *Other area* fallback.
+- **Snapshots are frozen** on orders and addresses store both stable IDs and
+  localized names, so historical orders stay readable if a pack is later
+  replaced.
+- **Existing addresses are preserved.** Older databases migrate the seeded
+  *City*, *Area / District* and *Postal code* custom values into the built-in
+  fields before removing those optional definitions. Legacy addresses without a
+  country code remain editable; UI validation requires a country, governorate
+  and city for new addresses. Any custom address fields you created yourself
+  remain available in **Settings → Address fields**.
+- **Import more countries** from **Settings → Countries & regions**. A country
+  pack is the same portable JSON format used for future downloadable packs:
+
+```json
+{
+  "formatVersion": 1,
+  "code": "EG",
+  "version": "2026.12",
+  "names": { "en": "Egypt", "ar": "مصر" },
+  "labels": {
+    "admin1": { "en": "Governorate", "ar": "المحافظة" },
+    "admin2": { "en": "City / Markaz", "ar": "المدينة / المركز" },
+    "area": { "en": "Area / District", "ar": "المنطقة / الحي" }
+  },
+  "source": "…",
+  "attribution": "…",
+  "regions": [
+    {
+      "id": "EG-C",
+      "names": { "en": "Cairo", "ar": "القاهرة" },
+      "cities": [
+        {
+          "id": "EG-C-city-…",
+          "names": { "en": "New Cairo", "ar": "القاهرة الجديدة" },
+          "areas": [
+            { "id": "EG-C-area-…", "names": { "en": "Fifth Settlement", "ar": "التجمع الخامس" } }
+          ]
+        }
+      ]
+    }
+  ]
+}
+```
+
+Pack rules: `formatVersion` must be `1`; `code` is a two-letter ISO 3166-1
+alpha-2 country code; every country, region, city and area needs a unique `id`
+and an English (`en`) name, with optional Arabic (`ar`) translations; every
+region needs at least one city and every city needs an area list (which may be
+empty); packs are capped at 5 MB, 1,000 regions, 20,000 cities and 200,000
+areas. Importing a pack with an existing country code replaces it. Built-in
+packs are refreshed on upgrade unless you have imported your own pack for that
+country.
+
+The bundled Egypt pack was generated from public data by
+`scripts/generate-egypt-pack.py`: governorates and cities from
+[dr5hn/countries-states-cities-database](https://github.com/dr5hn/countries-states-cities-database)
+(ODbL) and additional markaz from
+[GeoNames](https://www.geonames.org/) EG admin2 codes (CC BY 4.0). Attribution
+is shown in **Settings → Countries & regions**.
 
 ## Correctness properties
 

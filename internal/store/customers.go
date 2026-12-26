@@ -45,7 +45,12 @@ func scanCustomer(row rowScanner) (*domain.Customer, error) {
 
 func loadAddresses(ctx context.Context, q DBTX, customerID string) ([]domain.CustomerAddress, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT id, customer_id, label, line1, line2, is_default, sort_order, created_at, updated_at
+		SELECT id, customer_id, label, line1, line2,
+			country_code, country_name, country_name_ar,
+			governorate_id, governorate_name, governorate_name_ar,
+			city_id, city_name, city_name_ar,
+			area_id, area_name, area_name_ar, postal_code,
+			is_default, sort_order, created_at, updated_at
 		FROM customer_addresses
 		WHERE customer_id = ?
 		ORDER BY sort_order ASC, created_at ASC`, customerID)
@@ -61,8 +66,12 @@ func loadAddresses(ctx context.Context, q DBTX, customerID string) ([]domain.Cus
 			updatedRaw string
 		)
 		if err := rows.Scan(
-			&a.ID, &a.CustomerID, &a.Label, &a.Line1, &a.Line2, &isDefault,
-			&a.SortOrder, &createdRaw, &updatedRaw,
+			&a.ID, &a.CustomerID, &a.Label, &a.Line1, &a.Line2,
+			&a.Location.CountryCode, &a.Location.CountryName, &a.Location.CountryNameAr,
+			&a.Location.GovernorateID, &a.Location.GovernorateName, &a.Location.GovernorateNameAr,
+			&a.Location.CityID, &a.Location.CityName, &a.Location.CityNameAr,
+			&a.Location.AreaID, &a.Location.AreaName, &a.Location.AreaNameAr, &a.Location.PostalCode,
+			&isDefault, &a.SortOrder, &createdRaw, &updatedRaw,
 		); err != nil {
 			rows.Close()
 			return nil, fmt.Errorf("scan customer address: %w", err)
@@ -127,18 +136,25 @@ func getCustomerQuery(ctx context.Context, q DBTX, id string) (*domain.Customer,
 
 func (r *CustomerRepository) List(ctx context.Context, query string) ([]domain.Customer, error) {
 	sqlQuery := `SELECT ` + customerColumns + ` FROM customers c`
-	args := make([]any, 0, 8)
+	args := make([]any, 0, 17)
 	if query != "" {
 		sqlQuery += ` WHERE lower(c.name) LIKE ? OR lower(c.email) LIKE ? OR lower(c.phone) LIKE ? OR lower(c.phone2) LIKE ?
 			OR EXISTS (
 				SELECT 1 FROM customer_addresses a
 				WHERE a.customer_id = c.id AND (
 					lower(a.label) LIKE ? OR lower(a.line1) LIKE ? OR lower(a.line2) LIKE ?
+					OR lower(a.country_name) LIKE ? OR lower(a.country_name_ar) LIKE ?
+					OR lower(a.governorate_name) LIKE ? OR lower(a.governorate_name_ar) LIKE ?
+					OR lower(a.city_name) LIKE ? OR lower(a.city_name_ar) LIKE ?
+					OR lower(a.area_name) LIKE ? OR lower(a.area_name_ar) LIKE ?
+					OR lower(a.postal_code) LIKE ?
 					OR EXISTS (SELECT 1 FROM address_attribute_values v WHERE v.address_id = a.id AND lower(v.value) LIKE ?)
 				)
 			)`
 		like := "%" + strings.ToLower(query) + "%"
-		args = append(args, like, like, like, like, like, like, like, like)
+		for i := 0; i < 17; i++ {
+			args = append(args, like)
+		}
 	}
 	sqlQuery += ` ORDER BY c.name COLLATE NOCASE ASC`
 
@@ -182,6 +198,13 @@ func (r *CustomerRepository) GetByID(ctx context.Context, id string) (*domain.Cu
 // (which the UI does not submit) are preserved. Supplying an empty value for a
 // field clears that value; omitting a key leaves it untouched.
 func saveAddressesTx(ctx context.Context, tx *sql.Tx, customerID string, addresses []domain.CustomerAddress) error {
+	for i := range addresses {
+		location, err := resolveAddressLocationTx(ctx, tx, addresses[i].Location)
+		if err != nil {
+			return err
+		}
+		addresses[i].Location = location
+	}
 	existingRows, err := tx.QueryContext(ctx, `SELECT id FROM customer_addresses WHERE customer_id = ?`, customerID)
 	if err != nil {
 		return fmt.Errorf("list existing addresses: %w", err)
@@ -217,11 +240,24 @@ func saveAddressesTx(ctx context.Context, tx *sql.Tx, customerID string, address
 			attrs = map[string]string{}
 		}
 		if addr.ID != "" && existing[addr.ID] {
+			updateArgs := []any{
+				addr.Label, addr.Line1, addr.Line2,
+				addr.Location.CountryCode, addr.Location.CountryName, addr.Location.CountryNameAr,
+				addr.Location.GovernorateID, addr.Location.GovernorateName, addr.Location.GovernorateNameAr,
+				addr.Location.CityID, addr.Location.CityName, addr.Location.CityNameAr,
+				addr.Location.AreaID, addr.Location.AreaName, addr.Location.AreaNameAr, addr.Location.PostalCode,
+				boolToInt(addr.IsDefault), i, nowRaw, addr.ID, customerID,
+			}
 			if _, err := tx.ExecContext(ctx, `
 				UPDATE customer_addresses
-				SET label = ?, line1 = ?, line2 = ?, is_default = ?, sort_order = ?, updated_at = ?
+				SET label = ?, line1 = ?, line2 = ?,
+					country_code = ?, country_name = ?, country_name_ar = ?,
+					governorate_id = ?, governorate_name = ?, governorate_name_ar = ?,
+					city_id = ?, city_name = ?, city_name_ar = ?,
+					area_id = ?, area_name = ?, area_name_ar = ?, postal_code = ?,
+					is_default = ?, sort_order = ?, updated_at = ?
 				WHERE id = ? AND customer_id = ?`,
-				addr.Label, addr.Line1, addr.Line2, boolToInt(addr.IsDefault), i, nowRaw, addr.ID, customerID,
+				updateArgs...,
 			); err != nil {
 				return fmt.Errorf("update address: %w", err)
 			}
@@ -250,11 +286,24 @@ func saveAddressesTx(ctx context.Context, tx *sql.Tx, customerID string, address
 		}
 
 		id := uuid.NewString()
+		insertArgs := []any{id, customerID, addr.Label, addr.Line1, addr.Line2}
+		insertArgs = append(insertArgs, locationColumns(addr.Location)...)
+		insertArgs = append(insertArgs, boolToInt(addr.IsDefault), i, nowRaw, nowRaw)
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO customer_addresses
-				(id, customer_id, label, line1, line2, is_default, sort_order, created_at, updated_at)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-			id, customerID, addr.Label, addr.Line1, addr.Line2, boolToInt(addr.IsDefault), i, nowRaw, nowRaw,
+				(id, customer_id, label, line1, line2,
+					country_code, country_name, country_name_ar,
+					governorate_id, governorate_name, governorate_name_ar,
+					city_id, city_name, city_name_ar,
+					area_id, area_name, area_name_ar, postal_code,
+					is_default, sort_order, created_at, updated_at)
+			VALUES (?, ?, ?, ?, ?,
+				?, ?, ?,
+				?, ?, ?,
+				?, ?, ?,
+				?, ?, ?, ?,
+				?, ?, ?, ?)`,
+			insertArgs...,
 		); err != nil {
 			return fmt.Errorf("insert address: %w", err)
 		}

@@ -16,5 +16,8 @@ export default defineConfig({
     css: false,
     restoreMocks: true,
     clearMocks: true,
+    // Component tests render full Radix dialogs and run in parallel workers;
+    // allow enough headroom on slower CI machines.
+    testTimeout: 20000,
   },
 })

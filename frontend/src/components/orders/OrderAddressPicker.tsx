@@ -1,13 +1,20 @@
 import { Building2, MapPin, Plus, Star } from 'lucide-react'
 import type {
   AddressFieldDefinition,
+  AddressLocation,
   Customer,
   OrderAddress,
   OrderAddressInput,
 } from '../../lib/types'
-import { t } from '../../lib/i18n'
+import { t, useLanguage } from '../../lib/i18n'
 import { cn } from '../../lib/utils'
+import {
+  emptyLocation,
+  formatLocation,
+  normalizeLocation,
+} from '../../lib/address'
 import { DynamicAddressField } from '../address/DynamicAddressField'
+import { AddressLocationFields, useCountryData } from '../address/AddressLocationFields'
 import { Field } from '../shared'
 import { Badge } from '../ui/badge'
 import { Input } from '../ui/input'
@@ -20,11 +27,19 @@ export type OrderAddressSelection =
       label: string
       line1: string
       line2: string
+      location: AddressLocation
       attributes: Record<string, string>
     }
 
-export function emptyNewAddressSelection(): OrderAddressSelection {
-  return { mode: 'new', label: '', line1: '', line2: '', attributes: {} }
+export function emptyNewAddressSelection(countryCode = ''): OrderAddressSelection {
+  return {
+    mode: 'new',
+    label: '',
+    line1: '',
+    line2: '',
+    location: emptyLocation(countryCode),
+    attributes: {},
+  }
 }
 
 export function selectionToInput(selection: OrderAddressSelection): OrderAddressInput | null {
@@ -35,6 +50,7 @@ export function selectionToInput(selection: OrderAddressSelection): OrderAddress
       label: '',
       line1: '',
       line2: '',
+      location: emptyLocation(),
       attributes: {},
     }
   }
@@ -43,6 +59,7 @@ export function selectionToInput(selection: OrderAddressSelection): OrderAddress
     label: selection.label.trim(),
     line1: selection.line1.trim(),
     line2: selection.line2.trim(),
+    location: selection.location,
     attributes: selection.attributes,
   }
 }
@@ -52,6 +69,9 @@ export function validateOrderAddressSelection(
   fields: AddressFieldDefinition[],
 ): string | null {
   if (selection.mode !== 'new') return null
+  if (!selection.location.countryCode) return t('Select a country for the delivery address.')
+  if (!selection.location.governorateId) return t('Select a governorate / region for the delivery address.')
+  if (!selection.location.cityId) return t('Select a city for the delivery address.')
   if (!selection.line1.trim()) return t('Delivery address line 1 is required.')
   for (const def of fields) {
     if (!def.enabled || !def.required) continue
@@ -79,8 +99,24 @@ export function selectionFromOrderAddress(
     label: address.label,
     line1: address.line1,
     line2: address.line2,
+    location: normalizeLocation(address.location),
     attributes,
   }
+}
+
+function OrderAddressLocationLine({
+  location,
+  className,
+}: {
+  location: AddressLocation | null | undefined
+  className?: string
+}) {
+  const { language } = useLanguage()
+  const text = formatLocation(location, language)
+  if (!text) return null
+  return (
+    <p className={cn('text-xs font-medium text-muted-foreground', className)}>{text}</p>
+  )
 }
 
 /** Read-only renderer for an order's frozen delivery address snapshot. */
@@ -97,6 +133,7 @@ export function OrderAddressSnapshot({ address }: { address: OrderAddress }) {
       </div>
       <p className="text-sm font-medium leading-relaxed">{address.line1}</p>
       {address.line2 && <p className="mt-0.5 text-sm text-muted-foreground">{address.line2}</p>}
+      <OrderAddressLocationLine location={address.location} />
       {address.attributes.length > 0 && (
         <dl className="mt-3 grid gap-x-4 gap-y-1.5 border-t border-border/70 pt-2.5 text-xs sm:grid-cols-2">
           {address.attributes.map((attr) => (
@@ -125,6 +162,13 @@ export function OrderAddressPicker({
   const savedAddresses = customer?.addresses ?? []
   const activeFields = fields.filter((field) => field.enabled)
   const hasSaved = savedAddresses.length > 0
+  const selectedSavedId = value.mode === 'saved' ? value.addressId : ''
+  const selectedCountry =
+    value.mode === 'new'
+      ? value.location.countryCode
+      : savedAddresses.find((a) => a.id === selectedSavedId)?.location?.countryCode ?? ''
+  const { countriesQuery, packQuery } = useCountryData(selectedCountry)
+  const countries = countriesQuery.data ?? []
 
   function pickSavedMode() {
     const current = value.mode === 'saved' ? value.addressId : ''
@@ -154,7 +198,11 @@ export function OrderAddressPicker({
               onClick={() => {
                 if (mode.key === 'none') onChange({ mode: 'none' })
                 else if (mode.key === 'saved') pickSavedMode()
-                else onChange(emptyNewAddressSelection())
+                else {
+                  const preferredCountry =
+                    countries.find((entry) => entry.code === 'EG')?.code ?? countries[0]?.code ?? ''
+                  onChange(emptyNewAddressSelection(preferredCountry))
+                }
               }}
               className={cn(
                 'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors',
@@ -231,6 +279,7 @@ export function OrderAddressPicker({
                   {address.line2 && (
                     <p className="mt-0.5 text-xs text-muted-foreground">{address.line2}</p>
                   )}
+                  <OrderAddressLocationLine location={address.location} className="mt-1" />
                   {attrs.length > 0 && (
                     <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
                       {attrs.map((entry) => `${entry.name}: ${entry.value}`).join(' · ')}
@@ -244,6 +293,18 @@ export function OrderAddressPicker({
 
       {value.mode === 'new' && (
         <div className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5 sm:p-4">
+          <div>
+            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+              {t('Location')}
+            </p>
+            <AddressLocationFields
+              value={value.location}
+              onChange={(location) => onChange({ ...value, location })}
+              idPrefix="order-address-location"
+              countries={countries}
+              pack={packQuery.data}
+            />
+          </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label={t('Label')} htmlFor="order-address-label" hint={t('Optional — e.g. Home, Shop, Warehouse.')}>
               <Input

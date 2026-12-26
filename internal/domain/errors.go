@@ -42,6 +42,10 @@ var (
 
 	// ErrInvalidSettings is returned for invalid business settings.
 	ErrInvalidSettings = errors.New("invalid settings")
+
+	// ErrInvalidCountryPack is returned for malformed or unsupported imported
+	// country address-data packs.
+	ErrInvalidCountryPack = errors.New("invalid country pack")
 )
 
 // UserError is a wire-encoded error carrying a stable code and English message.
@@ -73,6 +77,7 @@ var errorCodes = []struct {
 	{ErrInvalidTransition, "INVALID_TRANSITION"},
 	{ErrOrderLocked, "ORDER_LOCKED"},
 	{ErrInvalidSettings, "INVALID_SETTINGS"},
+	{ErrInvalidCountryPack, "INVALID_COUNTRY_PACK"},
 }
 
 func codeForError(err error) string {

@@ -2,7 +2,8 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../lib/api'
-import type { Customer, Order, Product } from '../../lib/types'
+import { emptyLocation } from '../../lib/address'
+import type { CountryPack, CountrySummary, Customer, Order, Product } from '../../lib/types'
 import { renderWithProviders } from '../../test/utils'
 import { OrderDetailDialog } from './OrderDetailDialog'
 
@@ -18,6 +19,8 @@ vi.mock('../../lib/api', () => ({
     listCustomers: vi.fn(),
     listAddressFields: vi.fn(),
     listProducts: vi.fn(),
+    listCountries: vi.fn(),
+    getCountryPack: vi.fn(),
   },
 }))
 
@@ -35,6 +38,36 @@ const customer: Customer = {
   addresses: [],
   createdAt: '',
   updatedAt: '',
+}
+
+const egypt: CountrySummary = {
+  code: 'EG',
+  names: { en: 'Egypt', ar: 'مصر' },
+  version: '1',
+  builtin: true,
+  source: '',
+  attribution: '',
+  regions: 1,
+  cities: 1,
+  areas: 0,
+  updatedAt: '',
+}
+
+const egyptPack: CountryPack = {
+  formatVersion: 1,
+  code: 'EG',
+  version: '1',
+  names: { en: 'Egypt', ar: 'مصر' },
+  labels: { admin1: { en: 'Governorate' }, admin2: { en: 'City' }, area: { en: 'Area' } },
+  source: '',
+  attribution: '',
+  regions: [
+    {
+      id: 'EG-C',
+      names: { en: 'Cairo', ar: 'القاهرة' },
+      cities: [{ id: 'EG-C-city', names: { en: 'Cairo', ar: 'القاهرة' }, areas: [] }],
+    },
+  ],
 }
 
 const simpleProduct: Product = {
@@ -90,6 +123,7 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
       label: 'Home',
       line1: '1 Home St',
       line2: '',
+      location: emptyLocation(),
       attributes: [],
     },
     createdAt: '2026-01-01T00:00:00Z',
@@ -103,6 +137,8 @@ beforeEach(() => {
   vi.mocked(mockedApi.listCustomers).mockResolvedValue([customer])
   vi.mocked(mockedApi.listAddressFields).mockResolvedValue([])
   vi.mocked(mockedApi.listProducts).mockResolvedValue([simpleProduct])
+  vi.mocked(mockedApi.listCountries).mockResolvedValue([egypt])
+  vi.mocked(mockedApi.getCountryPack).mockResolvedValue(egyptPack)
   vi.mocked(mockedApi.updateOrderItems).mockImplementation(async (_id, items) => {
     const base = makeOrder()
     const quantity = items[0]?.quantity ?? 0
@@ -242,6 +278,10 @@ describe('OrderDetailDialog address editing', () => {
     await screen.findByText('Editable Widget')
     await user.click(screen.getByRole('button', { name: /Add address/i }))
     await user.click(screen.getByRole('button', { name: /New address/i }))
+    await user.click(await screen.findByLabelText(/Governorate/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
+    await user.click(screen.getByLabelText(/City/))
+    await user.click(await screen.findByRole('option', { name: 'Cairo' }))
     await user.type(screen.getByLabelText(/Address line 1/), ' 5 New Rd ')
     await user.click(screen.getByRole('button', { name: /Save address/i }))
 
@@ -251,6 +291,21 @@ describe('OrderDetailDialog address editing', () => {
         label: '',
         line1: '5 New Rd',
         line2: '',
+        location: {
+          countryCode: 'EG',
+          countryName: 'Egypt',
+          countryNameAr: 'مصر',
+          governorateId: 'EG-C',
+          governorateName: 'Cairo',
+          governorateNameAr: 'القاهرة',
+          cityId: 'EG-C-city',
+          cityName: 'Cairo',
+          cityNameAr: 'القاهرة',
+          areaId: '',
+          areaName: '',
+          areaNameAr: '',
+          postalCode: '',
+        },
         attributes: {},
       })
     })

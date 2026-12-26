@@ -82,6 +82,7 @@ type OrderAddress struct {
 	Label      string
 	Line1      string
 	Line2      string
+	Location   AddressLocation
 	Attributes []OrderAddressAttribute
 }
 
@@ -92,6 +93,7 @@ type OrderAddressRequest struct {
 	Label      string
 	Line1      string
 	Line2      string
+	Location   AddressLocation
 	Attributes map[string]string
 }
 
@@ -176,6 +178,27 @@ type AddressFieldDefinition struct {
 	UpdatedAt time.Time
 }
 
+// AddressLocation is the built-in geographic part of an address. New
+// addresses select these values from an installed country pack; names are
+// snapshotted alongside the stable ids so historical addresses stay readable
+// when packs change. Legacy pre-geography addresses may carry free-text names
+// without ids.
+type AddressLocation struct {
+	CountryCode       string
+	CountryName       string
+	CountryNameAr     string
+	GovernorateID     string
+	GovernorateName   string
+	GovernorateNameAr string
+	CityID            string
+	CityName          string
+	CityNameAr        string
+	AreaID            string
+	AreaName          string
+	AreaNameAr        string
+	PostalCode        string
+}
+
 // CustomerAddress is one of a customer's delivery/billing addresses. Line1 is
 // the required address line; Line2 doubles as the landmark/extra line.
 // Attributes maps an AddressFieldDefinition ID to its stored value.
@@ -185,6 +208,7 @@ type CustomerAddress struct {
 	Label      string
 	Line1      string
 	Line2      string
+	Location   AddressLocation
 	IsDefault  bool
 	SortOrder  int
 	Attributes map[string]string

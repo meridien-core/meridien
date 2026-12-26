@@ -23,13 +23,19 @@ import { useDebouncedValue } from '../lib/hooks'
 import type {
   AddressFieldDefinition,
   AddressInput,
+  AddressLocation,
   Customer,
   CustomerType,
 } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
-import { formatUnknownError, t } from '../lib/i18n'
+import { formatUnknownError, t, useLanguage } from '../lib/i18n'
 import { formatDate, formatDateTime, formatMoney, initials, shortId } from '../lib/utils'
+import { emptyLocation, formatLocation, normalizeLocation } from '../lib/address'
 import { DynamicAddressField } from '../components/address/DynamicAddressField'
+import {
+  AddressLocationFields,
+  useCountryData,
+} from '../components/address/AddressLocationFields'
 import { OrderDetailDialog } from '../components/orders/OrderDetailDialog'
 import { EmptyState, ErrorState, Field, LoadingState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
 import { Badge } from '../components/ui/badge'
@@ -54,6 +60,7 @@ interface AddressDraft {
   label: string
   line1: string
   line2: string
+  location: AddressLocation
   isDefault: boolean
   attributes: Record<string, string>
 }
@@ -66,6 +73,7 @@ function newAddressDraft(isDefault: boolean): AddressDraft {
     label: '',
     line1: '',
     line2: '',
+    location: emptyLocation(),
     isDefault,
     attributes: {},
   }
@@ -79,6 +87,7 @@ function draftFromCustomer(customer: Customer | null): AddressDraft[] {
     label: address.label,
     line1: address.line1,
     line2: address.line2,
+    location: normalizeLocation(address.location),
     isDefault: address.isDefault,
     attributes: { ...address.attributes },
   }))
@@ -98,6 +107,7 @@ function AddressEditorCard({
   onRemove: () => void
 }) {
   const Icon = MapPin
+  const { countriesQuery, packQuery } = useCountryData(address.location?.countryCode ?? '')
   return (
     <div
       className={cn(
@@ -149,6 +159,19 @@ function AddressEditorCard({
         </Button>
       </div>
 
+      <div>
+        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+          {t('Location')}
+        </p>
+        <AddressLocationFields
+          value={address.location}
+          onChange={(location) => onChange({ location })}
+          idPrefix={`${address.key}-location`}
+          countries={countriesQuery.data ?? []}
+          pack={packQuery.data}
+          existing={Boolean(address.id)}
+        />
+      </div>
       <Field label={t('Address line 1 *')} htmlFor={`${address.key}-line1`}>
         <Input
           id={`${address.key}-line1`}
@@ -226,6 +249,17 @@ function CustomerFormDialog({
         throw new Error(t('Every address needs an address line 1, or remove the empty address.'))
       }
       for (const address of addresses) {
+        if (!address.id && !address.location.countryCode) {
+          throw new Error(t('Every new address needs a country, governorate / region and city.'))
+        }
+        if (address.location.countryCode && !address.location.governorateId) {
+          throw new Error(t('Every new address needs a country, governorate / region and city.'))
+        }
+        if (address.location.countryCode && !address.location.cityId) {
+          throw new Error(t('Every new address needs a country, governorate / region and city.'))
+        }
+      }
+      for (const address of addresses) {
         for (const def of activeFields) {
           if (!def.required) continue
           const value = (address.attributes[def.id] ?? '').trim()
@@ -243,6 +277,7 @@ function CustomerFormDialog({
         label: address.label.trim(),
         line1: address.line1.trim(),
         line2: address.line2.trim(),
+        location: address.location,
         isDefault: address.isDefault,
         attributes: address.attributes,
       }))
@@ -495,6 +530,8 @@ function AddressDisplay({
   address: Customer['addresses'][number]
   fields: AddressFieldDefinition[]
 }) {
+  const { language } = useLanguage()
+  const locationText = formatLocation(address.location, language)
   const attributeRows = fields
     .map((def) => ({ def, value: formatAttributeValue(def, address.attributes[def.id] ?? '') }))
     .filter((row) => row.value)
@@ -517,6 +554,9 @@ function AddressDisplay({
       </div>
       <p className="text-sm font-medium leading-relaxed">{address.line1}</p>
       {address.line2 && <p className="mt-0.5 text-sm text-muted-foreground">{address.line2}</p>}
+      {locationText && (
+        <p className="mt-1 text-xs font-medium text-muted-foreground">{locationText}</p>
+      )}
       {attributeRows.length > 0 && (
         <dl className="mt-3 grid gap-x-4 gap-y-1.5 border-t border-border/70 pt-2.5 text-xs sm:grid-cols-2">
           {attributeRows.map(({ def, value }) => (

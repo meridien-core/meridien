@@ -353,6 +353,30 @@ func (a *App) UpdateOrderStatus(id, status string) (dto.OrderDTO, error) {
 	return dto.OrderFromDomain(*order), nil
 }
 
+// UpdateOrdersStatus applies one lifecycle action to several orders and
+// returns per-order skip reasons for selections that were not eligible.
+func (a *App) UpdateOrdersStatus(ids []string, status string) (dto.UpdateOrdersStatusResultDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.UpdateOrdersStatusResultDTO{}, domain.Encode(err)
+	}
+	updated, skipped, err := a.erp.UpdateOrdersStatus(ctx, ids, domain.OrderStatus(status))
+	if err != nil {
+		return dto.UpdateOrdersStatusResultDTO{}, domain.Encode(err)
+	}
+	result := dto.UpdateOrdersStatusResultDTO{
+		Updated: dto.OrdersFromDomain(updated),
+		Skipped: make([]dto.SkippedOrderStatusDTO, 0, len(skipped)),
+	}
+	for _, item := range skipped {
+		result.Skipped = append(result.Skipped, dto.SkippedOrderStatusDTO{
+			OrderID: item.OrderID,
+			Reason:  item.Reason,
+		})
+	}
+	return result, nil
+}
+
 func (a *App) UpdateOrderCustomer(id, customerID string) (dto.OrderDTO, error) {
 	ctx, err := a.requireCtx()
 	if err != nil {
@@ -896,7 +920,6 @@ func (a *App) ShipOrder(orderID string, input dto.ShipOrderInput) (dto.OrderDTO,
 		OrderID:      order.ID,
 		ProviderCode: dest.ProviderCode,
 		ProviderName: dest.ProviderName,
-		Status:       "created",
 		RegionID:     dest.RegionID,
 		RegionName:   dest.RegionName,
 		RegionNameAr: dest.RegionNameAr,

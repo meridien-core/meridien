@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   flexRender,
   getCoreRowModel,
@@ -14,7 +14,9 @@ import {
   ChevronLeft,
   ChevronRight,
   Eye,
+  Loader2,
   MapPin,
+  MoreHorizontal,
   Plus,
   RefreshCw,
   Search,
@@ -23,19 +25,85 @@ import {
 import { useMemo, useState } from 'react'
 import { OrderDetailDialog } from '../components/orders/OrderDetailDialog'
 import { EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
+import { useToast } from '../components/ui/toast'
 import { api } from '../lib/api'
+import { invalidateOrderData } from '../lib/invalidate'
 import { useDebouncedValue } from '../lib/hooks'
-import type { Order, PageKey } from '../lib/types'
+import type { Order, OrderStatus, PageKey, UpdateOrdersStatusResult } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { formatUnknownError, t } from '../lib/i18n'
 import { cn, formatDateTime, formatMoney, shortId } from '../lib/utils'
 
 const PAGE_SIZE = 10
+
+const STATUS_OPTIONS: Array<{ value: OrderStatus; label: string }> = [
+  { value: 'pending', label: 'Pending' },
+  { value: 'processing', label: 'Processing' },
+  { value: 'shipped', label: 'Shipped' },
+  { value: 'delivered', label: 'Delivered' },
+  { value: 'completed', label: 'Completed' },
+  { value: 'cancelled', label: 'Cancelled' },
+  { value: 'returned', label: 'Returned' },
+]
+
+interface OrderAction {
+  status: OrderStatus
+  label: string
+  destructive?: boolean
+}
+
+function actionsForStatus(status: OrderStatus): OrderAction[] {
+  switch (status) {
+    case 'pending':
+      return [
+        { status: 'processing', label: 'Start processing' },
+        { status: 'completed', label: 'Complete order' },
+        { status: 'cancelled', label: 'Cancel order', destructive: true },
+      ]
+    case 'processing':
+      return [
+        { status: 'completed', label: 'Complete order' },
+        { status: 'cancelled', label: 'Cancel order', destructive: true },
+      ]
+    case 'shipped':
+      return [
+        { status: 'delivered', label: 'Mark delivered' },
+        { status: 'returned', label: 'Mark returned', destructive: true },
+      ]
+    case 'delivered':
+      return [
+        { status: 'completed', label: 'Complete order' },
+        { status: 'returned', label: 'Mark returned', destructive: true },
+      ]
+    case 'completed':
+      return [{ status: 'returned', label: 'Mark returned', destructive: true }]
+    default:
+      return []
+  }
+}
+
+const BULK_ACTIONS: OrderAction[] = [
+  { status: 'processing', label: 'Start processing' },
+  { status: 'completed', label: 'Complete order' },
+  { status: 'delivered', label: 'Mark delivered' },
+  { status: 'cancelled', label: 'Cancel order', destructive: true },
+  { status: 'returned', label: 'Mark returned', destructive: true },
+]
 
 function SortButton({
   label,
@@ -71,6 +139,8 @@ function SortButton({
 
 export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey) => void }) {
   const { data: settings } = useSettingsQuery()
+  const { toast } = useToast()
+  const queryClient = useQueryClient()
   const currency = settings?.currency ?? 'EGP'
 
   const [search, setSearch] = useState('')
@@ -79,6 +149,11 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
   const [page, setPage] = useState(0)
   const [sorting, setSorting] = useState<SortingState>([{ id: 'createdAt', desc: true }])
   const [detailId, setDetailId] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [pendingConfirm, setPendingConfirm] = useState<{
+    ids: string[]
+    status: 'cancelled' | 'returned'
+  } | null>(null)
 
   const ordersQuery = useQuery({
     queryKey: ['orders', { query: debouncedSearch, status: statusFilter, page }],
@@ -92,8 +167,120 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
     placeholderData: keepPreviousData,
   })
 
+  const statusMutation = useMutation({
+    mutationFn: ({ ids, status }: { ids: string[]; status: OrderStatus }) =>
+      api.updateOrdersStatus(ids, status),
+    onSuccess: (result: UpdateOrdersStatusResult, variables) => {
+      invalidateOrderData(queryClient)
+      void queryClient.invalidateQueries({ queryKey: ['orders'] })
+      void queryClient.invalidateQueries({ queryKey: ['shipping-orders'] })
+      setSelectedIds((current) => {
+        const next = new Set(current)
+        for (const updated of result.updated) next.delete(updated.id)
+        return next
+      })
+      const updatedCount = result.updated.length
+      const skippedCount = result.skipped.length
+      const actionLabel =
+        BULK_ACTIONS.find((action) => action.status === variables.status)?.label ??
+        variables.status
+      const skippedDetails = result.skipped
+        .map(
+          (item) =>
+            `#${shortId(item.orderId)}: ${formatUnknownError(new Error(item.reason))}`,
+        )
+        .join(' · ')
+      const updatedText =
+        updatedCount === 1
+          ? t('1 order updated')
+          : t('{count} orders updated', { count: updatedCount })
+      const skippedText =
+        skippedCount === 1
+          ? t('1 order skipped')
+          : t('{count} orders skipped', { count: skippedCount })
+      let title = t(updatedText)
+      if (updatedCount > 0 && skippedCount > 0) {
+        title = `${t(updatedText)} · ${t(skippedText)}`
+      } else if (updatedCount === 0 && skippedCount > 0) {
+        title = t(skippedText)
+      }
+      toast({
+        title,
+        description:
+          skippedDetails || t('{action} was applied to the selected orders.', { action: t(actionLabel) }),
+        variant: updatedCount === 0 && skippedCount > 0 ? 'error' : 'success',
+      })
+      setPendingConfirm(null)
+    },
+    onError: (error) => {
+      toast({
+        title: t('Could not update orders'),
+        description: formatUnknownError(error),
+        variant: 'error',
+      })
+    },
+  })
+
+  function runStatus(ids: string[], status: OrderStatus) {
+    if (ids.length === 0) return
+    if (status === 'cancelled' || status === 'returned') {
+      setPendingConfirm({ ids, status })
+      return
+    }
+    statusMutation.mutate({ ids, status })
+  }
+
+  const orders = ordersQuery.data?.orders ?? []
+  const total = ordersQuery.data?.total ?? 0
+  const isFiltered = search.trim() !== '' || statusFilter !== 'all'
+  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
+  const rangeStart = total === 0 ? 0 : page * PAGE_SIZE + 1
+  const rangeEnd = Math.min(total, (page + 1) * PAGE_SIZE)
+  const allPageSelected = orders.length > 0 && orders.every((order) => selectedIds.has(order.id))
+
+  function toggleSelected(id: string, checked: boolean) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  function togglePageSelection(checked: boolean) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      for (const order of orders) {
+        if (checked) next.add(order.id)
+        else next.delete(order.id)
+      }
+      return next
+    })
+  }
+
   const columns = useMemo<ColumnDef<Order>[]>(
     () => [
+      {
+        id: 'select',
+        header: () => (
+          <input
+            type="checkbox"
+            aria-label={t('Select all orders on this page')}
+            checked={allPageSelected}
+            onChange={(event) => togglePageSelection(event.target.checked)}
+            className="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+          />
+        ),
+        cell: ({ row }) => (
+          <input
+            type="checkbox"
+            aria-label={t('Select order {id}', { id: shortId(row.original.id) })}
+            checked={selectedIds.has(row.original.id)}
+            onChange={(event) => toggleSelected(row.original.id, event.target.checked)}
+            className="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+          />
+        ),
+      },
       {
         accessorKey: 'id',
         header: ({ column }) => (
@@ -181,6 +368,16 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
         cell: ({ row }) => (
           <div className="text-end text-sm font-medium">
             {formatMoney(row.original.totalCents, currency)}
+            {row.original.status === 'completed' && row.original.shipment && (
+              <p className="mt-0.5 text-[11px] font-normal text-muted-foreground">
+                {t('Net {amount}', {
+                  amount: formatMoney(
+                    row.original.totalCents - row.original.shipment.costCents,
+                    currency,
+                  ),
+                })}
+              </p>
+            )}
           </div>
         ),
       },
@@ -198,30 +395,58 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
       {
         id: 'actions',
         header: () => <div className="text-end">{t('Actions')}</div>,
-        cell: ({ row }) => (
-          <div className="flex justify-end">
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => setDetailId(row.original.id)}
-              aria-label={t('View order {id}', { id: shortId(row.original.id) })}
-            >
-              <Eye className="h-3.5 w-3.5" />
-              {t('View')}
-            </Button>
-          </div>
-        ),
+        cell: ({ row }) => {
+          const actions = actionsForStatus(row.original.status)
+          return (
+            <div className="flex items-center justify-end gap-1">
+              <Button
+                variant="ghost"
+                size="sm"
+                onClick={() => setDetailId(row.original.id)}
+                aria-label={t('View order {id}', { id: shortId(row.original.id) })}
+              >
+                <Eye className="h-3.5 w-3.5" />
+                {t('View')}
+              </Button>
+              {actions.length > 0 && (
+                <details className="relative">
+                  <summary
+                    aria-label={t('Order actions for {id}', { id: shortId(row.original.id) })}
+                    className="inline-flex h-9 cursor-pointer list-none items-center justify-center rounded-full border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-accent [&::-webkit-details-marker]:hidden"
+                  >
+                    <MoreHorizontal className="h-4 w-4" />
+                  </summary>
+                  <div className="absolute end-0 z-30 mt-1 min-w-[170px] rounded-[12px] border border-border bg-popover p-1 shadow-[var(--shadow)]">
+                    {actions.map((action) => (
+                      <button
+                        key={action.status}
+                        type="button"
+                        disabled={statusMutation.isPending}
+                        onClick={(event) => {
+                          const details = event.currentTarget.closest('details')
+                          if (details) details.removeAttribute('open')
+                          runStatus([row.original.id], action.status)
+                        }}
+                        className={cn(
+                          'flex w-full items-center rounded-lg px-3 py-2 text-start text-sm transition-colors hover:bg-accent disabled:opacity-40',
+                          action.destructive && 'text-destructive hover:bg-destructive/10',
+                        )}
+                      >
+                        {t(action.label)}
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
+            </div>
+          )
+        },
       },
     ],
-    [currency],
+    // Selection, mutation and currency drive the rendered cells.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [currency, selectedIds, allPageSelected, orders, statusMutation.isPending],
   )
-
-  const orders = ordersQuery.data?.orders ?? []
-  const total = ordersQuery.data?.total ?? 0
-  const isFiltered = search.trim() !== '' || statusFilter !== 'all'
-  const pageCount = Math.max(1, Math.ceil(total / PAGE_SIZE))
-  const rangeStart = total === 0 ? 0 : page * PAGE_SIZE + 1
-  const rangeEnd = Math.min(total, (page + 1) * PAGE_SIZE)
 
   const table = useReactTable({
     data: orders,
@@ -272,9 +497,11 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
               </SelectTrigger>
               <SelectContent>
                 <SelectItem value="all">{t('All statuses')}</SelectItem>
-                <SelectItem value="pending">{t('Pending')}</SelectItem>
-                <SelectItem value="completed">{t('Completed')}</SelectItem>
-                <SelectItem value="cancelled">{t('Cancelled')}</SelectItem>
+                {STATUS_OPTIONS.map((option) => (
+                  <SelectItem key={option.value} value={option.value}>
+                    {t(option.label)}
+                  </SelectItem>
+                ))}
               </SelectContent>
             </Select>
             {isFiltered && (
@@ -301,6 +528,45 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
             <RefreshCw className={cn('h-4 w-4', ordersQuery.isFetching && 'animate-spin')} />
           </Button>
         </div>
+
+        {selectedIds.size > 0 && (
+          <div className="flex flex-col gap-3 border-b border-border bg-primary/[0.04] px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+            <p className="text-sm font-medium">
+              {selectedIds.size === 1
+                ? t('1 order selected')
+                : t('{count} orders selected', { count: selectedIds.size })}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              {BULK_ACTIONS.map((action) => (
+                <Button
+                  key={action.status}
+                  type="button"
+                  variant={action.destructive ? 'outline' : 'secondary'}
+                  size="sm"
+                  disabled={statusMutation.isPending}
+                  className={cn(
+                    action.destructive &&
+                      'text-destructive hover:bg-destructive/10 hover:text-destructive',
+                  )}
+                  onClick={() => runStatus(Array.from(selectedIds), action.status)}
+                >
+                  {statusMutation.isPending && statusMutation.variables?.status === action.status && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  {t(action.label)}
+                </Button>
+              ))}
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                onClick={() => setSelectedIds(new Set())}
+              >
+                {t('Clear selection')}
+              </Button>
+            </div>
+          </div>
+        )}
 
         {ordersQuery.isLoading ? (
           <div className="space-y-3 p-5">
@@ -344,32 +610,34 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
           />
         ) : (
           <>
-            <Table>
-              <TableHeader>
-                {table.getHeaderGroups().map((headerGroup) => (
-                  <TableRow key={headerGroup.id} className="hover:bg-transparent">
-                    {headerGroup.headers.map((header) => (
-                      <TableHead key={header.id}>
-                        {header.isPlaceholder
-                          ? null
-                          : flexRender(header.column.columnDef.header, header.getContext())}
-                      </TableHead>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableHeader>
-              <TableBody>
-                {table.getRowModel().rows.map((row) => (
-                  <TableRow key={row.id}>
-                    {row.getVisibleCells().map((cell) => (
-                      <TableCell key={cell.id}>
-                        {flexRender(cell.column.columnDef.cell, cell.getContext())}
-                      </TableCell>
-                    ))}
-                  </TableRow>
-                ))}
-              </TableBody>
-            </Table>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  {table.getHeaderGroups().map((headerGroup) => (
+                    <TableRow key={headerGroup.id} className="hover:bg-transparent">
+                      {headerGroup.headers.map((header) => (
+                        <TableHead key={header.id}>
+                          {header.isPlaceholder
+                            ? null
+                            : flexRender(header.column.columnDef.header, header.getContext())}
+                        </TableHead>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableHeader>
+                <TableBody>
+                  {table.getRowModel().rows.map((row) => (
+                    <TableRow key={row.id}>
+                      {row.getVisibleCells().map((cell) => (
+                        <TableCell key={cell.id}>
+                          {flexRender(cell.column.columnDef.cell, cell.getContext())}
+                        </TableCell>
+                      ))}
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
             <div className="flex flex-col items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground sm:flex-row">
               <span>
                 {total === 1
@@ -403,6 +671,50 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
           </>
         )}
       </Card>
+
+      <AlertDialog
+        open={pendingConfirm !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingConfirm(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {pendingConfirm?.status === 'returned'
+                ? t('Mark selected orders as returned?')
+                : t('Cancel selected orders?')}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {pendingConfirm?.status === 'returned'
+                ? t('Item quantities will be returned to stock. Orders that cannot be returned will be skipped and reported.')
+                : t('Item quantities will be returned to stock. Orders that cannot be cancelled will be skipped and reported.')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={statusMutation.isPending}>
+              {t('Keep order')}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              variant="destructive"
+              disabled={statusMutation.isPending}
+              onClick={(event) => {
+                event.preventDefault()
+                if (!pendingConfirm) return
+                statusMutation.mutate({
+                  ids: pendingConfirm.ids,
+                  status: pendingConfirm.status,
+                })
+              }}
+            >
+              {statusMutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
+              {pendingConfirm?.status === 'returned'
+                ? t('Yes, mark returned & restock')
+                : t('Yes, cancel & restock')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {detailId && (
         <OrderDetailDialog

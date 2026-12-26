@@ -257,7 +257,10 @@ func TestShippingFlowEndToEnd(t *testing.T) {
 		t.Fatalf("unexpected free order: %+v, %v", free, err)
 	}
 
-	shipped, err := app.ShipOrder(fixed.ID, dto.ShipOrderInput{
+	if _, err := app.UpdateOrderStatus(fixed.ID, "processing"); err != nil {
+		t.Fatalf("start processing: %v", err)
+	}
+	resolved, err := app.ShipOrder(fixed.ID, dto.ShipOrderInput{
 		ProviderCode: "bosta",
 		RegionID:     region.ID,
 		ZoneID:       zone.ID,
@@ -272,17 +275,24 @@ func TestShippingFlowEndToEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ShipOrder: %v", err)
 	}
-	if shipped.Shipment == nil || shipped.Shipment.ProviderCode != "bosta" ||
-		shipped.Shipment.RegionID != region.ID || shipped.Shipment.ZoneID != zone.ID ||
-		shipped.Shipment.ZoneName != zone.NameEn || shipped.Shipment.AreaID != areaID ||
-		shipped.Shipment.AreaName != areaName || shipped.Shipment.AreaNameAr != areaNameAr ||
-		shipped.Shipment.CostCents != 4200 ||
-		shipped.Shipment.Address.Line1 != "7 Confirmed Street" ||
-		shipped.Shipment.Status != "created" {
-		t.Fatalf("unexpected shipment: %+v", shipped.Shipment)
+	if resolved.Status != "processing" {
+		t.Fatalf("resolving shipping should keep the order processing: %+v", resolved)
 	}
-	if shipped.DeliveryFeeCents != 1500 || shipped.TotalCents != 11500 || shipped.ShippingMethod != "fixed" {
-		t.Fatalf("shipping the order must not change customer-facing fee: %+v", shipped)
+	if resolved.Shipment == nil || resolved.Shipment.ProviderCode != "bosta" ||
+		resolved.Shipment.RegionID != region.ID || resolved.Shipment.ZoneID != zone.ID ||
+		resolved.Shipment.ZoneName != zone.NameEn || resolved.Shipment.AreaID != areaID ||
+		resolved.Shipment.AreaName != areaName || resolved.Shipment.AreaNameAr != areaNameAr ||
+		resolved.Shipment.CostCents != 4200 ||
+		resolved.Shipment.Address.Line1 != "7 Confirmed Street" ||
+		resolved.Shipment.ResolvedAt == "" {
+		t.Fatalf("unexpected resolved shipment: %+v", resolved.Shipment)
+	}
+	if resolved.DeliveryFeeCents != 1500 || resolved.TotalCents != 11500 || resolved.ShippingMethod != "fixed" {
+		t.Fatalf("resolving shipping must not change customer-facing fee: %+v", resolved)
+	}
+	shipped, err := app.UpdateOrderStatus(fixed.ID, "shipped")
+	if err != nil || shipped.Status != "shipped" {
+		t.Fatalf("mark shipped: %+v, %v", shipped, err)
 	}
 
 	reloaded, err := app.GetOrder(fixed.ID)

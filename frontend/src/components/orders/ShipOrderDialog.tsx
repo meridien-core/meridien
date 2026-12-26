@@ -190,8 +190,8 @@ export function ShipOrderDialog({
     onSuccess: (updated) => {
       setLocalError('')
       toast({
-        title: t('Shipment saved'),
-        description: t('Order #{id} is assigned to {provider}.', {
+        title: t('Shipping resolved'),
+        description: t('Order #{id} is assigned to {provider} and ready to ship.', {
           id: order.id.slice(0, 8),
           provider: updated.shipment?.providerName || updated.shippingProviderName || '',
         }),
@@ -209,7 +209,7 @@ export function ShipOrderDialog({
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
             <Truck className="h-5 w-5 text-primary" />
-            {t('Ship order')}
+            {t('Resolve shipping')}
           </DialogTitle>
           <DialogDescription>
             {t('Resolve the customer address against the order address, then choose the carrier destination that will be frozen on the shipment.')}
@@ -380,7 +380,7 @@ export function ShipOrderDialog({
             disabled={mutation.isPending || choices.length === 0 || providers.length === 0}
           >
             {mutation.isPending && <Loader2 className="h-4 w-4 animate-spin" />}
-            {t('Save shipment')}
+            {t('Mark shipping resolved')}
           </Button>
         </DialogFooter>
       </DialogContent>

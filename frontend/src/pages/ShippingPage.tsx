@@ -1,19 +1,20 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query'
-import { Filter, MapPin, RefreshCw, Truck } from 'lucide-react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { CheckCircle2, Filter, Loader2, MapPin, RefreshCw, Truck } from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ShipOrderDialog } from '../components/orders/ShipOrderDialog'
 import { EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
+import { useToast } from '../components/ui/toast'
 import { api } from '../lib/api'
+import { invalidateOrderData } from '../lib/invalidate'
 import { formatUnknownError, t, useLanguage } from '../lib/i18n'
 import type { AddressFieldDefinition, Customer, Order } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { cn, formatDateTime, formatMoney, shortId } from '../lib/utils'
-import { invalidateOrderData } from '../lib/invalidate'
 
-type ShippingFilter = 'needs' | 'shipped' | 'all'
+type ShippingFilter = 'needs' | 'ready' | 'shipped' | 'all'
 
 function ShippingOrderDialog({
   orderId,
@@ -58,44 +59,125 @@ function ShippingOrderDialog({
 
 export default function ShippingPage() {
   const queryClient = useQueryClient()
+  const { toast } = useToast()
   const { language } = useLanguage()
   const { data: settings } = useSettingsQuery()
   const currency = settings?.currency ?? 'EGP'
   const [filter, setFilter] = useState<ShippingFilter>('needs')
   const [shipOrderId, setShipOrderId] = useState<string | null>(null)
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
 
-  const ordersQuery = useQuery({
-    queryKey: ['shipping-orders'],
-    queryFn: () => api.listOrders('', 'pending', 100, 0),
+  const processingQuery = useQuery({
+    queryKey: ['shipping-orders', 'processing'],
+    queryFn: () => api.listOrders('', 'processing', 100, 0),
+  })
+  const shippedQuery = useQuery({
+    queryKey: ['shipping-orders', 'shipped'],
+    queryFn: () => api.listOrders('', 'shipped', 100, 0),
   })
 
-  const allPending = ordersQuery.data?.orders ?? []
-  const eligible = useMemo(
-    () => allPending.filter((order) => order.deliveryAddress !== null),
-    [allPending],
+  const processingOrders = useMemo(
+    () => processingQuery.data?.orders ?? [],
+    [processingQuery.data],
+  )
+  const shippedOrders = useMemo(() => shippedQuery.data?.orders ?? [], [shippedQuery.data])
+  const isResolved = (order: Order) =>
+    Boolean(order.shipment && order.shipment.resolvedAt !== '')
+  const needs = useMemo(
+    () => processingOrders.filter((order) => !isResolved(order)),
+    [processingOrders],
+  )
+  const ready = useMemo(
+    () => processingOrders.filter((order) => isResolved(order)),
+    [processingOrders],
   )
   const counts = useMemo(
     () => ({
-      needs: eligible.filter((order) => !order.shipment).length,
-      shipped: eligible.filter((order) => !!order.shipment).length,
-      all: eligible.length,
+      needs: needs.length,
+      ready: ready.length,
+      shipped: shippedOrders.length,
+      all: processingOrders.length + shippedOrders.length,
     }),
-    [eligible],
+    [needs.length, ready.length, shippedOrders.length, processingOrders.length],
   )
   const orders = useMemo(() => {
-    if (filter === 'needs') return eligible.filter((order) => !order.shipment)
-    if (filter === 'shipped') return eligible.filter((order) => !!order.shipment)
-    return eligible
-  }, [eligible, filter])
+    if (filter === 'needs') return needs
+    if (filter === 'ready') return ready
+    if (filter === 'shipped') return shippedOrders
+    return [...processingOrders, ...shippedOrders]
+  }, [filter, needs, ready, shippedOrders, processingOrders])
+
+  const selectableIds = useMemo(
+    () =>
+      orders
+        .filter((order) => order.status === 'processing' && isResolved(order))
+        .map((order) => order.id),
+    [orders],
+  )
+  const allSelectableSelected =
+    selectableIds.length > 0 && selectableIds.every((id) => selectedIds.has(id))
+  const isLoading = processingQuery.isLoading || shippedQuery.isLoading
+  const isError = processingQuery.isError || shippedQuery.isError
+  const error = processingQuery.error ?? shippedQuery.error
+  const isFetching = processingQuery.isFetching || shippedQuery.isFetching
 
   const filters: Array<{ key: ShippingFilter; label: string; count: number }> = [
-    { key: 'needs', label: t('Needs shipping'), count: counts.needs },
+    { key: 'needs', label: t('Needs resolution'), count: counts.needs },
+    { key: 'ready', label: t('Ready to ship'), count: counts.ready },
     { key: 'shipped', label: t('Shipped'), count: counts.shipped },
-    { key: 'all', label: t('All with address'), count: counts.all },
+    { key: 'all', label: t('All'), count: counts.all },
   ]
 
+  const mutation = useMutation({
+    mutationFn: (ids: string[]) => api.updateOrdersStatus(ids, 'shipped'),
+    onSuccess: (result) => {
+      invalidateOrderData(queryClient)
+      void queryClient.invalidateQueries({ queryKey: ['shipping-orders'] })
+      setSelectedIds((current) => {
+        const next = new Set(current)
+        for (const order of result.updated) next.delete(order.id)
+        return next
+      })
+      const updatedCount = result.updated.length
+      const skippedCount = result.skipped.length
+      const updatedText =
+        updatedCount === 1
+          ? t('1 order marked as shipped')
+          : t('{count} orders marked as shipped', { count: updatedCount })
+      const skippedText =
+        skippedCount === 1
+          ? t('1 order skipped')
+          : t('{count} orders skipped', { count: skippedCount })
+      const skippedDetails = result.skipped
+        .map(
+          (item) =>
+            `#${shortId(item.orderId)}: ${formatUnknownError(new Error(item.reason))}`,
+        )
+        .join(' · ')
+      let title = updatedText
+      if (updatedCount > 0 && skippedCount > 0) {
+        title = `${updatedText} · ${skippedText}`
+      } else if (updatedCount === 0 && skippedCount > 0) {
+        title = skippedText
+      }
+      toast({
+        title,
+        description: skippedDetails,
+        variant: updatedCount === 0 && skippedCount > 0 ? 'error' : 'success',
+      })
+    },
+    onError: (error) => {
+      toast({
+        title: t('Could not mark orders as shipped'),
+        description: formatUnknownError(error),
+        variant: 'error',
+      })
+    },
+  })
+
   function refresh() {
-    void ordersQuery.refetch()
+    void processingQuery.refetch()
+    void shippedQuery.refetch()
   }
 
   function closeDialog() {
@@ -104,20 +186,47 @@ export default function ShippingPage() {
     void queryClient.invalidateQueries({ queryKey: ['shipping-orders'] })
   }
 
+  function toggleSelected(id: string, checked: boolean) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      if (checked) next.add(id)
+      else next.delete(id)
+      return next
+    })
+  }
+
+  function toggleAllVisible(checked: boolean) {
+    setSelectedIds((current) => {
+      const next = new Set(current)
+      for (const id of selectableIds) {
+        if (checked) next.add(id)
+        else next.delete(id)
+      }
+      return next
+    })
+  }
+
+  function emptyTitle() {
+    if (filter === 'shipped') return t('No shipped orders yet')
+    if (filter === 'ready') return t('No orders are ready to ship')
+    if (filter === 'needs') return t('No orders need shipping resolution')
+    return t('No orders in the shipping workflow')
+  }
+
   return (
     <div>
       <PageHeader
         title={t('Shipping')}
-        description={t('Prepare pending orders for carrier shipment. Resolve the delivery destination against the frozen local carrier dataset and save carrier cost separately from the customer-facing delivery fee.')}
+        description={t('Resolve delivery destinations for processing orders against the frozen local carrier dataset, then mark resolved orders as shipped. Carrier cost stays separate from the customer-facing delivery fee.')}
         actions={
           <Button
             variant="outline"
             size="icon"
             title={t('Refresh shipping queue')}
             aria-label={t('Refresh shipping queue')}
-            onClick={() => void ordersQuery.refetch()}
+            onClick={refresh}
           >
-            <RefreshCw className={cn('h-4 w-4', ordersQuery.isFetching && 'animate-spin')} />
+            <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
           </Button>
         }
       />
@@ -148,57 +257,95 @@ export default function ShippingPage() {
           </div>
         </div>
 
-        {ordersQuery.isLoading ? (
+        {selectedIds.size > 0 && (
+          <div className="flex flex-col gap-3 border-b border-border bg-primary/[0.04] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+            <p className="text-sm font-medium">
+              {selectedIds.size === 1
+                ? t('1 resolved order selected')
+                : t('{count} resolved orders selected', { count: selectedIds.size })}
+            </p>
+            <div className="flex flex-wrap items-center gap-2">
+              <Button
+                type="button"
+                size="sm"
+                disabled={mutation.isPending}
+                onClick={() => mutation.mutate(Array.from(selectedIds))}
+              >
+                {mutation.isPending ? (
+                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                ) : (
+                  <Truck className="h-3.5 w-3.5" />
+                )}
+                {t('Mark shipped')}
+              </Button>
+              <Button
+                type="button"
+                variant="ghost"
+                size="sm"
+                disabled={mutation.isPending}
+                onClick={() => setSelectedIds(new Set())}
+              >
+                {t('Clear selection')}
+              </Button>
+            </div>
+          </div>
+        )}
+
+        {isLoading ? (
           <div className="space-y-3 p-5">
             {Array.from({ length: 5 }).map((_, i) => (
               <Skeleton key={i} className="h-12 w-full" />
             ))}
           </div>
-        ) : ordersQuery.isError ? (
-          <ErrorState
-            message={formatUnknownError(ordersQuery.error)}
-            onRetry={refresh}
-          />
+        ) : isError ? (
+          <ErrorState message={formatUnknownError(error)} onRetry={refresh} />
         ) : orders.length === 0 ? (
           <EmptyState
             icon={Truck}
-            title={
-              filter === 'shipped'
-                ? t('No shipped orders yet')
-                : filter === 'needs'
-                  ? t('No orders need shipping')
-                  : t('No pending orders with a delivery address')
-            }
-            description={
-              filter === 'shipped'
-                ? t('Prepared shipments will appear here with their frozen carrier destination and cost.')
-                : t('Pending orders with a delivery address will appear here when they need carrier preparation.')
-            }
+            title={emptyTitle()}
+            description={t('Processing orders appear here. Resolve their carrier destination first, then mark the ready orders as shipped.')}
           />
         ) : (
-          <Table>
-            <TableHeader>
-              <TableRow className="hover:bg-transparent">
-                <TableHead>{t('Order')}</TableHead>
-                <TableHead>{t('Customer')}</TableHead>
-                <TableHead>{t('Delivery address')}</TableHead>
-                <TableHead className="text-end">{t('Customer delivery fee')}</TableHead>
-                <TableHead>{t('Carrier shipment')}</TableHead>
-                <TableHead className="text-end">{t('Actions')}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {orders.map((order) => (
-                <ShippingRow
-                  key={order.id}
-                  order={order}
-                  currency={currency}
-                  language={language}
-                  onShip={() => setShipOrderId(order.id)}
-                />
-              ))}
-            </TableBody>
-          </Table>
+          <div className="overflow-x-auto">
+            <Table>
+              <TableHeader>
+                <TableRow className="hover:bg-transparent">
+                  <TableHead>
+                    {selectableIds.length > 0 && (
+                      <input
+                        type="checkbox"
+                        aria-label={t('Select all resolved orders')}
+                        checked={allSelectableSelected}
+                        onChange={(event) => toggleAllVisible(event.target.checked)}
+                        className="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+                      />
+                    )}
+                  </TableHead>
+                  <TableHead>{t('Order')}</TableHead>
+                  <TableHead>{t('Customer')}</TableHead>
+                  <TableHead>{t('Delivery address')}</TableHead>
+                  <TableHead className="text-end">{t('Customer delivery fee')}</TableHead>
+                  <TableHead>{t('Carrier shipment')}</TableHead>
+                  <TableHead className="text-end">{t('Actions')}</TableHead>
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {orders.map((order) => (
+                  <ShippingRow
+                    key={order.id}
+                    order={order}
+                    currency={currency}
+                    language={language}
+                    selected={selectedIds.has(order.id)}
+                    onSelectedChange={(checked) => toggleSelected(order.id, checked)}
+                    onResolve={() => setShipOrderId(order.id)}
+                    onMarkShipped={() => mutation.mutate([order.id])}
+                    markingShipped={mutation.isPending && mutation.variables?.includes(order.id)}
+                  />
+                ))}
+              </TableBody>
+            </Table>
+          </div>
         )}
       </Card>
 
@@ -217,31 +364,48 @@ function ShippingRow({
   order,
   currency,
   language,
-  onShip,
+  selected,
+  onSelectedChange,
+  onResolve,
+  onMarkShipped,
+  markingShipped,
 }: {
   order: Order
   currency: string
   language: string
-  onShip: () => void
+  selected: boolean
+  onSelectedChange: (checked: boolean) => void
+  onResolve: () => void
+  onMarkShipped: () => void
+  markingShipped: boolean
 }) {
   const shipment = order.shipment
+  const isProcessing = order.status === 'processing'
+  const resolved = isProcessing && !!shipment && shipment.resolvedAt !== ''
+  const displayAddress =
+    shipment && (resolved || !isProcessing) ? shipment.address : order.deliveryAddress
   const location = shipment
     ? [
-        language === 'ar'
-          ? shipment.regionNameAr || shipment.regionName
-          : shipment.regionName,
-        language === 'ar'
-          ? shipment.zoneNameAr || shipment.zoneName
-          : shipment.zoneName,
-        language === 'ar'
-          ? shipment.areaNameAr || shipment.areaName
-          : shipment.areaName,
+        language === 'ar' ? shipment.regionNameAr || shipment.regionName : shipment.regionName,
+        language === 'ar' ? shipment.zoneNameAr || shipment.zoneName : shipment.zoneName,
+        language === 'ar' ? shipment.areaNameAr || shipment.areaName : shipment.areaName,
       ]
-          .filter(Boolean)
-          .join(' · ')
+        .filter(Boolean)
+        .join(' · ')
     : ''
   return (
     <TableRow>
+      <TableCell>
+        {resolved && (
+          <input
+            type="checkbox"
+            aria-label={t('Select order {id}', { id: shortId(order.id) })}
+            checked={selected}
+            onChange={(event) => onSelectedChange(event.target.checked)}
+            className="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+          />
+        )}
+      </TableCell>
       <TableCell>
         <p className="font-mono text-xs font-semibold">#{shortId(order.id)}</p>
         <p className="mt-0.5 text-[11px] text-muted-foreground">
@@ -252,20 +416,26 @@ function ShippingRow({
         </div>
       </TableCell>
       <TableCell>
-        <span className="text-sm font-medium">
-          {order.customerName || t('Walk-in')}
-        </span>
+        <span className="text-sm font-medium">{order.customerName || t('Walk-in')}</span>
       </TableCell>
       <TableCell>
         <div className="max-w-[260px]">
-          <p className="flex items-start gap-1.5 text-sm">
-            <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-            <span className="break-words">{order.deliveryAddress?.line1}</span>
-          </p>
-          {order.deliveryAddress?.line2 && (
-            <p className="ms-5 text-xs text-muted-foreground">
-              {order.deliveryAddress.line2}
-            </p>
+          {displayAddress ? (
+            <>
+              <p className="flex items-start gap-1.5 text-sm">
+                <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+                <span className="break-words">{displayAddress.line1}</span>
+              </p>
+              {displayAddress.line2 && (
+                <p className="ms-5 text-xs text-muted-foreground">
+                  {displayAddress.line2}
+                </p>
+              )}
+            </>
+          ) : (
+            <span className="text-xs font-medium text-destructive">
+              {t('No delivery address')}
+            </span>
           )}
         </div>
       </TableCell>
@@ -273,8 +443,8 @@ function ShippingRow({
         {formatMoney(order.deliveryFeeCents, currency)}
       </TableCell>
       <TableCell>
-        {shipment ? (
-          <div className="max-w-[220px] text-xs">
+        {shipment && (resolved || !isProcessing) ? (
+          <div className="max-w-[240px] text-xs">
             <p className="font-medium text-foreground">{shipment.providerName}</p>
             {location && <p className="mt-0.5 text-muted-foreground">{location}</p>}
             <p className="mt-0.5 text-muted-foreground">
@@ -282,16 +452,37 @@ function ShippingRow({
                 price: formatMoney(shipment.costCents, currency),
               })}
             </p>
+            <p className="mt-1 inline-flex items-center gap-1 font-medium text-success">
+              <CheckCircle2 className="h-3 w-3" />
+              {t('Shipping resolved')}
+            </p>
           </div>
-        ) : (
-          <span className="text-xs text-muted-foreground">{t('Not shipped')}</span>
-        )}
+        ) : isProcessing ? (
+          <span className="text-xs text-muted-foreground">
+            {t('Needs resolution')}
+          </span>
+        ) : null}
       </TableCell>
       <TableCell className="text-end">
-        <Button type="button" variant="outline" size="sm" onClick={onShip}>
-          <Truck className="h-3.5 w-3.5" />
-          {shipment ? t('Update shipment') : t('Prepare for shipping')}
-        </Button>
+        {isProcessing && (
+          <div className="flex flex-wrap items-center justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={onResolve}>
+              <Truck className="h-3.5 w-3.5" />
+              {shipment ? t('Update resolution') : t('Resolve shipping')}
+            </Button>
+            {resolved && (
+              <Button
+                type="button"
+                size="sm"
+                disabled={markingShipped}
+                onClick={onMarkShipped}
+              >
+                {markingShipped && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                {t('Mark shipped')}
+              </Button>
+            )}
+          </div>
+        )}
       </TableCell>
     </TableRow>
   )

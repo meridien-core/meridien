@@ -192,6 +192,13 @@ func (s *Store) migrate(ctx context.Context) error {
 	}
 	sort.Slice(migrations, func(i, j int) bool { return migrations[i].version < migrations[j].version })
 
+	// Rebuilding a referenced table during a migration requires foreign-key
+	// enforcement to be paused outside the migration transaction.
+	if _, err := s.db.ExecContext(ctx, "PRAGMA foreign_keys = OFF"); err != nil {
+		return fmt.Errorf("disable foreign keys for migrations: %w", err)
+	}
+	defer func() { _, _ = s.db.ExecContext(ctx, "PRAGMA foreign_keys = ON") }()
+
 	for _, m := range migrations {
 		var applied int
 		err := s.db.QueryRowContext(ctx, "SELECT COUNT(*) FROM schema_migrations WHERE version = ?", m.version).Scan(&applied)

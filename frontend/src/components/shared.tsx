@@ -89,6 +89,10 @@ export function StatusBadge({ status }: { status: OrderStatus | string }) {
   const normalized = String(status).toLowerCase()
   if (normalized === 'completed') return <Badge variant="success">{t('Completed')}</Badge>
   if (normalized === 'pending') return <Badge variant="warning">{t('Pending')}</Badge>
+  if (normalized === 'processing') return <Badge variant="default">{t('Processing')}</Badge>
+  if (normalized === 'shipped') return <Badge variant="outline">{t('Shipped')}</Badge>
+  if (normalized === 'delivered') return <Badge variant="success">{t('Delivered')}</Badge>
+  if (normalized === 'returned') return <Badge variant="destructive">{t('Returned')}</Badge>
   if (normalized === 'cancelled') return <Badge variant="muted">{t('Cancelled')}</Badge>
   return <Badge variant="outline">{status}</Badge>
 }

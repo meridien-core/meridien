@@ -177,14 +177,14 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
           <StatCard
             title={t('Total revenue')}
             value={formatMoney(overview.totalRevenueCents, currency)}
-            hint={t('From all non-cancelled orders')}
+            hint={t('Completed orders, net of carrier shipping fare')}
             icon={Wallet}
             tone="primary"
           />
           <StatCard
             title={t('Orders')}
             value={String(overview.totalOrders)}
-            hint={`${overview.pendingOrders} ${t('pending')} · ${overview.completedOrders} ${t('completed')}`}
+            hint={`${overview.pendingOrders} ${t('pending')} · ${overview.processingOrders} ${t('processing')} · ${overview.shippedOrders} ${t('shipped')} · ${overview.deliveredOrders} ${t('delivered')} · ${overview.completedOrders} ${t('completed')}`}
             icon={ShoppingBag}
             tone="success"
           />
@@ -210,7 +210,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
           <CardHeader className="flex flex-row items-start justify-between gap-4 space-y-0">
             <div>
               <CardTitle>{t('Revenue')}</CardTitle>
-              <CardDescription>{t('Daily sales from non-cancelled orders.')}</CardDescription>
+              <CardDescription>{t('Daily completed sales net of carrier shipping fare.')}</CardDescription>
             </div>
             <div className="flex rounded-full border border-border bg-muted/60 p-0.5">
               {([7, 30] as const).map((value) => (

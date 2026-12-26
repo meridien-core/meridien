@@ -24,14 +24,17 @@ Everything is stored locally in one SQLite file on your computer.
   server-authoritative pricing, atomic stock decrement, duplicate-SKU line
   merging, price/name snapshots, status filtering, pagination and order detail
   view.
-- **Order lifecycle** — `pending → completed` or `pending → cancelled`;
-  cancelling restores stock exactly once, and cancelled orders never count as
-  revenue.
-- **Shipping** — a dedicated Shipping workspace/queue for pending orders with
-  delivery addresses. It reviews the order and customer-facing delivery fee,
-  resolves the delivery address locally against the carrier's frozen zoning
-  dataset or the canonical Egypt map, and snapshots the carrier destination,
-  address and carrier zone cost separately when preparing a shipment.
+- **Order lifecycle** — `pending → processing → shipped → delivered →
+  completed`, with `cancelled` (from pending/processing) and `returned` (from
+  shipped/delivered/completed). Orders support contextual and bulk actions with
+  per-order skip reasons, record status history, and restore stock exactly once
+  on cancel or return. Revenue counts only completed orders, net of carrier
+  shipping cost.
+- **Shipping** — a dedicated Shipping workspace/queue for processing orders.
+  It resolves the delivery address locally against the carrier's frozen zoning
+  dataset or the canonical Egypt map, snapshots the carrier destination,
+  address and carrier cost separately from the customer-facing delivery fee,
+  and lets resolved orders be marked shipped individually or in bulk.
 - **Customers** — lightweight contact records, search, edit, multiple
   addresses with built-in geographic fields and per-customer order history.
 - **Address geography** — bundled offline country data (Egypt included) for

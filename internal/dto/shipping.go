@@ -178,7 +178,6 @@ type OrderShipmentDTO struct {
 	OrderID      string          `json:"orderId"`
 	ProviderCode string          `json:"providerCode"`
 	ProviderName string          `json:"providerName"`
-	Status       string          `json:"status"`
 	RegionID     string          `json:"regionId"`
 	RegionName   string          `json:"regionName"`
 	RegionNameAr string          `json:"regionNameAr"`
@@ -190,6 +189,7 @@ type OrderShipmentDTO struct {
 	AreaNameAr   string          `json:"areaNameAr"`
 	CostCents    int64           `json:"costCents"`
 	Address      OrderAddressDTO `json:"address"`
+	ResolvedAt   string          `json:"resolvedAt"`
 	CreatedAt    string          `json:"createdAt"`
 	UpdatedAt    string          `json:"updatedAt"`
 }
@@ -204,7 +204,6 @@ func OrderShipmentFromDomain(s *domain.OrderShipment) *OrderShipmentDTO {
 		OrderID:      s.OrderID,
 		ProviderCode: s.ProviderCode,
 		ProviderName: s.ProviderName,
-		Status:       s.Status,
 		RegionID:     s.RegionID,
 		RegionName:   s.RegionName,
 		RegionNameAr: s.RegionNameAr,
@@ -216,6 +215,7 @@ func OrderShipmentFromDomain(s *domain.OrderShipment) *OrderShipmentDTO {
 		AreaNameAr:   s.AreaNameAr,
 		CostCents:    s.CostCents,
 		Address:      *address,
+		ResolvedAt:   formatTime(s.ResolvedAt),
 		CreatedAt:    formatTime(s.CreatedAt),
 		UpdatedAt:    formatTime(s.UpdatedAt),
 	}
@@ -290,4 +290,14 @@ func OrderAddressFromDTO(dto OrderAddressDTO) domain.OrderAddress {
 		Location:   AddressLocationFromInput(dto.Location),
 		Attributes: attrs,
 	}
+}
+
+type SkippedOrderStatusDTO struct {
+	OrderID string `json:"orderId"`
+	Reason  string `json:"reason"`
+}
+
+type UpdateOrdersStatusResultDTO struct {
+	Updated []OrderDTO              `json:"updated"`
+	Skipped []SkippedOrderStatusDTO `json:"skipped"`
 }

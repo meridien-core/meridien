@@ -46,9 +46,13 @@ type ProductVariant struct {
 type OrderStatus string
 
 const (
-	OrderStatusPending   OrderStatus = "pending"
-	OrderStatusCompleted OrderStatus = "completed"
-	OrderStatusCancelled OrderStatus = "cancelled"
+	OrderStatusPending    OrderStatus = "pending"
+	OrderStatusProcessing OrderStatus = "processing"
+	OrderStatusShipped    OrderStatus = "shipped"
+	OrderStatusDelivered  OrderStatus = "delivered"
+	OrderStatusCompleted  OrderStatus = "completed"
+	OrderStatusCancelled  OrderStatus = "cancelled"
+	OrderStatusReturned   OrderStatus = "returned"
 )
 
 // Order is a customer order with its line items snapshotted at checkout.
@@ -304,6 +308,7 @@ const (
 	StockSourceManual         = "manual_adjust"
 	StockSourceOrderSale      = "order_sale"
 	StockSourceOrderCancel    = "order_cancel"
+	StockSourceOrderReturn    = "order_return"
 	StockSourceOrderEdit      = "order_edit"
 )
 
@@ -331,8 +336,12 @@ type Overview struct {
 	TotalRevenueCents int64
 	TotalOrders       int
 	PendingOrders     int
+	ProcessingOrders  int
+	ShippedOrders     int
+	DeliveredOrders   int
 	CompletedOrders   int
 	CancelledOrders   int
+	ReturnedOrders    int
 	TotalProducts     int
 	TotalCustomers    int
 	LowStockCount     int

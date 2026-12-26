@@ -108,7 +108,7 @@ describe('unsaved order navigation guard', () => {
     expect(await screen.findByRole('heading', { name: 'Shipping' })).toBeInTheDocument()
     expect(window.location.hash).toBe('#/shipping')
     await waitFor(() => {
-      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'pending', 100, 0)
+      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'processing', 100, 0)
     })
   })
 

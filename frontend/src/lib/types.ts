@@ -8,7 +8,14 @@ export type PageKey =
   | 'settings'
   | 'new-order'
 
-export type OrderStatus = 'pending' | 'completed' | 'cancelled'
+export type OrderStatus =
+  | 'pending'
+  | 'processing'
+  | 'shipped'
+  | 'delivered'
+  | 'completed'
+  | 'cancelled'
+  | 'returned'
 
 export interface ProductOption {
   key: string
@@ -136,7 +143,6 @@ export interface OrderShipment {
   orderId: string
   providerCode: string
   providerName: string
-  status: string
   regionId: string
   regionName: string
   regionNameAr: string
@@ -148,6 +154,7 @@ export interface OrderShipment {
   areaNameAr: string
   costCents: number
   address: OrderAddress
+  resolvedAt: string
   createdAt: string
   updatedAt: string
 }
@@ -287,6 +294,16 @@ export interface ShipOrderInput {
 export interface OrderPage {
   orders: Order[]
   total: number
+}
+
+export interface SkippedOrderStatus {
+  orderId: string
+  reason: string
+}
+
+export interface UpdateOrdersStatusResult {
+  updated: Order[]
+  skipped: SkippedOrderStatus[]
 }
 
 export interface OrderLineInput {
@@ -446,8 +463,12 @@ export interface Overview {
   totalRevenueCents: number
   totalOrders: number
   pendingOrders: number
+  processingOrders: number
+  shippedOrders: number
+  deliveredOrders: number
   completedOrders: number
   cancelledOrders: number
+  returnedOrders: number
   totalProducts: number
   totalCustomers: number
   lowStockCount: number

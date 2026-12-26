@@ -437,7 +437,10 @@ func (s *Service) ListOrdersByCustomer(ctx context.Context, customerID string) (
 
 func validStatus(status domain.OrderStatus) bool {
 	switch status {
-	case domain.OrderStatusPending, domain.OrderStatusCompleted, domain.OrderStatusCancelled:
+	case domain.OrderStatusPending, domain.OrderStatusProcessing,
+		domain.OrderStatusShipped, domain.OrderStatusDelivered,
+		domain.OrderStatusCompleted, domain.OrderStatusCancelled,
+		domain.OrderStatusReturned:
 		return true
 	default:
 		return false
@@ -531,4 +534,29 @@ func (s *Service) UpdateOrderStatus(ctx context.Context, id string, status domai
 		return nil, fmt.Errorf("%w: unknown status %q", domain.ErrInvalidOrder, status)
 	}
 	return s.orders.UpdateStatus(ctx, id, status)
+}
+
+// UpdateOrdersStatus applies one status transition independently to each
+// selected order, returning successful updates and explicit skip reasons.
+func (s *Service) UpdateOrdersStatus(ctx context.Context, ids []string, status domain.OrderStatus) ([]domain.Order, []domain.OrderStatusSkip, error) {
+	if !validStatus(status) {
+		return nil, nil, fmt.Errorf("%w: unknown status %q", domain.ErrInvalidOrder, status)
+	}
+	updated := make([]domain.Order, 0, len(ids))
+	skipped := make([]domain.OrderStatusSkip, 0)
+	seen := make(map[string]bool, len(ids))
+	for _, rawID := range ids {
+		id := strings.TrimSpace(rawID)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		order, err := s.orders.UpdateStatus(ctx, id, status)
+		if err != nil {
+			skipped = append(skipped, domain.OrderStatusSkip{OrderID: id, Reason: err.Error()})
+			continue
+		}
+		updated = append(updated, *order)
+	}
+	return updated, skipped, nil
 }

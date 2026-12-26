@@ -127,7 +127,6 @@ type OrderShipment struct {
 	OrderID      string
 	ProviderCode string
 	ProviderName string
-	Status       string
 	RegionID     string
 	RegionName   string
 	RegionNameAr string
@@ -139,6 +138,7 @@ type OrderShipment struct {
 	AreaNameAr   string
 	CostCents    int64
 	Address      OrderAddress
+	ResolvedAt   time.Time
 	CreatedAt    time.Time
 	UpdatedAt    time.Time
 }
@@ -172,4 +172,11 @@ type ShippingImportRegion struct {
 type ShippingImport struct {
 	Dataset ShippingDataset
 	Regions []ShippingImportRegion
+}
+
+// OrderStatusSkip reports one order that was intentionally left unchanged by
+// a bulk status action.
+type OrderStatusSkip struct {
+	OrderID string
+	Reason  string
 }

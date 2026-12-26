@@ -21,15 +21,22 @@ func (r *AnalyticsRepository) Overview(ctx context.Context, lowStockThreshold in
 
 	err := r.store.db.QueryRowContext(ctx, `
 		SELECT
-			COALESCE(SUM(CASE WHEN status != 'cancelled' THEN total_cents ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.status = 'completed'
+				THEN o.total_cents - COALESCE(s.cost_cents, 0) ELSE 0 END), 0),
 			COUNT(*),
-			COALESCE(SUM(CASE WHEN status = 'pending' THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN status = 'completed' THEN 1 ELSE 0 END), 0),
-			COALESCE(SUM(CASE WHEN status = 'cancelled' THEN 1 ELSE 0 END), 0)
-		FROM orders`,
+			COALESCE(SUM(CASE WHEN o.status = 'pending' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.status = 'processing' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.status = 'shipped' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.status = 'delivered' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.status = 'completed' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.status = 'cancelled' THEN 1 ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.status = 'returned' THEN 1 ELSE 0 END), 0)
+		FROM orders o
+		LEFT JOIN order_shipments s ON s.order_id = o.id`,
 	).Scan(
 		&o.TotalRevenueCents, &o.TotalOrders, &o.PendingOrders,
-		&o.CompletedOrders, &o.CancelledOrders,
+		&o.ProcessingOrders, &o.ShippedOrders, &o.DeliveredOrders,
+		&o.CompletedOrders, &o.CancelledOrders, &o.ReturnedOrders,
 	)
 	if err != nil {
 		return nil, fmt.Errorf("overview order metrics: %w", err)
@@ -64,10 +71,14 @@ func (r *AnalyticsRepository) RevenueSeries(ctx context.Context, days int) ([]do
 	modifier := fmt.Sprintf("-%d days", days-1)
 
 	rows, err := r.store.db.QueryContext(ctx, `
-		SELECT date(created_at) AS day, COALESCE(SUM(total_cents), 0), COUNT(*)
-		FROM orders
-		WHERE status != 'cancelled' AND date(created_at) >= date('now', ?)
-		GROUP BY date(created_at)
+		SELECT date(o.created_at) AS day,
+		       COALESCE(SUM(CASE WHEN o.status = 'completed'
+		           THEN o.total_cents - COALESCE(s.cost_cents, 0) ELSE 0 END), 0),
+		       SUM(CASE WHEN o.status = 'completed' THEN 1 ELSE 0 END)
+		FROM orders o
+		LEFT JOIN order_shipments s ON s.order_id = o.id
+		WHERE date(o.created_at) >= date('now', ?)
+		GROUP BY date(o.created_at)
 		ORDER BY day ASC`, modifier)
 	if err != nil {
 		return nil, fmt.Errorf("revenue series: %w", err)

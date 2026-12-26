@@ -16,7 +16,7 @@ import { useMemo, useState } from 'react'
 import { api } from '../../lib/api'
 import { invalidateOrderData } from '../../lib/invalidate'
 import { formatUnknownError, t, useLanguage } from '../../lib/i18n'
-import type { Order, OrderItemInput, OrderItemOption, Product } from '../../lib/types'
+import type { Order, OrderItemInput, OrderItemOption, OrderStatus, Product } from '../../lib/types'
 import {
   centsToInput,
   cn,
@@ -27,7 +27,6 @@ import {
 } from '../../lib/utils'
 import { ErrorState, LoadingState, StatusBadge } from '../shared'
 import { DeliveryFeeControl } from './DeliveryFeeControl'
-import { ShipOrderDialog } from './ShipOrderDialog'
 import { activeVariants, choicesForOption, resolveVariant } from './orderLines'
 import { Button } from '../ui/button'
 import { Input } from '../ui/input'
@@ -82,8 +81,7 @@ export function OrderDetailDialog({
   const queryClient = useQueryClient()
   const { toast } = useToast()
   const { language } = useLanguage()
-  const [confirmCancel, setConfirmCancel] = useState(false)
-  const [shipOpen, setShipOpen] = useState(false)
+  const [confirmAction, setConfirmAction] = useState<'cancelled' | 'returned' | null>(null)
   const [addressEditing, setAddressEditing] = useState(false)
   const [addressSelection, setAddressSelection] = useState<OrderAddressSelection>({ mode: 'none' })
   const [addressError, setAddressError] = useState('')
@@ -211,18 +209,42 @@ export function OrderDetailDialog({
   })
 
   const mutation = useMutation({
-    mutationFn: (status: 'completed' | 'cancelled') => api.updateOrderStatus(orderId, status),
+    mutationFn: (status: OrderStatus) => api.updateOrderStatus(orderId, status),
     onSuccess: (order) => {
       invalidateOrderData(queryClient)
-      toast({
-        title: order.status === 'completed' ? t('Order completed') : t('Order cancelled'),
-        description:
-          order.status === 'completed'
-            ? t('Order #{id} was marked as completed.', { id: shortId(order.id) })
-            : t('Order #{id} was cancelled and stock was restored.', { id: shortId(order.id) }),
-        variant: 'success',
-      })
-      setConfirmCancel(false)
+      const statusCopy: Record<string, { title: string; description: string }> = {
+        processing: {
+          title: t('Order moved to processing'),
+          description: t('Order #{id} is now processing.', { id: shortId(order.id) }),
+        },
+        shipped: {
+          title: t('Order marked as shipped'),
+          description: t('Order #{id} is now shipped.', { id: shortId(order.id) }),
+        },
+        delivered: {
+          title: t('Order marked as delivered'),
+          description: t('Order #{id} was marked as delivered.', { id: shortId(order.id) }),
+        },
+        completed: {
+          title: t('Order completed'),
+          description: t('Order #{id} was marked as completed.', { id: shortId(order.id) }),
+        },
+        cancelled: {
+          title: t('Order cancelled'),
+          description: t('Order #{id} was cancelled and stock was restored.', { id: shortId(order.id) }),
+        },
+        returned: {
+          title: t('Order returned'),
+          description: t('Order #{id} was marked as returned and stock was restored.', { id: shortId(order.id) }),
+        },
+      }
+      const copy = statusCopy[order.status] ?? {
+        title: t('Order updated'),
+        description: t('Order #{id} was updated.', { id: shortId(order.id) }),
+      }
+      toast({ title: copy.title, description: copy.description, variant: 'success' })
+      setConfirmAction(null)
+      queryClient.setQueryData(['order', orderId], order)
       void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
     },
     onError: (error) => {
@@ -483,17 +505,6 @@ export function OrderDetailDialog({
                   </p>
                   {order.status === 'pending' && !addressEditing && (
                     <div className="flex flex-wrap items-center gap-1">
-                      {order.deliveryAddress && (
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setShipOpen(true)}
-                        >
-                          <Truck className="h-3.5 w-3.5" />
-                          {order.shipment ? t('Update shipment') : t('Ship order')}
-                        </Button>
-                      )}
                       <Button
                         type="button"
                         variant="ghost"
@@ -556,8 +567,8 @@ export function OrderDetailDialog({
                         <p className="flex items-center gap-1.5 font-semibold text-foreground">
                           <Truck className="h-3.5 w-3.5 text-primary" />
                           {order.shipment.providerName}
-                          <span className="rounded-full border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
-                            {order.shipment.status}
+                          <span className="rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success">
+                            {t('Shipping resolved')}
                           </span>
                         </p>
                         <p className="mt-1 text-muted-foreground">
@@ -590,7 +601,7 @@ export function OrderDetailDialog({
                     )}
                     {order.status !== 'pending' && (
                       <p className="mt-1.5 text-[11px] text-muted-foreground">
-                        {t('Locked — completed and cancelled orders keep their address snapshot.')}
+                        {t('Locked — only pending orders can change the address snapshot.')}
                       </p>
                     )}
                   </>
@@ -993,7 +1004,7 @@ export function OrderDetailDialog({
                       </div>
                       {order.status !== 'pending' && (
                         <p className="text-[11px] text-muted-foreground">
-                          {t('Locked — completed and cancelled orders keep their delivery fee.')}
+                          {t('Locked — only pending orders can change the delivery fee.')}
                         </p>
                       )}
                       {feeEditing && order.status === 'pending' && (
@@ -1052,6 +1063,35 @@ export function OrderDetailDialog({
                       {formatMoney(order.totalCents, currency)}
                     </span>
                   </div>
+                  {(order.status === 'completed' ||
+                    order.status === 'delivered' ||
+                    order.status === 'shipped') && (
+                    <div className="mt-2 space-y-1 rounded-lg border border-border/70 bg-card/60 px-3 py-2">
+                      <div className="flex items-center justify-between gap-4 text-xs">
+                        <span className="text-muted-foreground">{t('Collected from customer')}</span>
+                        <span className="font-medium">
+                          {formatMoney(order.totalCents, currency)}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 text-xs">
+                        <span className="text-muted-foreground">{t('Carrier shipping fare')}</span>
+                        <span className="font-medium">
+                          {order.shipment
+                            ? formatMoney(order.shipment.costCents, currency)
+                            : t('Not resolved')}
+                        </span>
+                      </div>
+                      <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-1 text-sm">
+                        <span className="font-medium">{t('Net collected')}</span>
+                        <span className="font-semibold">
+                          {formatMoney(
+                            order.totalCents - (order.shipment?.costCents ?? 0),
+                            currency,
+                          )}
+                        </span>
+                      </div>
+                    </div>
+                  )}
                 </div>
               </div>
             </div>
@@ -1061,7 +1101,7 @@ export function OrderDetailDialog({
 
             {order.status === 'pending' && (
               <div className="border-t border-border pt-4">
-                {confirmCancel ? (
+                {confirmAction === 'cancelled' ? (
                   <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
                     <div className="flex items-start gap-3">
                       <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
@@ -1076,7 +1116,7 @@ export function OrderDetailDialog({
                             variant="outline"
                             size="sm"
                             disabled={mutation.isPending}
-                            onClick={() => setConfirmCancel(false)}
+                            onClick={() => setConfirmAction(null)}
                           >
                             {t('Keep order')}
                           </Button>
@@ -1098,7 +1138,7 @@ export function OrderDetailDialog({
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div className="flex items-start gap-2 text-sm text-muted-foreground">
                       <Clock className="mt-0.5 h-4 w-4 shrink-0" />
-                      {t('Pending order. Mark it complete after fulfilment, or cancel to return stock.')}
+                      {t('Pending order. Start processing, complete it instantly, or cancel to return stock.')}
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-2">
                       <Button
@@ -1106,7 +1146,88 @@ export function OrderDetailDialog({
                         variant="outline"
                         className="text-destructive hover:bg-destructive/10 hover:text-destructive"
                         disabled={mutation.isPending}
-                        onClick={() => setConfirmCancel(true)}
+                        onClick={() => setConfirmAction('cancelled')}
+                      >
+                        <XCircle className="h-4 w-4" />
+                        {t('Cancel order')}
+                      </Button>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        disabled={mutation.isPending}
+                        onClick={() => mutation.mutate('processing')}
+                      >
+                        {mutation.isPending && mutation.variables === 'processing' ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : null}
+                        {t('Start processing')}
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={mutation.isPending}
+                        onClick={() => mutation.mutate('completed')}
+                      >
+                        {mutation.isPending && mutation.variables === 'completed' ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="h-4 w-4" />
+                        )}
+                        {t('Mark completed')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {order.status === 'processing' && (
+              <div className="border-t border-border pt-4">
+                {confirmAction === 'cancelled' ? (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                    <div className="flex items-start gap-3">
+                      <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+                      <div className="flex-1">
+                        <p className="text-sm font-semibold">{t('Cancel this order?')}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {t('All item quantities will be returned to stock. This cannot be undone.')}
+                        </p>
+                        <div className="mt-3 flex flex-wrap justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={mutation.isPending}
+                            onClick={() => setConfirmAction(null)}
+                          >
+                            {t('Keep order')}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            disabled={mutation.isPending}
+                            onClick={() => mutation.mutate('cancelled')}
+                          >
+                            {mutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            {t('Yes, cancel & restock')}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                      <Truck className="mt-0.5 h-4 w-4 shrink-0" />
+                      {t('Processing order. Resolve shipping in the Shipping workspace, then mark it shipped there.')}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        disabled={mutation.isPending}
+                        onClick={() => setConfirmAction('cancelled')}
                       >
                         <XCircle className="h-4 w-4" />
                         {t('Cancel order')}
@@ -1129,35 +1250,216 @@ export function OrderDetailDialog({
               </div>
             )}
 
-            {order.status === 'completed' && (
-              <div className="flex items-center gap-2 rounded-lg border border-success/25 bg-success/5 px-4 py-3 text-sm text-success">
-                <CheckCircle2 className="h-4 w-4 shrink-0" />
-                {t('This order is completed. Stock remains deducted from the catalog.')}
+            {order.status === 'shipped' && (
+              <div className="border-t border-border pt-4">
+                {confirmAction === 'returned' ? (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                    <div className="flex items-start gap-3">
+                      <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+                      <div className="flex-1">
+                        <p className="text-sm font-semibold">{t('Mark this order as returned?')}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {t('All item quantities will be returned to stock. This cannot be undone.')}
+                        </p>
+                        <div className="mt-3 flex flex-wrap justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={mutation.isPending}
+                            onClick={() => setConfirmAction(null)}
+                          >
+                            {t('Keep order')}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            disabled={mutation.isPending}
+                            onClick={() => mutation.mutate('returned')}
+                          >
+                            {mutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            {t('Yes, mark returned & restock')}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                      <Truck className="mt-0.5 h-4 w-4 shrink-0" />
+                      {t('Order shipped. Mark it delivered when it arrives, or returned if it comes back.')}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        disabled={mutation.isPending}
+                        onClick={() => setConfirmAction('returned')}
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                        {t('Mark returned')}
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={mutation.isPending}
+                        onClick={() => mutation.mutate('delivered')}
+                      >
+                        {mutation.isPending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="h-4 w-4" />
+                        )}
+                        {t('Mark delivered')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
               </div>
             )}
+
+            {order.status === 'delivered' && (
+              <div className="border-t border-border pt-4">
+                {confirmAction === 'returned' ? (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                    <div className="flex items-start gap-3">
+                      <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+                      <div className="flex-1">
+                        <p className="text-sm font-semibold">{t('Mark this order as returned?')}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {t('All item quantities will be returned to stock. This cannot be undone.')}
+                        </p>
+                        <div className="mt-3 flex flex-wrap justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={mutation.isPending}
+                            onClick={() => setConfirmAction(null)}
+                          >
+                            {t('Keep order')}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            disabled={mutation.isPending}
+                            onClick={() => mutation.mutate('returned')}
+                          >
+                            {mutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            {t('Yes, mark returned & restock')}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+                    <div className="flex items-start gap-2 text-sm text-muted-foreground">
+                      <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
+                      {t('Order delivered. Complete it to recognize the net collected amount, or mark it returned.')}
+                    </div>
+                    <div className="flex shrink-0 flex-wrap gap-2">
+                      <Button
+                        type="button"
+                        variant="outline"
+                        className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                        disabled={mutation.isPending}
+                        onClick={() => setConfirmAction('returned')}
+                      >
+                        <RotateCcw className="h-4 w-4" />
+                        {t('Mark returned')}
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={mutation.isPending}
+                        onClick={() => mutation.mutate('completed')}
+                      >
+                        {mutation.isPending ? (
+                          <Loader2 className="h-4 w-4 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="h-4 w-4" />
+                        )}
+                        {t('Mark completed')}
+                      </Button>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {order.status === 'completed' && (
+              <div className="space-y-3 border-t border-border pt-4">
+                <div className="flex items-center gap-2 rounded-lg border border-success/25 bg-success/5 px-4 py-3 text-sm text-success">
+                  <CheckCircle2 className="h-4 w-4 shrink-0" />
+                  {t('This order is completed. Stock remains deducted from the catalog.')}
+                </div>
+                {confirmAction === 'returned' ? (
+                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                    <div className="flex items-start gap-3">
+                      <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
+                      <div className="flex-1">
+                        <p className="text-sm font-semibold">{t('Mark this order as returned?')}</p>
+                        <p className="mt-1 text-sm text-muted-foreground">
+                          {t('All item quantities will be returned to stock. This cannot be undone.')}
+                        </p>
+                        <div className="mt-3 flex flex-wrap justify-end gap-2">
+                          <Button
+                            type="button"
+                            variant="outline"
+                            size="sm"
+                            disabled={mutation.isPending}
+                            onClick={() => setConfirmAction(null)}
+                          >
+                            {t('Keep order')}
+                          </Button>
+                          <Button
+                            type="button"
+                            variant="destructive"
+                            size="sm"
+                            disabled={mutation.isPending}
+                            onClick={() => mutation.mutate('returned')}
+                          >
+                            {mutation.isPending && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+                            {t('Yes, mark returned & restock')}
+                          </Button>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="flex justify-end">
+                    <Button
+                      type="button"
+                      variant="outline"
+                      className="text-destructive hover:bg-destructive/10 hover:text-destructive"
+                      disabled={mutation.isPending}
+                      onClick={() => setConfirmAction('returned')}
+                    >
+                      <RotateCcw className="h-4 w-4" />
+                      {t('Mark returned')}
+                    </Button>
+                  </div>
+                )}
+              </div>
+            )}
+
             {order.status === 'cancelled' && (
               <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
                 <XCircle className="h-4 w-4 shrink-0" />
                 {t('This order was cancelled and its stock was restored.')}
               </div>
             )}
+            {order.status === 'returned' && (
+              <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+                <RotateCcw className="h-4 w-4 shrink-0" />
+                {t('This order was returned and its stock was restored.')}
+              </div>
+            )}
           </div>
         ) : null}
-        {shipOpen && order && (
-          <ShipOrderDialog
-            order={order}
-            customer={selectedCustomer}
-            addressFields={addressFields}
-            currency={currency}
-            onClose={() => setShipOpen(false)}
-            onShipped={(updated) => {
-              queryClient.setQueryData(['order', orderId], updated)
-              invalidateOrderData(queryClient)
-              void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
-              setShipOpen(false)
-            }}
-          />
-        )}
       </DialogContent>
     </Dialog>
   )

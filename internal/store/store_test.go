@@ -462,7 +462,7 @@ func TestSettingsAnalyticsAndExport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("overview after order: %v", err)
 	}
-	if overview.TotalOrders != 1 || overview.PendingOrders != 1 || overview.TotalRevenueCents != 2250 {
+	if overview.TotalOrders != 1 || overview.PendingOrders != 1 || overview.TotalRevenueCents != 0 {
 		t.Fatalf("unexpected overview after order: %+v", overview)
 	}
 
@@ -470,8 +470,8 @@ func TestSettingsAnalyticsAndExport(t *testing.T) {
 	if err != nil || len(series) != 7 {
 		t.Fatalf("revenue series: len=%d err=%v", len(series), err)
 	}
-	if series[6].RevenueCents != 2250 || series[6].OrderCount != 1 {
-		t.Fatalf("expected today's bucket to hold 2250/1, got %+v", series[6])
+	if series[6].RevenueCents != 0 || series[6].OrderCount != 0 {
+		t.Fatalf("pending orders should not be revenue yet, got %+v", series[6])
 	}
 
 	lowStock, err := f.analyticsSvc.LowStock(ctx, 3)
@@ -2039,5 +2039,351 @@ func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
 		afterHistory[0].PreviousStock != 7 || afterHistory[0].NewStock != 9 {
 		t.Fatalf("post-reopen ledger mismatch: stock=%d history=%+v",
 			afterReopen.StockQty, afterHistory)
+	}
+}
+
+func TestUnifiedOrderLifecycleStockAndHistory(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	product := f.createProduct(t, "LIFE-1", "Lifecycle Widget", 1000, 10)
+	stock := func() int {
+		t.Helper()
+		p, err := f.erp.GetProduct(ctx, product.ID)
+		if err != nil {
+			t.Fatalf("get product: %v", err)
+		}
+		return p.StockQty
+	}
+	place := func(qty int) *domain.Order {
+		t.Helper()
+		o, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+			Lines: []domain.OrderLine{{SKU: "LIFE-1", Quantity: qty}},
+		})
+		if err != nil {
+			t.Fatalf("place order: %v", err)
+		}
+		return o
+	}
+
+	// Pending and processing orders can be cancelled, restoring stock once.
+	order := place(3)
+	if stock() != 7 || order.Status != domain.OrderStatusPending {
+		t.Fatalf("expected pending order with stock 7, got %s stock=%d", order.Status, stock())
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusProcessing); err != nil {
+		t.Fatalf("start processing: %v", err)
+	}
+	if stock() != 7 {
+		t.Fatalf("starting processing must not change stock, got %d", stock())
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusCancelled); err != nil {
+		t.Fatalf("cancel processing order: %v", err)
+	}
+	if stock() != 10 {
+		t.Fatalf("cancel should restore stock to 10, got %d", stock())
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusCancelled); err != nil {
+		t.Fatalf("idempotent cancel: %v", err)
+	}
+	if stock() != 10 {
+		t.Fatalf("repeated cancel must not restore twice, got %d", stock())
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusReturned); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("cancelled order cannot be returned later, got %v", err)
+	}
+
+	// Completed orders can be returned and restock exactly once.
+	completed := place(2)
+	if _, err := f.erp.UpdateOrderStatus(ctx, completed.ID, domain.OrderStatusCompleted); err != nil {
+		t.Fatalf("complete: %v", err)
+	}
+	if stock() != 8 {
+		t.Fatalf("completion keeps stock deducted, got %d", stock())
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, completed.ID, domain.OrderStatusReturned); err != nil {
+		t.Fatalf("return completed order: %v", err)
+	}
+	if stock() != 10 {
+		t.Fatalf("return should restore stock to 10, got %d", stock())
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, completed.ID, domain.OrderStatusReturned); err != nil {
+		t.Fatalf("idempotent return: %v", err)
+	}
+	if stock() != 10 {
+		t.Fatalf("repeated return must not restore twice, got %d", stock())
+	}
+
+	// Processing orders cannot ship until a shipment snapshot is resolved.
+	shipping := place(1)
+	if _, err := f.erp.UpdateOrderStatus(ctx, shipping.ID, domain.OrderStatusShipped); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("pending -> shipped must be rejected, got %v", err)
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, shipping.ID, domain.OrderStatusProcessing); err != nil {
+		t.Fatalf("start processing shipping order: %v", err)
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, shipping.ID, domain.OrderStatusShipped); !errors.Is(err, domain.ErrInvalidTransition) {
+		t.Fatalf("processing -> shipped without resolution must be rejected, got %v", err)
+	}
+	resolved, err := f.erp.ShipOrder(ctx, &domain.OrderShipment{
+		OrderID:      shipping.ID,
+		ProviderCode: "bosta",
+		ProviderName: "Bosta",
+		RegionID:     "r1",
+		ZoneID:       "z1",
+		CostCents:    250,
+		Address:      domain.OrderAddress{Line1: "1 Test Street"},
+	})
+	if err != nil {
+		t.Fatalf("resolve shipping: %v", err)
+	}
+	if resolved.Status != domain.OrderStatusProcessing || resolved.Shipment == nil || resolved.Shipment.ResolvedAt.IsZero() {
+		t.Fatalf("resolution must keep processing with a resolved shipment: %+v", resolved)
+	}
+	for _, next := range []domain.OrderStatus{
+		domain.OrderStatusShipped,
+		domain.OrderStatusDelivered,
+		domain.OrderStatusCompleted,
+	} {
+		updated, err := f.erp.UpdateOrderStatus(ctx, shipping.ID, next)
+		if err != nil || updated.Status != next {
+			t.Fatalf("transition to %s: %+v, %v", next, updated, err)
+		}
+	}
+	if stock() != 9 {
+		t.Fatalf("sold order should keep stock deducted at 9, got %d", stock())
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, shipping.ID, domain.OrderStatusReturned); err != nil {
+		t.Fatalf("return shipped order: %v", err)
+	}
+	if stock() != 10 {
+		t.Fatalf("return should restore sold stock, got %d", stock())
+	}
+
+	// Status history records the initial status and every transition.
+	historyDB, err := sql.Open("sqlite", "file:"+f.path)
+	if err != nil {
+		t.Fatalf("open history db: %v", err)
+	}
+	defer historyDB.Close()
+	rows, err := historyDB.QueryContext(ctx,
+		`SELECT from_status, to_status FROM order_status_history WHERE order_id = ? ORDER BY rowid`, order.ID)
+	if err != nil {
+		t.Fatalf("query history: %v", err)
+	}
+	defer rows.Close()
+	var transitions []string
+	for rows.Next() {
+		var from, to string
+		if err := rows.Scan(&from, &to); err != nil {
+			t.Fatalf("scan history: %v", err)
+		}
+		transitions = append(transitions, from+"->"+to)
+	}
+	if got := strings.Join(transitions, ","); got != "->pending,pending->processing,processing->cancelled" {
+		t.Fatalf("unexpected status history %q", got)
+	}
+}
+
+func TestBulkOrderStatusReportsSkippedReasons(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.createProduct(t, "BULK-1", "Bulk Widget", 500, 10)
+	place := func() *domain.Order {
+		t.Helper()
+		o, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+			Lines: []domain.OrderLine{{SKU: "BULK-1", Quantity: 1}},
+		})
+		if err != nil {
+			t.Fatalf("place order: %v", err)
+		}
+		return o
+	}
+	pending := place()
+	completed := place()
+	if _, err := f.erp.UpdateOrderStatus(ctx, completed.ID, domain.OrderStatusCompleted); err != nil {
+		t.Fatalf("complete order: %v", err)
+	}
+
+	updated, skipped, err := f.erp.UpdateOrdersStatus(ctx, []string{pending.ID, completed.ID, "missing-id"}, domain.OrderStatusCancelled)
+	if err != nil {
+		t.Fatalf("bulk cancel: %v", err)
+	}
+	if len(updated) != 1 || updated[0].ID != pending.ID || updated[0].Status != domain.OrderStatusCancelled {
+		t.Fatalf("unexpected bulk updates: %+v", updated)
+	}
+	if len(skipped) != 2 {
+		t.Fatalf("expected two skipped orders, got %+v", skipped)
+	}
+	reasons := map[string]string{}
+	for _, item := range skipped {
+		reasons[item.OrderID] = item.Reason
+	}
+	if reasons[completed.ID] == "" || !strings.Contains(reasons[completed.ID], "cannot change order") {
+		t.Fatalf("expected transition skip reason for completed order, got %+v", skipped)
+	}
+	if reasons["missing-id"] == "" {
+		t.Fatalf("expected not-found skip reason, got %+v", skipped)
+	}
+}
+
+func TestMigrationUnifiedOrderLifecycle(t *testing.T) {
+	ctx := context.Background()
+	path := filepath.Join(t.TempDir(), "before-lifecycle.sqlite")
+	db, err := sql.Open("sqlite", "file:"+path+"?_pragma=foreign_keys(1)")
+	if err != nil {
+		t.Fatalf("open legacy sqlite: %v", err)
+	}
+	if _, err := db.ExecContext(ctx, `
+		CREATE TABLE schema_migrations (
+			version    INTEGER PRIMARY KEY,
+			applied_at TEXT NOT NULL
+		)`); err != nil {
+		t.Fatalf("create migrations: %v", err)
+	}
+	for _, item := range []struct {
+		version int
+		file    string
+	}{
+		{1, "0001_init.sql"}, {2, "0002_customer_addresses.sql"},
+		{3, "0003_order_addresses.sql"}, {4, "0004_products_variants.sql"},
+		{5, "0005_order_delivery_fee.sql"}, {6, "0006_stock_movements.sql"},
+		{7, "0007_geo_addresses.sql"}, {8, "0008_egp_default_currency.sql"},
+		{9, "0009_shipping.sql"}, {10, "0010_shipment_cost.sql"},
+	} {
+		content, err := os.ReadFile(filepath.Join("migrations", item.file))
+		if err != nil {
+			t.Fatalf("read %s: %v", item.file, err)
+		}
+		if _, err := db.ExecContext(ctx, string(content)); err != nil {
+			t.Fatalf("apply %s: %v", item.file, err)
+		}
+		if _, err := db.ExecContext(ctx,
+			`INSERT INTO schema_migrations (version, applied_at) VALUES (?, '2025-01-01T00:00:00Z')`,
+			item.version,
+		); err != nil {
+			t.Fatalf("record %s: %v", item.file, err)
+		}
+	}
+	if _, err := db.ExecContext(ctx, `
+		INSERT INTO orders (id, customer_id, total_cents, status, notes, created_at, updated_at) VALUES
+			('pending-with-shipment', NULL, 1000, 'pending', '', '2025-01-02T00:00:00Z', '2025-01-02T00:00:00Z'),
+			('pending-no-shipment', NULL, 1000, 'pending', '', '2025-01-02T00:00:00Z', '2025-01-02T00:00:00Z'),
+			('completed-order', NULL, 1000, 'completed', '', '2025-01-02T00:00:00Z', '2025-01-02T00:00:00Z'),
+			('cancelled-order', NULL, 1000, 'cancelled', '', '2025-01-02T00:00:00Z', '2025-01-02T00:00:00Z');
+
+		INSERT INTO order_shipments (
+			id, order_id, provider_code, provider_name, status,
+			region_id, zone_id, cost_cents, address_json, created_at, updated_at
+		) VALUES (
+			'ship-1', 'pending-with-shipment', 'bosta', 'Bosta', 'created',
+			'r1', 'z1', 400, '{"Line1":"5 Nile Street"}',
+			'2025-01-02T00:00:00Z', '2025-01-03T00:00:00Z'
+		);
+	`); err != nil {
+		t.Fatalf("seed orders: %v", err)
+	}
+	if err := db.Close(); err != nil {
+		t.Fatalf("close legacy db: %v", err)
+	}
+
+	st, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("open migrated store: %v", err)
+	}
+	t.Cleanup(func() { _ = st.Close() })
+	orders := store.NewOrderRepository(st)
+	getStatus := func(id string) domain.OrderStatus {
+		t.Helper()
+		o, err := orders.GetByID(ctx, id)
+		if err != nil {
+			t.Fatalf("get %s: %v", id, err)
+		}
+		return o.Status
+	}
+	if got := getStatus("pending-with-shipment"); got != domain.OrderStatusProcessing {
+		t.Fatalf("pending order with shipment should become processing, got %s", got)
+	}
+	if got := getStatus("pending-no-shipment"); got != domain.OrderStatusPending {
+		t.Fatalf("pending order without shipment should stay pending, got %s", got)
+	}
+	if got := getStatus("completed-order"); got != domain.OrderStatusCompleted {
+		t.Fatalf("completed order should stay completed, got %s", got)
+	}
+	if got := getStatus("cancelled-order"); got != domain.OrderStatusCancelled {
+		t.Fatalf("cancelled order should stay cancelled, got %s", got)
+	}
+	migrated, err := orders.GetByID(ctx, "pending-with-shipment")
+	if err != nil {
+		t.Fatalf("get migrated shipment order: %v", err)
+	}
+	if migrated.Shipment == nil || migrated.Shipment.ResolvedAt.IsZero() ||
+		migrated.Shipment.CostCents != 400 || migrated.Shipment.Address.Line1 != "5 Nile Street" {
+		t.Fatalf("existing shipment should be marked resolved and preserved: %+v", migrated.Shipment)
+	}
+
+	// The new lifecycle statuses are accepted after migration.
+	statusDB, err := sql.Open("sqlite", "file:"+path)
+	if err != nil {
+		t.Fatalf("open migrated db: %v", err)
+	}
+	defer statusDB.Close()
+	if _, err := statusDB.ExecContext(ctx,
+		`UPDATE orders SET status = 'shipped' WHERE id = 'pending-with-shipment'`); err != nil {
+		t.Fatalf("shipped status should be allowed after migration: %v", err)
+	}
+}
+
+func TestCompletedOrderRevenueNetsCarrierShippingCost(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.createProduct(t, "NET-1", "Net Widget", 1000, 10)
+	address := &domain.OrderAddressRequest{Line1: "5 Nile Street"}
+	order, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		Lines:            []domain.OrderLine{{SKU: "NET-1", Quantity: 2}},
+		DeliveryAddress:  address,
+		DeliveryFeeCents: 500,
+	})
+	if err != nil {
+		t.Fatalf("place order: %v", err)
+	}
+	if order.TotalCents != 2500 || order.DeliveryFeeCents != 500 {
+		t.Fatalf("customer paid should include delivery fee: %+v", order)
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusProcessing); err != nil {
+		t.Fatalf("processing: %v", err)
+	}
+	if _, err := f.erp.ShipOrder(ctx, &domain.OrderShipment{
+		OrderID: order.ID, ProviderCode: "bosta", ProviderName: "Bosta",
+		RegionID: "r1", ZoneID: "z1", CostCents: 400,
+		Address: domain.OrderAddress{Line1: "5 Nile Street"},
+	}); err != nil {
+		t.Fatalf("resolve shipping: %v", err)
+	}
+	for _, next := range []domain.OrderStatus{
+		domain.OrderStatusShipped,
+		domain.OrderStatusDelivered,
+		domain.OrderStatusCompleted,
+	} {
+		if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, next); err != nil {
+			t.Fatalf("transition to %s: %v", next, err)
+		}
+	}
+
+	overview, err := f.analyticsSvc.Overview(ctx, 3)
+	if err != nil {
+		t.Fatalf("overview: %v", err)
+	}
+	if overview.TotalRevenueCents != 2100 || overview.CompletedOrders != 1 ||
+		overview.TotalOrders != 1 || overview.PendingOrders != 0 ||
+		overview.ProcessingOrders != 0 || overview.ShippedOrders != 0 ||
+		overview.DeliveredOrders != 0 || overview.ReturnedOrders != 0 {
+		t.Fatalf("completed revenue should be 2500 - 400 carrier cost: %+v", overview)
+	}
+	series, err := f.analyticsSvc.RevenueSeries(ctx, 7)
+	if err != nil || len(series) != 7 {
+		t.Fatalf("revenue series: len=%d err=%v", len(series), err)
+	}
+	if series[6].RevenueCents != 2100 || series[6].OrderCount != 1 {
+		t.Fatalf("series should recognize only completed net revenue: %+v", series[6])
 	}
 }

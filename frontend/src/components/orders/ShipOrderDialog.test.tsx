@@ -198,7 +198,7 @@ function makeOrder(): Order {
     itemCount: 2,
     totalCents: 11500,
     deliveryFeeCents: 1500,
-    status: 'pending',
+    status: 'processing',
     notes: '',
     items: [],
     deliveryAddress: {
@@ -276,7 +276,7 @@ beforeEach(() => {
       orderId: 'order-1',
       providerCode: input.providerCode,
       providerName: input.providerCode === 'abs' ? 'ABS Courier' : 'Bosta',
-      status: 'created',
+      resolvedAt: '',
       regionId: input.regionId,
       regionName: '',
       regionNameAr: '',
@@ -329,7 +329,7 @@ describe('ShipOrderDialog', () => {
     await user.click(await screen.findByRole('option', { name: 'Nasr City' }))
     expect(await screen.findByText(/42\.00/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Save shipment' }))
+    await user.click(screen.getByRole('button', { name: 'Mark shipping resolved' }))
     await waitFor(() => {
       expect(mockedApi.shipOrder).toHaveBeenCalledWith(
         'order-1',
@@ -466,7 +466,7 @@ describe('ShipOrderDialog', () => {
     })
     expect(await screen.findByText(/52\.00/)).toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'Save shipment' }))
+    await user.click(screen.getByRole('button', { name: 'Mark shipping resolved' }))
     await waitFor(() => {
       expect(mockedApi.shipOrder).toHaveBeenCalledWith(
         'order-1',

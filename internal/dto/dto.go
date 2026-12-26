@@ -738,8 +738,12 @@ type OverviewDTO struct {
 	TotalRevenueCents int64 `json:"totalRevenueCents"`
 	TotalOrders       int   `json:"totalOrders"`
 	PendingOrders     int   `json:"pendingOrders"`
+	ProcessingOrders  int   `json:"processingOrders"`
+	ShippedOrders     int   `json:"shippedOrders"`
+	DeliveredOrders   int   `json:"deliveredOrders"`
 	CompletedOrders   int   `json:"completedOrders"`
 	CancelledOrders   int   `json:"cancelledOrders"`
+	ReturnedOrders    int   `json:"returnedOrders"`
 	TotalProducts     int   `json:"totalProducts"`
 	TotalCustomers    int   `json:"totalCustomers"`
 	LowStockCount     int   `json:"lowStockCount"`
@@ -751,8 +755,12 @@ func OverviewFromDomain(o domain.Overview) OverviewDTO {
 		TotalRevenueCents: o.TotalRevenueCents,
 		TotalOrders:       o.TotalOrders,
 		PendingOrders:     o.PendingOrders,
+		ProcessingOrders:  o.ProcessingOrders,
+		ShippedOrders:     o.ShippedOrders,
+		DeliveredOrders:   o.DeliveredOrders,
 		CompletedOrders:   o.CompletedOrders,
 		CancelledOrders:   o.CancelledOrders,
+		ReturnedOrders:    o.ReturnedOrders,
 		TotalProducts:     o.TotalProducts,
 		TotalCustomers:    o.TotalCustomers,
 		LowStockCount:     o.LowStockCount,

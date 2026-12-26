@@ -229,9 +229,10 @@ func TestAppBindingEndToEndFlow(t *testing.T) {
 	}
 
 	overview, err := app.GetOverview()
-	if err != nil || overview.TotalOrders != 1 || overview.TotalRevenueCents != 11500 ||
+	if err != nil || overview.TotalOrders != 1 || overview.TotalRevenueCents != 0 ||
+		overview.PendingOrders != 1 ||
 		overview.TotalCustomers != 1 || overview.TotalProducts != 1 {
-		t.Fatalf("GetOverview: %+v, %v", overview, err)
+		t.Fatalf("GetOverview pending: %+v, %v", overview, err)
 	}
 
 	page, err := app.ListOrders("", "", 50, 0)
@@ -242,6 +243,10 @@ func TestAppBindingEndToEndFlow(t *testing.T) {
 	completed, err := app.UpdateOrderStatus(order.ID, "completed")
 	if err != nil || completed.Status != "completed" {
 		t.Fatalf("UpdateOrderStatus: %+v, %v", completed, err)
+	}
+	overview, err = app.GetOverview()
+	if err != nil || overview.TotalRevenueCents != 11500 || overview.CompletedOrders != 1 {
+		t.Fatalf("GetOverview completed: %+v, %v", overview, err)
 	}
 
 	movements, err := app.ListStockMovements(product.Variants[0].ID, 20)

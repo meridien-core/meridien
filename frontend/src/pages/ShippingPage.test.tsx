@@ -29,6 +29,7 @@ vi.mock('../lib/api', () => ({
     listShippingZones: vi.fn(),
     listShippingAreas: vi.fn(),
     shipOrder: vi.fn(),
+    updateOrdersStatus: vi.fn(),
   },
 }))
 
@@ -98,7 +99,6 @@ const shipment: OrderShipment = {
   orderId: 'order-shipped',
   providerCode: 'bosta',
   providerName: 'Bosta',
-  status: 'created',
   regionId: 'r1',
   regionName: 'Cairo',
   regionNameAr: 'القاهرة',
@@ -110,6 +110,7 @@ const shipment: OrderShipment = {
   areaNameAr: '',
   costCents: 4000,
   address: deliveryAddress,
+  resolvedAt: '2026-01-02T00:00:00Z',
   createdAt: '',
   updatedAt: '',
 }
@@ -122,7 +123,7 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
     itemCount: 1,
     totalCents: 11500,
     deliveryFeeCents: 1500,
-    status: 'pending',
+    status: 'processing',
     notes: '',
     items: [],
     deliveryAddress,
@@ -134,15 +135,16 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
 }
 
 const needsOrder = makeOrder()
+const readyOrder = makeOrder({
+  id: 'order-ready',
+  customerName: 'Nour',
+  shipment: { ...shipment, orderId: 'order-ready' },
+})
 const shippedOrder = makeOrder({
   id: 'order-shipped',
   customerName: 'Omar',
+  status: 'shipped',
   shipment,
-})
-const pickupOrder = makeOrder({
-  id: 'order-pickup',
-  customerName: 'Pickup Customer',
-  deliveryAddress: null,
 })
 
 const resolved: ShippingAddressResolution = {
@@ -180,9 +182,14 @@ beforeEach(() => {
   window.localStorage.clear()
   setLanguage('en')
   vi.mocked(mockedApi.getSettings).mockResolvedValue(settings)
-  vi.mocked(mockedApi.listOrders).mockResolvedValue({
-    orders: [needsOrder, shippedOrder, pickupOrder],
-    total: 3,
+  vi.mocked(mockedApi.listOrders).mockImplementation(async (_query, status) => {
+    if (status === 'processing') {
+      return { orders: [needsOrder, readyOrder], total: 2 }
+    }
+    if (status === 'shipped') {
+      return { orders: [shippedOrder], total: 1 }
+    }
+    return { orders: [], total: 0 }
   })
   vi.mocked(mockedApi.getOrder).mockResolvedValue(needsOrder)
   vi.mocked(mockedApi.listCustomers).mockResolvedValue([customer])
@@ -197,46 +204,56 @@ beforeEach(() => {
   vi.mocked(mockedApi.shipOrder).mockImplementation(async (id) =>
     makeOrder({
       id,
+      status: 'processing',
       shipment: { ...shipment, orderId: id, costCents: 4200 },
     }),
   )
+  vi.mocked(mockedApi.updateOrdersStatus).mockImplementation(async (ids) => ({
+    updated: ids.map((id) => makeOrder({ id, status: 'shipped', shipment })),
+    skipped: [],
+  }))
 })
 
 describe('ShippingPage', () => {
-  it('lists pending orders with delivery addresses and filters the shipping queue', async () => {
+  it('lists processing orders by resolution stage and shipped history', async () => {
     const user = userEvent.setup()
     renderWithProviders(<ShippingPage />)
 
     expect(await screen.findByRole('heading', { name: 'Shipping' })).toBeInTheDocument()
     await waitFor(() => {
-      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'pending', 100, 0)
+      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'processing', 100, 0)
+      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'shipped', 100, 0)
     })
 
     expect(await screen.findByText('5 Nile Street')).toBeInTheDocument()
     expect(screen.getByText('Dana')).toBeInTheDocument()
-    expect(screen.queryByText('Pickup Customer')).not.toBeInTheDocument()
+    expect(screen.queryByText('Nour')).not.toBeInTheDocument()
     expect(screen.queryByText('Omar')).not.toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Needs shipping · 1' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Needs resolution · 1' })).toHaveAttribute(
       'aria-pressed',
       'true',
     )
 
+    await user.click(screen.getByRole('button', { name: 'Ready to ship · 1' }))
+    expect(await screen.findByText('Nour')).toBeInTheDocument()
+    expect(screen.queryByText('Dana')).not.toBeInTheDocument()
+
     await user.click(screen.getByRole('button', { name: 'Shipped · 1' }))
     expect(await screen.findByText('Omar')).toBeInTheDocument()
     expect(screen.getByText(/Carrier cost \(internal\):.*40\.00/)).toBeInTheDocument()
-    expect(screen.queryByText('Dana')).not.toBeInTheDocument()
 
-    await user.click(screen.getByRole('button', { name: 'All with address · 2' }))
+    await user.click(screen.getByRole('button', { name: 'All · 3' }))
     expect(await screen.findByText('Dana')).toBeInTheDocument()
+    expect(screen.getByText('Nour')).toBeInTheDocument()
     expect(screen.getByText('Omar')).toBeInTheDocument()
   })
 
-  it('prepares a pending order for shipping with local carrier resolution and keeps fee separate', async () => {
+  it('resolves a processing order with local carrier resolution and keeps fee separate', async () => {
     const user = userEvent.setup()
     renderWithProviders(<ShippingPage />)
 
     await screen.findByText('5 Nile Street')
-    await user.click(screen.getByRole('button', { name: 'Prepare for shipping' }))
+    await user.click(screen.getByRole('button', { name: 'Resolve shipping' }))
 
     const dialog = await screen.findByRole('dialog')
     expect(within(dialog).getByText(/Customer-facing delivery fee/)).toBeInTheDocument()
@@ -250,7 +267,7 @@ describe('ShippingPage', () => {
     })
     expect(await within(dialog).findByText(/42\.00/)).toBeInTheDocument()
 
-    await user.click(within(dialog).getByRole('button', { name: 'Save shipment' }))
+    await user.click(within(dialog).getByRole('button', { name: 'Mark shipping resolved' }))
     await waitFor(() => {
       expect(mockedApi.shipOrder).toHaveBeenCalledWith(
         'order-needs',
@@ -261,6 +278,23 @@ describe('ShippingPage', () => {
           areaId: '',
         }),
       )
+    })
+  })
+
+  it('marks selected resolved orders as shipped in bulk', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ShippingPage />)
+
+    await screen.findByText('5 Nile Street')
+    await user.click(screen.getByRole('button', { name: 'Ready to ship · 1' }))
+    await screen.findByText('Nour')
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select order ORDER-RE' }))
+    expect(screen.getByText('1 resolved order selected')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Mark shipped' })[0])
+
+    await waitFor(() => {
+      expect(mockedApi.updateOrdersStatus).toHaveBeenCalledWith(['order-ready'], 'shipped')
     })
   })
 })

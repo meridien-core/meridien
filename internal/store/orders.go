@@ -223,23 +223,24 @@ func getOrderByID(ctx context.Context, q DBTX, id string, withItems bool) (*doma
 
 func loadOrderShipment(ctx context.Context, q DBTX, orderID string) (*domain.OrderShipment, error) {
 	var (
-		shipment   domain.OrderShipment
-		addressRaw string
-		createdRaw string
-		updatedRaw string
+		shipment    domain.OrderShipment
+		addressRaw  string
+		resolvedRaw string
+		createdRaw  string
+		updatedRaw  string
 	)
 	err := q.QueryRowContext(ctx, `
-		SELECT id, order_id, provider_code, provider_name, status,
+		SELECT id, order_id, provider_code, provider_name,
 			region_id, region_name, region_name_ar,
 			zone_id, zone_name, zone_name_ar,
 			area_id, area_name, area_name_ar,
-			cost_cents, address_json, created_at, updated_at
+			cost_cents, address_json, resolved_at, created_at, updated_at
 		FROM order_shipments WHERE order_id = ?`, orderID).Scan(
-		&shipment.ID, &shipment.OrderID, &shipment.ProviderCode, &shipment.ProviderName, &shipment.Status,
+		&shipment.ID, &shipment.OrderID, &shipment.ProviderCode, &shipment.ProviderName,
 		&shipment.RegionID, &shipment.RegionName, &shipment.RegionNameAr,
 		&shipment.ZoneID, &shipment.ZoneName, &shipment.ZoneNameAr,
 		&shipment.AreaID, &shipment.AreaName, &shipment.AreaNameAr,
-		&shipment.CostCents, &addressRaw, &createdRaw, &updatedRaw,
+		&shipment.CostCents, &addressRaw, &resolvedRaw, &createdRaw, &updatedRaw,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
@@ -255,6 +256,7 @@ func loadOrderShipment(ctx context.Context, q DBTX, orderID string) (*domain.Ord
 			shipment.Address.Attributes = make([]domain.OrderAddressAttribute, 0)
 		}
 	}
+	shipment.ResolvedAt = parseTime(resolvedRaw)
 	shipment.CreatedAt = parseTime(createdRaw)
 	shipment.UpdatedAt = parseTime(updatedRaw)
 	return &shipment, nil
@@ -488,6 +490,11 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 		); err != nil {
 			return fmt.Errorf("create order: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO order_status_history (id, order_id, from_status, to_status, created_at)
+			VALUES (?, ?, '', ?, ?)`, uuid.NewString(), orderID, string(order.Status), nowRaw); err != nil {
+			return fmt.Errorf("record initial order status: %w", err)
+		}
 
 		for _, item := range order.Items {
 			optionsRaw := "[]"
@@ -666,8 +673,9 @@ func (r *OrderRepository) SetDeliveryFee(ctx context.Context, orderID string, fe
 }
 
 // SetShipment freezes the carrier destination and a full address snapshot on
-// the order. One shipment per order is supported; updating replaces the
-// existing shipment while keeping its id and creation time.
+// a processing order and marks its shipping as resolved. The order stays in
+// processing until the user confirms it in the Shipping workspace. Updating
+// replaces the existing shipment while keeping its id and creation time.
 func (r *OrderRepository) SetShipment(ctx context.Context, shipment *domain.OrderShipment) (*domain.Order, error) {
 	if shipment == nil {
 		return nil, fmt.Errorf("%w: shipment is required", domain.ErrInvalidShipping)
@@ -678,8 +686,8 @@ func (r *OrderRepository) SetShipment(ctx context.Context, shipment *domain.Orde
 		if err != nil {
 			return err
 		}
-		if order.Status == domain.OrderStatusCancelled {
-			return fmt.Errorf("%w: cannot ship a cancelled order", domain.ErrInvalidShipping)
+		if order.Status != domain.OrderStatusProcessing {
+			return fmt.Errorf("%w: shipping can only be resolved for processing orders", domain.ErrInvalidShipping)
 		}
 		if strings.TrimSpace(shipment.ProviderCode) == "" || strings.TrimSpace(shipment.ProviderName) == "" {
 			return fmt.Errorf("%w: shipping provider is required", domain.ErrInvalidShipping)
@@ -709,12 +717,8 @@ func (r *OrderRepository) SetShipment(ctx context.Context, shipment *domain.Orde
 		if err != nil {
 			return fmt.Errorf("encode shipment address: %w", err)
 		}
-		var existingID, existingCreated string
-		err = tx.QueryRowContext(ctx, `SELECT id, created_at FROM order_shipments WHERE order_id = ?`, shipment.OrderID).Scan(&existingID, &existingCreated)
-		status := strings.TrimSpace(shipment.Status)
-		if status == "" {
-			status = "created"
-		}
+		var existingID string
+		err = tx.QueryRowContext(ctx, `SELECT id FROM order_shipments WHERE order_id = ?`, shipment.OrderID).Scan(&existingID)
 		if errors.Is(err, sql.ErrNoRows) {
 			shipmentID := shipment.ID
 			if strings.TrimSpace(shipmentID) == "" {
@@ -722,44 +726,36 @@ func (r *OrderRepository) SetShipment(ctx context.Context, shipment *domain.Orde
 			}
 			if _, err := tx.ExecContext(ctx, `
 				INSERT INTO order_shipments (
-					id, order_id, provider_code, provider_name, status,
+					id, order_id, provider_code, provider_name,
 					region_id, region_name, region_name_ar,
 					zone_id, zone_name, zone_name_ar,
 					area_id, area_name, area_name_ar,
-					cost_cents, address_json, created_at, updated_at
+					cost_cents, address_json, resolved_at, created_at, updated_at
 				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-				shipmentID, shipment.OrderID, shipment.ProviderCode, shipment.ProviderName, status,
+				shipmentID, shipment.OrderID, shipment.ProviderCode, shipment.ProviderName,
 				shipment.RegionID, shipment.RegionName, shipment.RegionNameAr,
 				shipment.ZoneID, shipment.ZoneName, shipment.ZoneNameAr,
 				shipment.AreaID, shipment.AreaName, shipment.AreaNameAr,
-				shipment.CostCents, string(addressRaw), nowRaw, nowRaw,
+				shipment.CostCents, string(addressRaw), nowRaw, nowRaw, nowRaw,
 			); err != nil {
 				return fmt.Errorf("create order shipment: %w", err)
 			}
 		} else if err != nil {
 			return fmt.Errorf("load existing order shipment: %w", err)
 		} else {
-			status = strings.TrimSpace(shipment.Status)
-			if status == "" {
-				var existingStatus string
-				if err := tx.QueryRowContext(ctx, `SELECT status FROM order_shipments WHERE id = ?`, existingID).Scan(&existingStatus); err != nil {
-					return fmt.Errorf("load existing shipment status: %w", err)
-				}
-				status = existingStatus
-			}
 			if _, err := tx.ExecContext(ctx, `
 				UPDATE order_shipments SET
-					provider_code = ?, provider_name = ?, status = ?,
+					provider_code = ?, provider_name = ?,
 					region_id = ?, region_name = ?, region_name_ar = ?,
 					zone_id = ?, zone_name = ?, zone_name_ar = ?,
 					area_id = ?, area_name = ?, area_name_ar = ?,
-					cost_cents = ?, address_json = ?, updated_at = ?
+					cost_cents = ?, address_json = ?, resolved_at = ?, updated_at = ?
 				WHERE order_id = ?`,
-				shipment.ProviderCode, shipment.ProviderName, status,
+				shipment.ProviderCode, shipment.ProviderName,
 				shipment.RegionID, shipment.RegionName, shipment.RegionNameAr,
 				shipment.ZoneID, shipment.ZoneName, shipment.ZoneNameAr,
 				shipment.AreaID, shipment.AreaName, shipment.AreaNameAr,
-				shipment.CostCents, string(addressRaw), nowRaw, shipment.OrderID,
+				shipment.CostCents, string(addressRaw), nowRaw, nowRaw, shipment.OrderID,
 			); err != nil {
 				return fmt.Errorf("update order shipment: %w", err)
 			}
@@ -789,9 +785,9 @@ func (r *OrderRepository) SetShipment(ctx context.Context, shipment *domain.Orde
 	return updated, nil
 }
 
-// UpdateStatus transitions an order. Only pending -> completed and
-// pending -> cancelled are allowed. Cancelling a pending order restores stock
-// once; repeated requests for the same status are idempotent no-ops.
+// UpdateStatus transitions an order through the unified lifecycle. Invalid
+// transitions are rejected, shipped requires a resolved shipment, and
+// cancelled/returned orders restore stock exactly once.
 func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status domain.OrderStatus) (*domain.Order, error) {
 	var updated *domain.Order
 	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
@@ -803,60 +799,33 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 			updated = order
 			return nil
 		}
-
-		allowed := (order.Status == domain.OrderStatusPending && status == domain.OrderStatusCompleted) ||
-			(order.Status == domain.OrderStatusPending && status == domain.OrderStatusCancelled)
-		if !allowed {
+		if !orderTransitionAllowed(order.Status, status) {
 			return fmt.Errorf("%w: cannot change order from %q to %q", domain.ErrInvalidTransition, order.Status, status)
+		}
+		if status == domain.OrderStatusShipped {
+			var resolved int
+			err := tx.QueryRowContext(ctx, `
+				SELECT COUNT(*) FROM order_shipments
+				WHERE order_id = ? AND resolved_at != ''`, id).Scan(&resolved)
+			if err != nil {
+				return fmt.Errorf("check resolved shipping: %w", err)
+			}
+			if resolved == 0 {
+				return fmt.Errorf("%w: resolve shipping before marking the order as shipped", domain.ErrInvalidTransition)
+			}
 		}
 
 		now := time.Now().UTC()
 		nowRaw := formatTime(now)
-		if status == domain.OrderStatusCancelled {
+		if status == domain.OrderStatusCancelled || status == domain.OrderStatusReturned {
+			source := domain.StockSourceOrderCancel
+			reason := "Order cancelled — stock restored"
+			if status == domain.OrderStatusReturned {
+				source = domain.StockSourceOrderReturn
+				reason = "Order returned — stock restored"
+			}
 			for _, item := range order.Items {
-				var previousStock, newStock int
-				if item.VariantID != "" {
-					err := tx.QueryRowContext(ctx,
-						`SELECT stock_qty FROM product_variants WHERE id = ?`, item.VariantID,
-					).Scan(&previousStock)
-					if errors.Is(err, sql.ErrNoRows) {
-						return fmt.Errorf("restock order item %q: variant no longer exists", item.SKU)
-					}
-					if err != nil {
-						return fmt.Errorf("load stock for order item %q: %w", item.SKU, err)
-					}
-					newStock = previousStock + item.Quantity
-					if _, err := tx.ExecContext(ctx,
-						`UPDATE product_variants SET stock_qty = ?, updated_at = ? WHERE id = ?`,
-						newStock, nowRaw, item.VariantID,
-					); err != nil {
-						return fmt.Errorf("restock order item %q: %w", item.SKU, err)
-					}
-				} else {
-					// Legacy safety for rows that predate variant migration.
-					if err := tx.QueryRowContext(ctx,
-						`SELECT stock_qty FROM products WHERE id = ?`, item.ProductID,
-					).Scan(&previousStock); err != nil {
-						if errors.Is(err, sql.ErrNoRows) {
-							return fmt.Errorf("restock order item %q: product no longer exists", item.SKU)
-						}
-						return fmt.Errorf("load legacy stock for order item %q: %w", item.SKU, err)
-					}
-					newStock = previousStock + item.Quantity
-					if _, err := tx.ExecContext(ctx,
-						`UPDATE products SET stock_qty = ?, updated_at = ? WHERE id = ?`,
-						newStock, nowRaw, item.ProductID,
-					); err != nil {
-						return fmt.Errorf("restock order item %q: %w", item.SKU, err)
-					}
-				}
-				if err := recordStockMovementTx(ctx, tx, domain.StockMovement{
-					VariantID: item.VariantID, ProductID: item.ProductID, ProductName: item.Name,
-					VariantLabel: item.VariantLabel, SKU: item.SKU,
-					PreviousStock: previousStock, Delta: item.Quantity, NewStock: newStock,
-					Source: domain.StockSourceOrderCancel, Reason: "Order cancelled — stock restored",
-					OrderID: id, CreatedAt: now,
-				}); err != nil {
+				if err := changeOrderItemStockTx(ctx, tx, item, item.Quantity, source, reason, id, now); err != nil {
 					return err
 				}
 			}
@@ -868,6 +837,13 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 		); err != nil {
 			return fmt.Errorf("update order status: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO order_status_history (id, order_id, from_status, to_status, created_at)
+			VALUES (?, ?, ?, ?, ?)`,
+			uuid.NewString(), id, string(order.Status), string(status), nowRaw,
+		); err != nil {
+			return fmt.Errorf("record order status change: %w", err)
+		}
 
 		updated, err = getOrderByID(ctx, tx, id, true)
 		return err
@@ -876,6 +852,23 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 		return nil, err
 	}
 	return updated, nil
+}
+
+func orderTransitionAllowed(from, to domain.OrderStatus) bool {
+	switch from {
+	case domain.OrderStatusPending:
+		return to == domain.OrderStatusProcessing || to == domain.OrderStatusCompleted || to == domain.OrderStatusCancelled
+	case domain.OrderStatusProcessing:
+		return to == domain.OrderStatusShipped || to == domain.OrderStatusCompleted || to == domain.OrderStatusCancelled
+	case domain.OrderStatusShipped:
+		return to == domain.OrderStatusDelivered || to == domain.OrderStatusReturned
+	case domain.OrderStatusDelivered:
+		return to == domain.OrderStatusCompleted || to == domain.OrderStatusReturned
+	case domain.OrderStatusCompleted:
+		return to == domain.OrderStatusReturned
+	default:
+		return false
+	}
 }
 
 // changeOrderItemStockTx applies delta to the stock backing an order item

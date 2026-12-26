@@ -28,6 +28,7 @@ import type {
   ShippingZone,
   ShippingZonePriceInput,
   UpdateShippingProviderInput,
+  UpdateOrdersStatusResult,
   AddressFieldDefinition,
   AddressFieldInput,
   StockMovement,
@@ -89,6 +90,8 @@ export const api = {
     call<Order>('UpdateOrderItems', id, items),
   updateOrderStatus: (id: string, status: string) =>
     call<Order>('UpdateOrderStatus', id, status),
+  updateOrdersStatus: (ids: string[], status: string) =>
+    call<UpdateOrdersStatusResult>('UpdateOrdersStatus', ids, status),
   updateOrderCustomer: (id: string, customerId: string) =>
     call<Order>('UpdateOrderCustomer', id, customerId),
   updateOrderAddress: (id: string, input: OrderAddressInput) =>

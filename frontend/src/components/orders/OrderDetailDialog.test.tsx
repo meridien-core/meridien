@@ -263,7 +263,7 @@ describe('OrderDetailDialog item editing', () => {
     expect(screen.queryByRole('button', { name: /Edit fee/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Cancel order/i })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Mark completed/i })).not.toBeInTheDocument()
-    expect(screen.getByText(/Locked — completed and cancelled orders keep their address/i)).toBeInTheDocument()
+    expect(screen.getByText(/Locked — only pending orders can change the address snapshot/i)).toBeInTheDocument()
   })
 })
 

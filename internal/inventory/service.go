@@ -33,13 +33,17 @@ func (s *Service) AdjustVariantStock(ctx context.Context, variantID string, delt
 	if reason == "" {
 		reason = "Manual adjustment"
 	}
-	if len(reason) > 100 {
-		reason = reason[:100]
-	}
-	if len(note) > 500 {
-		note = note[:500]
-	}
+	reason = truncateRunes(reason, 100)
+	note = truncateRunes(note, 500)
 	return s.repo.AdjustVariantStock(ctx, strings.TrimSpace(variantID), delta, reason, note)
+}
+
+func truncateRunes(value string, max int) string {
+	runes := []rune(value)
+	if len(runes) <= max {
+		return value
+	}
+	return string(runes[:max])
 }
 
 // ListStockMovements returns the stock audit ledger newest first. An empty

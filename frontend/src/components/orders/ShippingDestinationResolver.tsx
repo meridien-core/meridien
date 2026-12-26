@@ -305,7 +305,6 @@ export function ShippingDestinationResolver({
               value={displayName(selectedRegion, language)}
               meta={t('Matched from address')}
               onChange={() => overrideField('region')}
-              idPrefix={`${idPrefix}-region`}
             />
           )}
 
@@ -344,7 +343,6 @@ export function ShippingDestinationResolver({
                 value={displayName(selectedZone ?? undefined, language)}
                 meta={t('Matched from address')}
                 onChange={() => overrideField('zone')}
-                idPrefix={`${idPrefix}-zone`}
               />
             ))}
 
@@ -359,7 +357,6 @@ export function ShippingDestinationResolver({
                 value={displayName(selectedArea, language)}
                 meta={t('Matched from address')}
                 onChange={() => overrideField('area')}
-                idPrefix={`${idPrefix}-area`}
               />
             ) : (
               <Field label={t('Area / district (optional)')} htmlFor={`${idPrefix}-area`}>
@@ -419,13 +416,11 @@ function MatchedField({
   value,
   meta,
   onChange,
-  idPrefix,
 }: {
   label: string
   value: string
   meta: string
   onChange: () => void
-  idPrefix: string
 }) {
   return (
     <div className="rounded-[12px] border border-success/30 bg-success/5 px-3 py-2.5">
@@ -445,7 +440,7 @@ function MatchedField({
           variant="ghost"
           size="sm"
           onClick={onChange}
-          aria-label={`Change ${label} ${idPrefix}`}
+          aria-label={`${t('Change')} ${label}`}
         >
           <Pencil className="h-3.5 w-3.5" />
           {t('Change')}

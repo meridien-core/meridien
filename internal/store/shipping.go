@@ -323,8 +323,31 @@ func (r *ShippingRepository) ReplaceDataset(ctx context.Context, imp domain.Ship
 			nowRaw, providerCode); err != nil {
 			return fmt.Errorf("activate shipping dataset: %w", err)
 		}
+		if _, err := tx.ExecContext(ctx, `DELETE FROM settings WHERE key = ?`, datasetRemovedKey(providerCode)); err != nil {
+			return fmt.Errorf("clear dataset removal marker: %w", err)
+		}
 		return nil
 	})
+}
+
+func datasetRemovedKey(providerCode string) string {
+	return "shipping_dataset_removed:" + strings.TrimSpace(providerCode)
+}
+
+// DatasetRemoved reports whether the user explicitly removed this provider's
+// dataset. The marker keeps built-in seeding from restoring it on restart.
+func (r *ShippingRepository) DatasetRemoved(ctx context.Context, providerCode string) (bool, error) {
+	var value string
+	err := r.store.db.QueryRowContext(ctx,
+		`SELECT value FROM settings WHERE key = ?`, datasetRemovedKey(providerCode),
+	).Scan(&value)
+	if errors.Is(err, sql.ErrNoRows) {
+		return false, nil
+	}
+	if err != nil {
+		return false, fmt.Errorf("read shipping dataset removal marker: %w", err)
+	}
+	return strings.TrimSpace(value) == "1", nil
 }
 
 func nullableBoolInt(b *bool) any {
@@ -356,6 +379,12 @@ func (r *ShippingRepository) ResetDataset(ctx context.Context, providerCode stri
 		}
 		if affected, _ := res.RowsAffected(); affected == 0 {
 			return domain.ErrNotFound
+		}
+		if _, err := tx.ExecContext(ctx, `
+			INSERT INTO settings (key, value) VALUES (?, '1')
+			ON CONFLICT(key) DO UPDATE SET value = excluded.value`,
+			datasetRemovedKey(providerCode)); err != nil {
+			return fmt.Errorf("record shipping dataset removal: %w", err)
 		}
 		return nil
 	})

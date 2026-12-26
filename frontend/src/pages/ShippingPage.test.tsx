@@ -223,8 +223,8 @@ describe('ShippingPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Shipping' })).toBeInTheDocument()
     await waitFor(() => {
-      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'processing', 100, 0)
-      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'shipped', 100, 0)
+      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'processing', 200, 0)
+      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'shipped', 200, 0)
     })
 
     expect(await screen.findByText('5 Nile Street')).toBeInTheDocument()

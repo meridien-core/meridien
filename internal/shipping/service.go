@@ -31,6 +31,7 @@ type Repository interface {
 	DefaultProviderCode(ctx context.Context) (string, error)
 	ReplaceDataset(ctx context.Context, imp domain.ShippingImport) error
 	ResetDataset(ctx context.Context, providerCode string) error
+	DatasetRemoved(ctx context.Context, providerCode string) (bool, error)
 	ListRegions(ctx context.Context, providerCode string) ([]domain.ShippingRegion, error)
 	ListZones(ctx context.Context, providerCode, regionExternalID string) ([]domain.ShippingZone, error)
 	GetZone(ctx context.Context, providerCode, regionExternalID, zoneExternalID string) (*domain.ShippingZone, error)
@@ -248,6 +249,13 @@ func (s *Service) EnsureBuiltinDatasets(ctx context.Context) error {
 		var header coverageFile
 		if err := json.Unmarshal(data, &header); err != nil {
 			return fmt.Errorf("parse built-in shipping dataset %s: %w", entry.Name(), err)
+		}
+		removed, err := s.repo.DatasetRemoved(ctx, providerCode)
+		if err != nil {
+			return fmt.Errorf("check removed built-in shipping dataset %s: %w", providerCode, err)
+		}
+		if removed {
+			continue
 		}
 		provider, err := s.repo.GetProvider(ctx, providerCode)
 		if err != nil {

@@ -153,7 +153,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
             </div>
             <Button onClick={() => onNavigate('products')}>
               {t('Add a product')}
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4 rtl:rotate-180" />
             </Button>
           </CardContent>
         </Card>
@@ -299,7 +299,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
             </div>
             <Button variant="ghost" size="sm" onClick={() => onNavigate('inventory')}>
               {t('Manage')}
-              <ArrowRight className="h-3.5 w-3.5" />
+              <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
             </Button>
           </CardHeader>
           <CardContent>
@@ -357,7 +357,7 @@ export default function DashboardPage({ onNavigate }: { onNavigate: (page: PageK
           </div>
           <Button variant="ghost" size="sm" onClick={() => onNavigate('orders')}>
             {t('View all')}
-            <ArrowRight className="h-3.5 w-3.5" />
+            <ArrowRight className="h-3.5 w-3.5 rtl:rotate-180" />
           </Button>
         </CardHeader>
         <CardContent className="p-0">

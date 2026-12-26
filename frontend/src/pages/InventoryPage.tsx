@@ -98,7 +98,7 @@ export default function InventoryPage({
             <Button variant="outline" onClick={() => onNavigate('products')}>
               <Boxes className="h-4 w-4" />
               {t('View catalog')}
-              <ArrowRight className="h-4 w-4" />
+              <ArrowRight className="h-4 w-4 rtl:rotate-180" />
             </Button>
           ) : undefined
         }

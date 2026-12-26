@@ -41,6 +41,55 @@ func TestResolveDBPathMigratesLegacyDatabaseAndSidecars(t *testing.T) {
 	}
 }
 
+func TestMoveLegacyDBFilesRollsBackOnFailure(t *testing.T) {
+	dir := t.TempDir()
+	files := []legacyDBFile{
+		{src: filepath.Join(dir, "old.sqlite"), dst: filepath.Join(dir, "new.sqlite")},
+		{src: filepath.Join(dir, "old.sqlite-wal"), dst: filepath.Join(dir, "new.sqlite-wal")},
+		{src: filepath.Join(dir, "old.sqlite-shm"), dst: filepath.Join(dir, "new.sqlite-shm")},
+	}
+	for _, file := range files {
+		if err := os.WriteFile(file.src, []byte(filepath.Base(file.src)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	failOn := files[2].src
+	err := moveLegacyDBFiles(files, func(src, dst string) error {
+		if src == failOn {
+			return os.ErrPermission
+		}
+		return os.Rename(src, dst)
+	})
+	if err == nil {
+		t.Fatal("expected migration failure")
+	}
+	for _, file := range files {
+		if _, err := os.Stat(file.src); err != nil {
+			t.Fatalf("source %s was not restored: %v", file.src, err)
+		}
+		if _, err := os.Stat(file.dst); !os.IsNotExist(err) {
+			t.Fatalf("destination %s should not remain after rollback, err=%v", file.dst, err)
+		}
+	}
+}
+
+func TestWriteFileAtomicReplacesDestination(t *testing.T) {
+	dest := filepath.Join(t.TempDir(), "nested", "export.csv")
+	if err := os.MkdirAll(filepath.Dir(dest), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(dest, []byte("old"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := writeFileAtomic(dest, []byte("new"), 0o644); err != nil {
+		t.Fatalf("writeFileAtomic: %v", err)
+	}
+	data, err := os.ReadFile(dest)
+	if err != nil || string(data) != "new" {
+		t.Fatalf("unexpected destination content %q, err=%v", data, err)
+	}
+}
+
 func TestResolveDBPathPrefersExistingNewDatabase(t *testing.T) {
 	configDir := t.TempDir()
 	legacyDir := filepath.Join(configDir, "MeridienERP")

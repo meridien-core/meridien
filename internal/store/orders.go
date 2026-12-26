@@ -763,9 +763,11 @@ func (r *OrderRepository) SetShipment(ctx context.Context, shipment *domain.Orde
 		if strings.TrimSpace(shipment.RegionID) == "" || strings.TrimSpace(shipment.ZoneID) == "" {
 			return fmt.Errorf("%w: shipping destination is required", domain.ErrInvalidShipping)
 		}
-		if strings.TrimSpace(shipment.Address.Line1) == "" {
-			return fmt.Errorf("%w: shipping address line 1 is required", domain.ErrInvalidShipping)
+		address, err := normalizeShipmentAddressTx(ctx, tx, &shipment.Address)
+		if err != nil {
+			return err
 		}
+		shipment.Address = *address
 		now := time.Now().UTC()
 		nowRaw := formatTime(now)
 		attrs := shipment.Address.Attributes
@@ -1369,6 +1371,71 @@ func orderAddressAttributes(defs []domain.AddressFieldDefinition, values map[str
 	return attrs, nil
 }
 
+// normalizeShipmentAddressTx validates a frozen shipment address with the same
+// rules used for order/customer addresses, including current required custom
+// fields and geography integrity.
+func normalizeShipmentAddressTx(ctx context.Context, tx *sql.Tx, address *domain.OrderAddress) (*domain.OrderAddress, error) {
+	label := strings.TrimSpace(address.Label)
+	line1 := strings.TrimSpace(address.Line1)
+	line2 := strings.TrimSpace(address.Line2)
+	if label != "" && len(label) > 100 {
+		return nil, fmt.Errorf("%w: address label must be at most 100 characters", domain.ErrInvalidShipping)
+	}
+	if line1 == "" {
+		return nil, fmt.Errorf("%w: shipping address line 1 is required", domain.ErrInvalidShipping)
+	}
+	if len(line1) > 255 {
+		return nil, fmt.Errorf("%w: shipping address line 1 must be at most 255 characters", domain.ErrInvalidShipping)
+	}
+	if len(line2) > 255 {
+		return nil, fmt.Errorf("%w: shipping address line 2 must be at most 255 characters", domain.ErrInvalidShipping)
+	}
+	defs, err := listAddressFieldsTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	knownFields := make(map[string]bool, len(defs))
+	for _, def := range defs {
+		knownFields[def.ID] = true
+	}
+	values := make(map[string]string, len(address.Attributes))
+	historical := make([]domain.OrderAddressAttribute, 0)
+	for _, attr := range address.Attributes {
+		fieldID := strings.TrimSpace(attr.FieldID)
+		value := strings.TrimSpace(attr.Value)
+		if value == "" {
+			continue
+		}
+		if fieldID != "" && knownFields[fieldID] {
+			values[fieldID] = value
+			continue
+		}
+		// Keep snapshotted values whose field definition was later removed so
+		// historical order data is not lost when shipping an old order.
+		historical = append(historical, domain.OrderAddressAttribute{
+			FieldID: fieldID,
+			Name:    strings.TrimSpace(attr.Name),
+			Value:   value,
+		})
+	}
+	attrs, err := orderAddressAttributes(defs, values)
+	if err != nil {
+		return nil, err
+	}
+	attrs = append(attrs, historical...)
+	location, err := resolveAddressLocationTx(ctx, tx, address.Location)
+	if err != nil {
+		return nil, err
+	}
+	return &domain.OrderAddress{
+		Label:      label,
+		Line1:      line1,
+		Line2:      line2,
+		Location:   location,
+		Attributes: attrs,
+	}, nil
+}
+
 func resolveOrderAddressTx(ctx context.Context, tx *sql.Tx, customerID string, req *domain.OrderAddressRequest) (*domain.OrderAddress, error) {
 	if req == nil {
 		return nil, nil
@@ -1427,15 +1494,9 @@ func resolveOrderAddressTx(ctx context.Context, tx *sql.Tx, customerID string, r
 		if err := rows.Close(); err != nil {
 			return nil, fmt.Errorf("close customer address attributes: %w", err)
 		}
-		attrs := make([]domain.OrderAddressAttribute, 0)
-		for _, def := range defs {
-			if value := strings.TrimSpace(values[def.ID]); value != "" {
-				attrs = append(attrs, domain.OrderAddressAttribute{
-					FieldID: def.ID,
-					Name:    def.Name,
-					Value:   value,
-				})
-			}
+		attrs, err := orderAddressAttributes(defs, values)
+		if err != nil {
+			return nil, err
 		}
 		return &domain.OrderAddress{Label: label, Line1: line1, Line2: line2, Location: location, Attributes: attrs}, nil
 	}

@@ -46,7 +46,7 @@ interface NavItem {
   description: string
 }
 
-const NAV_ITEMS: NavItem[] = [
+export const NAV_ITEMS: NavItem[] = [
   { key: 'dashboard', label: 'Dashboard', icon: LayoutDashboard, description: 'Overview & sales' },
   { key: 'products', label: 'Products', icon: Package, description: 'Catalog & pricing' },
   { key: 'inventory', label: 'Inventory', icon: Boxes, description: 'Stock & ledger' },

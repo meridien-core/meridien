@@ -481,7 +481,7 @@ export default function NewOrderPage({
         description={t('Build the whole order on one page — choose or add a customer, add a delivery address and search the catalog without leaving this screen.')}
         actions={
           <Button type="button" variant="outline" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4" />
+            <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
             {t('Back to orders')}
           </Button>
         }

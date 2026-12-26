@@ -8,6 +8,39 @@ import (
 	"github.com/meridien-engine/meridien-desktop/internal/dto"
 )
 
+func TestRemovedBuiltinShippingDatasetStaysRemovedAfterRestart(t *testing.T) {
+	ctx := context.Background()
+	dbPath := filepath.Join(t.TempDir(), "shipping-reset.sqlite")
+	t.Setenv("MERIDIEN_DB_PATH", dbPath)
+
+	app, err := NewApp()
+	if err != nil {
+		t.Fatalf("NewApp: %v", err)
+	}
+	app.Startup(ctx)
+	if err := app.ResetShippingDataset("bosta"); err != nil {
+		app.Shutdown(ctx)
+		t.Fatalf("ResetShippingDataset: %v", err)
+	}
+	app.Shutdown(ctx)
+
+	reopened, err := NewApp()
+	if err != nil {
+		t.Fatalf("reopen NewApp: %v", err)
+	}
+	reopened.Startup(ctx)
+	defer reopened.Shutdown(ctx)
+	providers, err := reopened.ListShippingProviders()
+	if err != nil {
+		t.Fatalf("ListShippingProviders: %v", err)
+	}
+	for _, provider := range providers {
+		if provider.Code == "bosta" && provider.Dataset != nil {
+			t.Fatalf("removed built-in dataset was reseeded after restart: %+v", provider.Dataset)
+		}
+	}
+}
+
 func TestShippingFlowEndToEnd(t *testing.T) {
 	ctx := context.Background()
 	dbPath := filepath.Join(t.TempDir(), "shipping.sqlite")

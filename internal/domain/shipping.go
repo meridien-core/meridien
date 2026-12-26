@@ -90,9 +90,8 @@ type ResolvedShippingDestination struct {
 // Customer-facing shipping resolution choices. The order delivery fee and
 // future accounting carrier cost are intentionally separate.
 const (
-	ShippingMethodFree     = "free"
-	ShippingMethodFixed    = "fixed"
-	ShippingMethodStandard = "standard"
+	ShippingMethodFree  = "free"
+	ShippingMethodFixed = "fixed"
 )
 
 // ShippingAddressResolution previews how an order address matches a carrier's

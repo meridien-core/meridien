@@ -1,6 +1,8 @@
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it } from 'vitest'
+import { NAV_ITEMS } from '../App'
+import { CATEGORIES as SETTINGS_CATEGORIES } from '../pages/SettingsPage'
 import {
   applyLanguage,
   formatError,
@@ -81,6 +83,16 @@ describe('localization', () => {
     expect(t('Free')).toBe('مجاني')
     expect(translate('ar', 'Ship order')).toBe('تجهيز للشحن')
     expect(translate('ar', 'Mark completed')).toBe('انهاء الطلب')
+  })
+
+  it('has Arabic translations for every navigation and settings entry', () => {
+    const keys = [
+      ...NAV_ITEMS.flatMap((item) => [item.label, item.description]),
+      ...SETTINGS_CATEGORIES.flatMap((category) => [category.label, category.description]),
+    ]
+    for (const key of keys) {
+      expect(translate('ar', key), key).not.toBe(key)
+    }
   })
 
   it('updates rendered UI and document direction when language changes', async () => {

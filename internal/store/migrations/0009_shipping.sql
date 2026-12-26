@@ -89,8 +89,8 @@ VALUES
 	('abs', 'ABS Courier', '', 1, 1, 1, 0, strftime('%Y-%m-%dT%H:%M:%fZ', 'now'), strftime('%Y-%m-%dT%H:%M:%fZ', 'now'));
 
 -- Shipping method on the order is the customer-facing delivery charge choice:
--- free, fixed (manual) or standard (carrier zone price). Accounting carrier
--- cost remains separate and is not derived from this customer charge.
+-- free or fixed (manual). Carrier cost is stored separately on the shipment
+-- and is not derived from this customer charge.
 ALTER TABLE orders ADD COLUMN shipping_method TEXT NOT NULL DEFAULT '';
 ALTER TABLE orders ADD COLUMN shipping_provider_code TEXT NOT NULL DEFAULT '';
 ALTER TABLE orders ADD COLUMN shipping_provider_name TEXT NOT NULL DEFAULT '';

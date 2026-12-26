@@ -586,6 +586,33 @@ func TestBackupToProducesUsableDatabase(t *testing.T) {
 	}
 }
 
+func TestBackupFailurePreservesExistingDestination(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	dest := filepath.Join(t.TempDir(), "snapshot.sqlite")
+	if err := os.WriteFile(dest, []byte("previous backup"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.Close(); err != nil {
+		t.Fatal(err)
+	}
+	if err := f.st.BackupTo(ctx, dest); err == nil {
+		t.Fatal("expected backup to fail after closing the database")
+	}
+	data, err := os.ReadFile(dest)
+	if err != nil || string(data) != "previous backup" {
+		t.Fatalf("failed backup changed previous destination: %q, err=%v", data, err)
+	}
+}
+
+func TestBackupRejectsLiveDatabaseDestination(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	if err := f.st.BackupTo(ctx, f.path); err == nil {
+		t.Fatal("expected backup to the live database path to fail")
+	}
+}
+
 func containsAll(haystack string, needles []string) bool {
 	for _, needle := range needles {
 		if !contains(haystack, needle) {
@@ -2415,7 +2442,7 @@ func TestOrderListsIncludeShipmentSnapshots(t *testing.T) {
 		Address: domain.OrderAddress{
 			Line1: "5 Resolved Street",
 			Location: domain.AddressLocation{
-				CountryCode: "EG", CountryName: "Egypt", GovernorateName: "Cairo", CityName: "Cairo",
+				CountryName: "Egypt", GovernorateName: "Cairo", CityName: "Cairo",
 			},
 		},
 	}); err != nil {
@@ -2459,5 +2486,90 @@ func TestOrderListsIncludeShipmentSnapshots(t *testing.T) {
 	ready, err = f.orders.ListReadyToShip(ctx)
 	if err != nil || len(ready) != 0 {
 		t.Fatalf("shipped orders must leave ready-to-ship list: %+v, %v", ready, err)
+	}
+}
+
+func TestShipOrderValidatesRequiredAddressFields(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.createProduct(t, "SHIP-REQ-1", "Required Field Widget", 1000, 5)
+	customer := f.createCustomer(t, "Required Field Customer")
+	field, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "National ID", FieldType: domain.AddressFieldText, Required: true, Enabled: true,
+	})
+	if err != nil {
+		t.Fatalf("create address field: %v", err)
+	}
+	order, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: customer.ID,
+		Lines:      []domain.OrderLine{{SKU: "SHIP-REQ-1", Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("place order: %v", err)
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusProcessing); err != nil {
+		t.Fatalf("start processing: %v", err)
+	}
+	shipment := &domain.OrderShipment{
+		OrderID: order.ID, ProviderCode: "bosta", ProviderName: "Bosta",
+		RegionID: "r1", RegionName: "Cairo", ZoneID: "z1", ZoneName: "Nasr City",
+		Address: domain.OrderAddress{Line1: "1 Missing Field Street"},
+	}
+	if _, err := f.erp.ShipOrder(ctx, shipment); !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("expected missing required field to be rejected, got %v", err)
+	}
+	shipment.Address.Attributes = []domain.OrderAddressAttribute{{FieldID: field.ID, Value: "12345"}}
+	if _, err := f.erp.ShipOrder(ctx, shipment); err != nil {
+		t.Fatalf("ship with required field: %v", err)
+	}
+}
+
+func TestSavedAddressOrderRevalidatesRequiredFields(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.createProduct(t, "SAVED-REQ-1", "Saved Address Widget", 1000, 5)
+	customer, err := f.customerSvc.Create(ctx, &domain.Customer{
+		Name: "Saved Address Customer",
+		Addresses: []domain.CustomerAddress{{
+			Label: "Home", Line1: "10 Saved Street", IsDefault: true,
+		}},
+	})
+	if err != nil {
+		t.Fatalf("create customer with address: %v", err)
+	}
+	if _, err := f.customerSvc.CreateAddressField(ctx, &domain.AddressFieldDefinition{
+		Name: "National ID", FieldType: domain.AddressFieldText, Required: true, Enabled: true,
+	}); err != nil {
+		t.Fatalf("create required field: %v", err)
+	}
+	_, err = f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID:      customer.ID,
+		Lines:           []domain.OrderLine{{SKU: "SAVED-REQ-1", Quantity: 1}},
+		DeliveryAddress: &domain.OrderAddressRequest{AddressID: customer.Addresses[0].ID},
+	})
+	if !errors.Is(err, domain.ErrInvalidAddress) {
+		t.Fatalf("expected saved address missing new required field to be rejected, got %v", err)
+	}
+}
+
+func TestStockAdjustmentTruncatesArabicTextSafely(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	product := f.createProduct(t, "UTF-8-1", "Arabic Note Widget", 1000, 5)
+	reason := strings.Repeat("ع", 120)
+	note := strings.Repeat("م", 600)
+	if _, err := f.inventorySvc.AdjustVariantStock(ctx, product.Variants[0].ID, 1, reason, note); err != nil {
+		t.Fatalf("adjust stock: %v", err)
+	}
+	movements, err := f.inventoryRepo.ListMovements(ctx, domain.StockMovementFilter{
+		VariantID: product.Variants[0].ID, Source: domain.StockSourceManual, Limit: 1,
+	})
+	if err != nil || len(movements) != 1 {
+		t.Fatalf("load movement: %+v, %v", movements, err)
+	}
+	if movements[0].Reason != strings.Repeat("ع", 100) ||
+		movements[0].Note != strings.Repeat("م", 500) {
+		t.Fatalf("unexpected truncated unicode text: reason=%q note length=%d",
+			movements[0].Reason, len([]rune(movements[0].Note)))
 	}
 }

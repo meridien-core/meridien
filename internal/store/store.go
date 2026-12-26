@@ -130,23 +130,65 @@ func (s *Store) WithTx(ctx context.Context, fn func(tx *sql.Tx) error) error {
 	return nil
 }
 
-// BackupTo writes a consistent snapshot of the database to dest.
+// BackupTo writes a consistent snapshot of the database to dest. The snapshot
+// is built in a temporary file beside the destination and only then renamed
+// into place, so a failed backup never removes or truncates a previous one.
 func (s *Store) BackupTo(ctx context.Context, dest string) error {
 	if strings.TrimSpace(dest) == "" {
 		return fmt.Errorf("backup destination is required")
 	}
-	if dir := filepath.Dir(dest); dir != "." && dir != "" {
+	if s.isLiveDatabasePath(dest) {
+		return fmt.Errorf("backup destination must not overwrite the live database")
+	}
+	dir := filepath.Dir(dest)
+	if dir != "." && dir != "" {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			return fmt.Errorf("create backup directory: %w", err)
 		}
 	}
-	if err := os.Remove(dest); err != nil && !os.IsNotExist(err) {
+	tmp, err := os.CreateTemp(dir, ".meridien-backup-*.sqlite")
+	if err != nil {
 		return fmt.Errorf("prepare backup destination: %w", err)
 	}
-	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", dest); err != nil {
+	tmpPath := tmp.Name()
+	if err := tmp.Close(); err != nil {
+		_ = os.Remove(tmpPath)
+		return fmt.Errorf("prepare backup destination: %w", err)
+	}
+	// VACUUM INTO requires that the target file does not already exist.
+	if err := os.Remove(tmpPath); err != nil {
+		return fmt.Errorf("prepare backup destination: %w", err)
+	}
+	defer func() { _ = os.Remove(tmpPath) }()
+
+	if _, err := s.db.ExecContext(ctx, "VACUUM INTO ?", tmpPath); err != nil {
 		return fmt.Errorf("backup database: %w", err)
 	}
+	if info, err := os.Stat(tmpPath); err != nil || info.Size() == 0 {
+		if err != nil {
+			return fmt.Errorf("verify backup: %w", err)
+		}
+		return fmt.Errorf("verify backup: file is empty")
+	}
+	if err := os.Rename(tmpPath, dest); err != nil {
+		return fmt.Errorf("replace backup destination: %w", err)
+	}
 	return nil
+}
+
+func (s *Store) isLiveDatabasePath(candidate string) bool {
+	if s.path == "" || s.path == ":memory:" || strings.HasPrefix(s.path, "file:") {
+		return false
+	}
+	live, err := filepath.Abs(s.path)
+	if err != nil {
+		return false
+	}
+	dest, err := filepath.Abs(candidate)
+	if err != nil {
+		return false
+	}
+	return filepath.Clean(live) == filepath.Clean(dest)
 }
 
 // ─── Migrations ──────────────────────────────────────────────────────────────

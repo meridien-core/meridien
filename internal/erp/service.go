@@ -13,26 +13,14 @@ import (
 
 const maxLineQuantity = 1_000_000
 
-// ShippingResolver validates a carrier/commercial-zone destination and returns
-// its frozen names plus effective user-owned zone price.
-type ShippingResolver interface {
-	ResolveDestination(ctx context.Context, providerCode, regionExternalID, zoneExternalID, areaExternalID string) (*domain.ResolvedShippingDestination, error)
-}
-
 // Service orchestrates catalog and order use cases.
 type Service struct {
 	products domain.ProductRepository
 	orders   domain.OrderRepository
-	shipping ShippingResolver
 }
 
 func NewService(products domain.ProductRepository, orders domain.OrderRepository) *Service {
 	return &Service{products: products, orders: orders}
-}
-
-// SetShippingResolver wires shipping destination pricing into order placement.
-func (s *Service) SetShippingResolver(resolver ShippingResolver) {
-	s.shipping = resolver
 }
 
 // ─── Products ────────────────────────────────────────────────────────────────
@@ -331,34 +319,6 @@ func (s *Service) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderCommand) 
 		cmd.ShippingAreaID = ""
 		cmd.ShippingAreaName = ""
 		cmd.ShippingAreaNameAr = ""
-	case domain.ShippingMethodStandard:
-		if cmd.DeliveryAddress == nil {
-			return nil, fmt.Errorf("%w: standard shipping requires a delivery address", domain.ErrInvalidOrder)
-		}
-		if s.shipping == nil {
-			return nil, fmt.Errorf("%w: shipping configuration is not available", domain.ErrInvalidShipping)
-		}
-		dest, err := s.shipping.ResolveDestination(ctx,
-			strings.TrimSpace(cmd.ShippingProviderCode),
-			strings.TrimSpace(cmd.ShippingRegionID),
-			strings.TrimSpace(cmd.ShippingZoneID),
-			strings.TrimSpace(cmd.ShippingAreaID),
-		)
-		if err != nil {
-			return nil, err
-		}
-		cmd.DeliveryFeeCents = dest.PriceCents
-		cmd.ShippingProviderCode = dest.ProviderCode
-		cmd.ShippingProviderName = dest.ProviderName
-		cmd.ShippingRegionID = dest.RegionID
-		cmd.ShippingRegionName = dest.RegionName
-		cmd.ShippingRegionNameAr = dest.RegionNameAr
-		cmd.ShippingZoneID = dest.ZoneID
-		cmd.ShippingZoneName = dest.ZoneName
-		cmd.ShippingZoneNameAr = dest.ZoneNameAr
-		cmd.ShippingAreaID = dest.AreaID
-		cmd.ShippingAreaName = dest.AreaName
-		cmd.ShippingAreaNameAr = dest.AreaNameAr
 	default:
 		return nil, fmt.Errorf("%w: unknown shipping method %q", domain.ErrInvalidOrder, method)
 	}

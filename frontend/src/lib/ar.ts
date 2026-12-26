@@ -59,6 +59,7 @@ export const ar: Record<string, string> = {
   'Catalog & pricing': 'الكتالوج والأسعار',
   'Stock & ledger': 'المخزون والسجل',
   'Checkout & fulfilment': 'البيع والتنفيذ',
+  'Carrier queue & preparation': 'قائمة الشحن والتجهيز',
   'People & history': 'الأشخاص والسجل',
   'Profile & backups': 'الملف والنسخ الاحتياطي',
   'Main navigation': 'التنقل الرئيسي',
@@ -437,6 +438,7 @@ export const ar: Record<string, string> = {
   'Defaults & stock alerts': 'الإعدادات الافتراضية وتنبيهات المخزون',
   'Language & appearance': 'اللغة والمظهر',
   'Language, theme & font': 'اللغة والسمة والخط',
+  'Companies, datasets & zone pricing': 'شركات الشحن والنطاقات وأسعار المناطق',
   'Countries & address fields': 'الدول وحقول العنوان',
   'Local database & exports': 'قاعدة البيانات المحلية والتصدير',
   'About': 'حول التطبيق',
@@ -1063,4 +1065,8 @@ export const ar: Record<string, string> = {
   "{count} orders ready to ship": "{count} طلبات جاهزة للشحن",
   "Download": "تنزيل",
 
+  'Discard unsaved settings?': 'تجاهل الإعدادات غير المحفوظة؟',
+  'Your settings changes on this tab will be lost if you switch categories.':
+    'ستفقد تغييرات الإعدادات في هذا التبويب إذا انتقلت إلى فئة أخرى.',
+  'Discard changes': 'تجاهل التغييرات',
 }

@@ -22,7 +22,7 @@ import {
   Search,
   ShoppingBag,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { OrderDetailDialog } from '../components/orders/OrderDetailDialog'
 import { EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
 import {
@@ -150,6 +150,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
   const [sorting, setSorting] = useState<SortingState>([{ id: 'createdAt', desc: true }])
   const [detailId, setDetailId] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
+  const [openMenuId, setOpenMenuId] = useState<string | null>(null)
   const [pendingConfirm, setPendingConfirm] = useState<{
     ids: string[]
     status: 'cancelled' | 'returned'
@@ -237,6 +238,42 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
   const rangeStart = total === 0 ? 0 : page * PAGE_SIZE + 1
   const rangeEnd = Math.min(total, (page + 1) * PAGE_SIZE)
   const allPageSelected = orders.length > 0 && orders.every((order) => selectedIds.has(order.id))
+
+  useEffect(() => {
+    setSelectedIds(new Set())
+  }, [debouncedSearch, statusFilter, page])
+
+  useEffect(() => {
+    const visible = new Set(orders.map((order) => order.id))
+    setSelectedIds((current) => {
+      const next = new Set<string>()
+      for (const id of current) {
+        if (visible.has(id)) next.add(id)
+      }
+      return next.size === current.size ? current : next
+    })
+  }, [orders])
+
+  useEffect(() => {
+    if (!openMenuId) return
+    function handlePointerDown(event: PointerEvent) {
+      const target = event.target as Element | null
+      if (!target?.closest(`[data-order-menu="${openMenuId}"]`)) {
+        setOpenMenuId(null)
+      }
+    }
+    function handleKeyDown(event: globalThis.KeyboardEvent) {
+      if (event.key === 'Escape') {
+        setOpenMenuId(null)
+      }
+    }
+    document.addEventListener('pointerdown', handlePointerDown)
+    document.addEventListener('keydown', handleKeyDown)
+    return () => {
+      document.removeEventListener('pointerdown', handlePointerDown)
+      document.removeEventListener('keydown', handleKeyDown)
+    }
+  }, [openMenuId])
 
   function toggleSelected(id: string, checked: boolean) {
     setSelectedIds((current) => {
@@ -409,34 +446,52 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
                 {t('View')}
               </Button>
               {actions.length > 0 && (
-                <details className="relative">
-                  <summary
+                <div className="relative" data-order-menu={row.original.id}>
+                  <button
+                    type="button"
+                    aria-haspopup="menu"
+                    aria-expanded={openMenuId === row.original.id}
                     aria-label={t('Order actions for {id}', { id: shortId(row.original.id) })}
-                    className="inline-flex h-9 cursor-pointer list-none items-center justify-center rounded-full border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-accent [&::-webkit-details-marker]:hidden"
+                    onClick={(event) => {
+                      const next = openMenuId === row.original.id ? null : row.original.id
+                      setOpenMenuId(next)
+                      if (next) {
+                        const container = event.currentTarget.parentElement
+                        requestAnimationFrame(() => {
+                          container?.querySelector<HTMLButtonElement>('[role="menuitem"]')?.focus()
+                        })
+                      }
+                    }}
+                    className="inline-flex h-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-accent"
                   >
                     <MoreHorizontal className="h-4 w-4" />
-                  </summary>
-                  <div className="absolute end-0 z-30 mt-1 min-w-[170px] rounded-[12px] border border-border bg-popover p-1 shadow-[var(--shadow)]">
-                    {actions.map((action) => (
-                      <button
-                        key={action.status}
-                        type="button"
-                        disabled={statusMutation.isPending}
-                        onClick={(event) => {
-                          const details = event.currentTarget.closest('details')
-                          if (details) details.removeAttribute('open')
-                          runStatus([row.original.id], action.status)
-                        }}
-                        className={cn(
-                          'flex w-full items-center rounded-lg px-3 py-2 text-start text-sm transition-colors hover:bg-accent disabled:opacity-40',
-                          action.destructive && 'text-destructive hover:bg-destructive/10',
-                        )}
-                      >
-                        {t(action.label)}
-                      </button>
-                    ))}
-                  </div>
-                </details>
+                  </button>
+                  {openMenuId === row.original.id && (
+                    <div
+                      role="menu"
+                      className="absolute end-0 z-30 mt-1 min-w-[170px] rounded-[12px] border border-border bg-popover p-1 shadow-[var(--shadow)]"
+                    >
+                      {actions.map((action) => (
+                        <button
+                          key={action.status}
+                          type="button"
+                          role="menuitem"
+                          disabled={statusMutation.isPending}
+                          onClick={() => {
+                            setOpenMenuId(null)
+                            runStatus([row.original.id], action.status)
+                          }}
+                          className={cn(
+                            'flex w-full items-center rounded-lg px-3 py-2 text-start text-sm transition-colors hover:bg-accent disabled:opacity-40',
+                            action.destructive && 'text-destructive hover:bg-destructive/10',
+                          )}
+                        >
+                          {t(action.label)}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
               )}
             </div>
           )
@@ -445,7 +500,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
     ],
     // Selection, mutation and currency drive the rendered cells.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [currency, selectedIds, allPageSelected, orders, statusMutation.isPending],
+    [currency, selectedIds, allPageSelected, orders, statusMutation.isPending, openMenuId],
   )
 
   const table = useReactTable({
@@ -651,7 +706,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
                   disabled={page === 0}
                   onClick={() => setPage((current) => Math.max(0, current - 1))}
                 >
-                  <ChevronLeft className="h-4 w-4" />
+                  <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
                   {t('Previous')}
                 </Button>
                 <span className="px-1 text-xs font-medium">
@@ -664,7 +719,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
                   onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
                 >
                   {t('Next')}
-                  <ChevronRight className="h-4 w-4" />
+                  <ChevronRight className="h-4 w-4 rtl:rotate-180" />
                 </Button>
               </div>
             </div>

@@ -94,15 +94,15 @@ describe('OrdersPage lifecycle actions', () => {
     renderWithProviders(<OrdersPage onNavigate={() => {}} />)
 
     await screen.findByText('Dana')
+    await user.click(screen.getByLabelText('Order actions for PENDING-'))
     const pendingMenu = screen
       .getByLabelText('Order actions for PENDING-')
-      .closest('details')!
-    await user.click(screen.getByLabelText('Order actions for PENDING-'))
-    expect(within(pendingMenu).getByRole('button', { name: 'Start processing' })).toBeInTheDocument()
-    expect(within(pendingMenu).getByRole('button', { name: 'Complete order' })).toBeInTheDocument()
-    expect(within(pendingMenu).getByRole('button', { name: 'Cancel order' })).toBeInTheDocument()
+      .closest<HTMLElement>('[data-order-menu]')!
+    expect(within(pendingMenu).getByRole('menuitem', { name: 'Start processing' })).toBeInTheDocument()
+    expect(within(pendingMenu).getByRole('menuitem', { name: 'Complete order' })).toBeInTheDocument()
+    expect(within(pendingMenu).getByRole('menuitem', { name: 'Cancel order' })).toBeInTheDocument()
 
-    await user.click(within(pendingMenu).getByRole('button', { name: 'Start processing' }))
+    await user.click(within(pendingMenu).getByRole('menuitem', { name: 'Start processing' }))
     await waitFor(() => {
       expect(mockedApi.updateOrdersStatus).toHaveBeenCalledWith([pendingOrder.id], 'processing')
     })
@@ -110,10 +110,10 @@ describe('OrdersPage lifecycle actions', () => {
     await user.click(screen.getByLabelText('Order actions for PROCESSI'))
     const processingMenu = screen
       .getByLabelText('Order actions for PROCESSI')
-      .closest('details')!
-    expect(within(processingMenu).getByRole('button', { name: 'Complete order' })).toBeInTheDocument()
-    expect(within(processingMenu).getByRole('button', { name: 'Cancel order' })).toBeInTheDocument()
-    expect(within(processingMenu).queryByRole('button', { name: 'Start processing' })).not.toBeInTheDocument()
+      .closest<HTMLElement>('[data-order-menu]')!
+    expect(within(processingMenu).getByRole('menuitem', { name: 'Complete order' })).toBeInTheDocument()
+    expect(within(processingMenu).getByRole('menuitem', { name: 'Cancel order' })).toBeInTheDocument()
+    expect(within(processingMenu).queryByRole('menuitem', { name: 'Start processing' })).not.toBeInTheDocument()
   })
 
   it('shows all seven lifecycle statuses in the status filter', async () => {

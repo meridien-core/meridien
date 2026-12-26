@@ -14,7 +14,7 @@ import {
   Truck,
   type LucideIcon,
 } from 'lucide-react'
-import { useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { api } from '../lib/api'
 import { formatUnknownError, t, useLanguage } from '../lib/i18n'
 import type { Settings } from '../lib/types'
@@ -26,6 +26,16 @@ import { CountriesCard } from '../components/settings/CountriesCard'
 import { FontCard } from '../components/settings/FontCard'
 import { ShippingCard } from '../components/settings/ShippingCard'
 import { ThemeCard } from '../components/settings/ThemeCard'
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from '../components/ui/alert-dialog'
 import { Button } from '../components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../components/ui/card'
 import { Input, Textarea } from '../components/ui/input'
@@ -52,7 +62,7 @@ const CURRENCIES = [
 
 type CategoryKey = 'business' | 'orders' | 'shipping' | 'appearance' | 'addresses' | 'data' | 'about'
 
-const CATEGORIES: Array<{
+export const CATEGORIES: Array<{
   key: CategoryKey
   label: string
   description: string
@@ -87,7 +97,13 @@ function useSaveSettings() {
   })
 }
 
-function BusinessSettingsForm({ initial }: { initial: Settings }) {
+function BusinessSettingsForm({
+  initial,
+  onDirtyChange,
+}: {
+  initial: Settings
+  onDirtyChange?: (dirty: boolean) => void
+}) {
   const mutation = useSaveSettings()
   const [businessName, setBusinessName] = useState(initial.businessName)
   const [currency, setCurrency] = useState(initial.currency)
@@ -112,6 +128,18 @@ function BusinessSettingsForm({ initial }: { initial: Settings }) {
     initial.businessAddress,
     initial.taxRegistrationNumber,
   ])
+
+  const dirty =
+    businessName !== initial.businessName ||
+    currency !== initial.currency ||
+    phone !== initial.businessPhone ||
+    email !== initial.businessEmail ||
+    address !== initial.businessAddress ||
+    taxNumber !== initial.taxRegistrationNumber
+
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
 
   const errorMessage = localError || (mutation.isError ? formatUnknownError(mutation.error) : '')
 
@@ -236,7 +264,13 @@ function BusinessSettingsForm({ initial }: { initial: Settings }) {
   )
 }
 
-function OperationsSettingsForm({ initial }: { initial: Settings }) {
+function OperationsSettingsForm({
+  initial,
+  onDirtyChange,
+}: {
+  initial: Settings
+  onDirtyChange?: (dirty: boolean) => void
+}) {
   const mutation = useSaveSettings()
   const [threshold, setThreshold] = useState(String(initial.lowStockThreshold))
   const [deliveryFee, setDeliveryFee] = useState(centsToInput(initial.defaultDeliveryFeeCents))
@@ -246,6 +280,14 @@ function OperationsSettingsForm({ initial }: { initial: Settings }) {
     setThreshold(String(initial.lowStockThreshold))
     setDeliveryFee(centsToInput(initial.defaultDeliveryFeeCents))
   }, [initial.lowStockThreshold, initial.defaultDeliveryFeeCents])
+
+  const dirty =
+    threshold !== String(initial.lowStockThreshold) ||
+    deliveryFee !== centsToInput(initial.defaultDeliveryFeeCents)
+
+  useEffect(() => {
+    onDirtyChange?.(dirty)
+  }, [dirty, onDirtyChange])
 
   const errorMessage = localError || (mutation.isError ? formatUnknownError(mutation.error) : '')
 
@@ -508,6 +550,49 @@ export default function SettingsPage() {
     queryFn: () => api.getAppVersion(),
   })
   const [activeCategory, setActiveCategory] = useState<CategoryKey>('business')
+  const [dirty, setDirty] = useState(false)
+  const [pendingCategory, setPendingCategory] = useState<CategoryKey | null>(null)
+  const { language } = useLanguage()
+  const handleDirtyChange = useCallback((value: boolean) => setDirty(value), [])
+
+  useEffect(() => () => setDirty(false), [])
+
+  function requestCategory(next: CategoryKey, focus = false): boolean {
+    if (next === activeCategory) return true
+    if (dirty) {
+      setPendingCategory(next)
+      return false
+    }
+    setDirty(false)
+    setActiveCategory(next)
+    if (focus) {
+      requestAnimationFrame(() => document.getElementById(`settings-tab-${next}`)?.focus())
+    }
+    return true
+  }
+
+  function handleTabKeyDown(event: KeyboardEvent<HTMLElement>) {
+    const current = CATEGORIES.findIndex((category) => category.key === activeCategory)
+    if (current < 0) return
+    const step = language === 'ar' ? -1 : 1
+    let next = current
+    if (event.key === 'ArrowRight') next = (current + step + CATEGORIES.length) % CATEGORIES.length
+    else if (event.key === 'ArrowLeft') next = (current - step + CATEGORIES.length) % CATEGORIES.length
+    else if (event.key === 'Home') next = 0
+    else if (event.key === 'End') next = CATEGORIES.length - 1
+    else return
+    event.preventDefault()
+    requestCategory(CATEGORIES[next].key, true)
+  }
+
+  function confirmDiscard() {
+    const next = pendingCategory
+    setPendingCategory(null)
+    setDirty(false)
+    if (!next) return
+    setActiveCategory(next)
+    requestAnimationFrame(() => document.getElementById(`settings-tab-${next}`)?.focus())
+  }
 
   function renderSettingsForm(Form: typeof BusinessSettingsForm | typeof OperationsSettingsForm) {
     if (settingsQuery.isLoading) return <LoadingState label={t('Loading settings…')} />
@@ -520,7 +605,7 @@ export default function SettingsPage() {
       )
     }
     if (!settingsQuery.data) return null
-    return <Form initial={settingsQuery.data} />
+    return <Form initial={settingsQuery.data} onDirtyChange={handleDirtyChange} />
   }
 
   return (
@@ -534,6 +619,7 @@ export default function SettingsPage() {
         <div
           role="tablist"
           aria-label={t('Settings categories')}
+          onKeyDown={handleTabKeyDown}
           className="flex gap-2 overflow-x-auto pb-1 lg:sticky lg:top-6 lg:flex-col lg:overflow-visible lg:pb-0"
         >
           {CATEGORIES.map((category) => {
@@ -547,7 +633,8 @@ export default function SettingsPage() {
                 role="tab"
                 aria-selected={active}
                 aria-controls={`settings-panel-${category.key}`}
-                onClick={() => setActiveCategory(category.key)}
+                tabIndex={active ? 0 : -1}
+                onClick={() => requestCategory(category.key)}
                 className={cn(
                   'flex shrink-0 items-center gap-3 rounded-[14px] border px-3.5 py-2.5 text-start transition-colors lg:w-full',
                   active
@@ -656,6 +743,28 @@ export default function SettingsPage() {
           )}
         </div>
       </div>
+
+      <AlertDialog
+        open={pendingCategory !== null}
+        onOpenChange={(open) => {
+          if (!open) setPendingCategory(null)
+        }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>{t('Discard unsaved settings?')}</AlertDialogTitle>
+            <AlertDialogDescription>
+              {t('Your settings changes on this tab will be lost if you switch categories.')}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel>{t('Keep editing')}</AlertDialogCancel>
+            <AlertDialogAction onClick={confirmDiscard}>
+              {t('Discard changes')}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
     </div>
   )
 }

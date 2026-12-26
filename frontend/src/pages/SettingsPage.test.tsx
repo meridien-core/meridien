@@ -133,6 +133,41 @@ describe('SettingsPage', () => {
     expect(await screen.findByText('About Meridien Core')).toBeInTheDocument()
   })
 
+  it('confirms before discarding unsaved category changes', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SettingsPage />)
+
+    const name = await screen.findByDisplayValue('Cairo Goods')
+    await user.clear(name)
+    await user.type(name, 'Unsaved Business')
+    await user.click(screen.getByRole('tab', { name: /Orders & inventory/ }))
+
+    const dialog = await screen.findByRole('alertdialog')
+    expect(within(dialog).getByText('Discard unsaved settings?')).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'Keep editing' }))
+    expect(screen.getByDisplayValue('Unsaved Business')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('tab', { name: /Orders & inventory/ }))
+    const secondDialog = await screen.findByRole('alertdialog')
+    await user.click(within(secondDialog).getByRole('button', { name: 'Discard changes' }))
+    expect(await screen.findByLabelText(/Low-stock threshold/)).toBeInTheDocument()
+  })
+
+  it('supports arrow-key navigation between settings tabs', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<SettingsPage />)
+
+    const businessTab = await screen.findByRole('tab', { name: /Business profile/ })
+    businessTab.focus()
+    await user.keyboard('{ArrowRight}')
+    expect(screen.getByRole('tab', { name: /Orders & inventory/ })).toHaveAttribute(
+      'aria-selected',
+      'true',
+    )
+    await user.keyboard('{End}')
+    expect(screen.getByRole('tab', { name: /About/ })).toHaveAttribute('aria-selected', 'true')
+  })
+
   it('localizes the categories and direction in Arabic', async () => {
     setLanguage('ar')
     try {

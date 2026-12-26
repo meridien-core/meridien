@@ -166,7 +166,7 @@ export interface Order {
   itemCount: number
   totalCents: number
   deliveryFeeCents: number
-  shippingMethod?: '' | 'free' | 'fixed' | 'standard'
+  shippingMethod?: '' | 'free' | 'fixed'
   shippingProviderCode?: string
   shippingProviderName?: string
   shippingRegionId?: string
@@ -317,7 +317,7 @@ export interface OrderItemInput {
   quantity: number
 }
 
-export type ShippingMethod = 'free' | 'fixed' | 'standard'
+export type ShippingMethod = 'free' | 'fixed'
 
 export interface PlaceOrderInput {
   customerId: string

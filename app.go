@@ -64,7 +64,6 @@ func NewApp() (*App, error) {
 		return nil, fmt.Errorf("seed built-in shipping datasets: %w", err)
 	}
 	erpSvc := erp.NewService(productRepo, orderRepo)
-	erpSvc.SetShippingResolver(shippingSvc)
 
 	return &App{
 		store:     st,
@@ -116,6 +115,7 @@ func resolveDBPath(configDir string) (string, error) {
 	if err := os.MkdirAll(newDir, 0o755); err != nil {
 		return "", fmt.Errorf("create database directory: %w", err)
 	}
+	files := make([]legacyDBFile, 0, 3)
 	for _, suffix := range []string{"", "-wal", "-shm"} {
 		src := legacyPath + suffix
 		if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
@@ -123,11 +123,45 @@ func resolveDBPath(configDir string) (string, error) {
 		} else if err != nil {
 			return "", fmt.Errorf("inspect legacy database file: %w", err)
 		}
-		if err := os.Rename(src, newPath+suffix); err != nil {
-			return "", fmt.Errorf("migrate legacy database file: %w", err)
+		dst := newPath + suffix
+		if _, err := os.Stat(dst); err == nil {
+			return "", fmt.Errorf("migrate legacy database: destination %s already exists", dst)
+		} else if !errors.Is(err, os.ErrNotExist) {
+			return "", fmt.Errorf("inspect database migration destination: %w", err)
 		}
+		files = append(files, legacyDBFile{src: src, dst: dst})
+	}
+	if err := moveLegacyDBFiles(files, os.Rename); err != nil {
+		return "", err
 	}
 	return newPath, nil
+}
+
+type legacyDBFile struct {
+	src string
+	dst string
+}
+
+// moveLegacyDBFiles moves the main database and its WAL/SHM sidecars as a
+// group and rolls back any completed moves if a later move fails.
+func moveLegacyDBFiles(files []legacyDBFile, rename func(string, string) error) error {
+	moved := make([]legacyDBFile, 0, len(files))
+	for _, file := range files {
+		if err := rename(file.src, file.dst); err != nil {
+			rollbackErrs := make([]string, 0)
+			for i := len(moved) - 1; i >= 0; i-- {
+				if rerr := rename(moved[i].dst, moved[i].src); rerr != nil {
+					rollbackErrs = append(rollbackErrs, rerr.Error())
+				}
+			}
+			if len(rollbackErrs) > 0 {
+				return fmt.Errorf("migrate legacy database file: %w (rollback failed: %s)", err, strings.Join(rollbackErrs, "; "))
+			}
+			return fmt.Errorf("migrate legacy database file: %w", err)
+		}
+		moved = append(moved, file)
+	}
+	return nil
 }
 
 func (a *App) Startup(ctx context.Context) {
@@ -741,7 +775,7 @@ func (a *App) ExportOrdersCSV(language string) (string, error) {
 	if dest == "" {
 		return "", nil // user cancelled
 	}
-	if err := os.WriteFile(dest, data, 0o644); err != nil {
+	if err := writeFileAtomic(dest, data, 0o644); err != nil {
 		return "", domain.Encode(fmt.Errorf("write CSV export: %w", err))
 	}
 	return dest, nil
@@ -848,7 +882,7 @@ func (a *App) ExportShippingOrders(orderIDs []string, format, language string) (
 	if dest == "" {
 		return "", nil // user cancelled
 	}
-	if err := os.WriteFile(dest, data, 0o644); err != nil {
+	if err := writeFileAtomic(dest, data, 0o644); err != nil {
 		return "", domain.Encode(fmt.Errorf("write %s export: %w", format, err))
 	}
 	return dest, nil

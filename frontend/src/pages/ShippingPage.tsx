@@ -1,6 +1,8 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CheckCircle2,
+  ChevronLeft,
+  ChevronRight,
   Download,
   FileSpreadsheet,
   Filter,
@@ -9,11 +11,17 @@ import {
   RefreshCw,
   Truck,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { ShipOrderDialog } from '../components/orders/ShipOrderDialog'
-import { EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
+import { EmptyState, ErrorState, LoadingState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from '../components/ui/dialog'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
 import { useToast } from '../components/ui/toast'
 import { api } from '../lib/api'
@@ -25,6 +33,20 @@ import { cn, formatDateTime, formatMoney, shortId } from '../lib/utils'
 
 type ShippingFilter = 'needs' | 'ready' | 'shipped' | 'all'
 type ExportFormat = 'csv' | 'xlsx'
+
+const PAGE_SIZE = 50
+
+async function loadAllOrders(status: string): Promise<Order[]> {
+  const all: Order[] = []
+  let offset = 0
+  for (;;) {
+    const page = await api.listOrders('', status, 200, offset)
+    all.push(...page.orders)
+    if (page.orders.length === 0 || all.length >= page.total) break
+    offset += page.orders.length
+  }
+  return all
+}
 
 function ShippingOrderDialog({
   orderId,
@@ -51,7 +73,38 @@ function ShippingOrderDialog({
   })
 
   const order = orderQuery.data
-  if (!order) return null
+  if (orderQuery.isLoading) {
+    return (
+      <Dialog open onOpenChange={(open) => !open && onClose()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('Resolve shipping')}</DialogTitle>
+          </DialogHeader>
+          <LoadingState label={t('Loading order…')} />
+        </DialogContent>
+      </Dialog>
+    )
+  }
+  if (orderQuery.isError || !order) {
+    return (
+      <Dialog open onOpenChange={(open) => !open && onClose()}>
+        <DialogContent>
+          <DialogHeader>
+            <DialogTitle>{t('Resolve shipping')}</DialogTitle>
+          </DialogHeader>
+          <ErrorState
+            message={formatUnknownError(orderQuery.error ?? new Error(t('Could not load')))}
+            onRetry={() => void orderQuery.refetch()}
+          />
+          <div className="flex justify-end">
+            <Button variant="outline" onClick={onClose}>
+              {t('Close')}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    )
+  }
   const customer: Customer | null =
     (customersQuery.data ?? []).find((entry) => entry.id === order.customerId) ?? null
   const addressFields: AddressFieldDefinition[] = addressFieldsQuery.data ?? []
@@ -74,23 +127,24 @@ export default function ShippingPage() {
   const { data: settings } = useSettingsQuery()
   const currency = settings?.currency ?? 'EGP'
   const [filter, setFilter] = useState<ShippingFilter>('needs')
+  const [page, setPage] = useState(0)
   const [shipOrderId, setShipOrderId] = useState<string | null>(null)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
 
   const processingQuery = useQuery({
     queryKey: ['shipping-orders', 'processing'],
-    queryFn: () => api.listOrders('', 'processing', 100, 0),
+    queryFn: () => loadAllOrders('processing'),
   })
   const shippedQuery = useQuery({
     queryKey: ['shipping-orders', 'shipped'],
-    queryFn: () => api.listOrders('', 'shipped', 100, 0),
+    queryFn: () => loadAllOrders('shipped'),
   })
 
   const processingOrders = useMemo(
-    () => processingQuery.data?.orders ?? [],
+    () => processingQuery.data ?? [],
     [processingQuery.data],
   )
-  const shippedOrders = useMemo(() => shippedQuery.data?.orders ?? [], [shippedQuery.data])
+  const shippedOrders = useMemo(() => shippedQuery.data ?? [], [shippedQuery.data])
   const isResolved = (order: Order) =>
     Boolean(order.shipment && order.shipment.resolvedAt !== '')
   const needs = useMemo(
@@ -116,13 +170,21 @@ export default function ShippingPage() {
     if (filter === 'shipped') return shippedOrders
     return [...processingOrders, ...shippedOrders]
   }, [filter, needs, ready, shippedOrders, processingOrders])
+  const pageCount = Math.max(1, Math.ceil(orders.length / PAGE_SIZE))
+  const currentPage = Math.min(page, pageCount - 1)
+  const pageOrders = useMemo(
+    () => orders.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE),
+    [orders, currentPage],
+  )
+  const rangeStart = orders.length === 0 ? 0 : currentPage * PAGE_SIZE + 1
+  const rangeEnd = Math.min(orders.length, (currentPage + 1) * PAGE_SIZE)
 
   const selectableIds = useMemo(
     () =>
-      orders
+      pageOrders
         .filter((order) => order.status === 'processing' && isResolved(order))
         .map((order) => order.id),
-    [orders],
+    [pageOrders],
   )
   const allSelectableSelected =
     selectableIds.length > 0 && selectableIds.every((id) => selectedIds.has(id))
@@ -130,6 +192,21 @@ export default function ShippingPage() {
   const isError = processingQuery.isError || shippedQuery.isError
   const error = processingQuery.error ?? shippedQuery.error
   const isFetching = processingQuery.isFetching || shippedQuery.isFetching
+
+  useEffect(() => {
+    setSelectedIds(new Set())
+  }, [filter, currentPage])
+
+  useEffect(() => {
+    const valid = new Set(selectableIds)
+    setSelectedIds((current) => {
+      const next = new Set<string>()
+      for (const id of current) {
+        if (valid.has(id)) next.add(id)
+      }
+      return next.size === current.size ? current : next
+    })
+  }, [selectableIds])
 
   const filters: Array<{ key: ShippingFilter; label: string; count: number }> = [
     { key: 'needs', label: t('Needs resolution'), count: counts.needs },
@@ -281,7 +358,10 @@ export default function ShippingPage() {
                 key={entry.key}
                 type="button"
                 aria-pressed={filter === entry.key}
-                onClick={() => setFilter(entry.key)}
+                onClick={() => {
+                  setFilter(entry.key)
+                  setPage(0)
+                }}
                 className={cn(
                   'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors',
                   filter === entry.key
@@ -384,6 +464,7 @@ export default function ShippingPage() {
             description={t('Processing orders appear here. Resolve their carrier destination first, then mark the ready orders as shipped.')}
           />
         ) : (
+          <>
           <div className="overflow-x-auto">
             <Table>
               <TableHeader>
@@ -408,7 +489,7 @@ export default function ShippingPage() {
                 </TableRow>
               </TableHeader>
               <TableBody>
-                {orders.map((order) => (
+                {pageOrders.map((order) => (
                   <ShippingRow
                     key={order.id}
                     order={order}
@@ -424,6 +505,37 @@ export default function ShippingPage() {
               </TableBody>
             </Table>
           </div>
+          <div className="flex flex-col items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground sm:flex-row">
+            <span>
+              {orders.length === 1
+                ? t('Showing {start}–{end} of {total} order', { start: rangeStart, end: rangeEnd, total: orders.length })
+                : t('Showing {start}–{end} of {total} orders', { start: rangeStart, end: rangeEnd, total: orders.length })}
+            </span>
+            <div className="flex items-center gap-2">
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage === 0}
+                onClick={() => setPage((value) => Math.max(0, value - 1))}
+              >
+                <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
+                {t('Previous')}
+              </Button>
+              <span className="px-1 text-xs font-medium">
+                {t('Page {page} of {pages}', { page: currentPage + 1, pages: pageCount })}
+              </span>
+              <Button
+                variant="outline"
+                size="sm"
+                disabled={currentPage >= pageCount - 1}
+                onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
+              >
+                {t('Next')}
+                <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+              </Button>
+            </div>
+          </div>
+          </>
         )}
       </Card>
 

@@ -12,7 +12,7 @@ MERIDIEN_DB_PATH=/tmp/meridien-smoke/meridien.sqlite ./build/bin/meridien-core
 - [ ] The window opens with the **Meridien Core** brand and sidebar.
 - [ ] The dashboard loads without backend errors and shows empty states.
 - [ ] `Settings → Business profile` shows currency **EGP — Egyptian Pound**.
-- [ ] `Settings → About` shows version `0.1.0`, MIT license and the database path.
+- [ ] `Settings → About` shows the release version, MIT license and the database path.
 
 ## 2. Settings categories and persistence
 

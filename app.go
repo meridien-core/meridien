@@ -21,7 +21,8 @@ import (
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
-const appVersion = "0.1.0"
+// appVersion is overridden at release time via -ldflags "-X main.appVersion=...".
+var appVersion = "0.1.0"
 
 // App is the Wails-bound facade. Every exported method is callable from the
 // frontend via window.go.main.App.<Method>.

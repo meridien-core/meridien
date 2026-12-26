@@ -11,8 +11,10 @@
     "name": "Meridien Core Contributors"
   },
   "info": {
+    "companyName": "Meridien Core Contributors",
     "productName": "Meridien Core",
     "productVersion": "0.1.0",
+    "copyright": "Copyright © 2026 Meridien Core Contributors",
     "comments": "Local-first desktop ERP for small businesses"
   }
 }

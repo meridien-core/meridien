@@ -122,6 +122,14 @@ wails build -tags webkit2_41
 The build runs the frontend production build first, so `frontend/dist` is
 always embedded into the Go binary.
 
+### Windows installer and releases
+
+Tagged builds (`v*`) are published automatically to
+[GitHub Releases](https://github.com/meridien-core/meridien/releases) with a
+per-user Windows installer, a portable executable and SHA-256 checksums. See
+[docs/RELEASING.md](docs/RELEASING.md) for the tag procedure, manual workflow
+runs and local Windows installer builds.
+
 ### Tests
 
 Run the full verification suite (Go vet, race tests, frontend typecheck,

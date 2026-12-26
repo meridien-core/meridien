@@ -1,0 +1,115 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-windows:
+    name: Build Windows installer & release
+    runs-on: windows-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.26.x'
+          cache: true
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+
+      - name: Install Wails CLI
+        run: go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
+
+      - name: Ensure NSIS is available
+        shell: pwsh
+        run: |
+          if (-not (Get-Command makensis -ErrorAction SilentlyContinue)) {
+            choco install nsis -y --no-progress
+          }
+          makensis /VERSION
+
+      - name: Compute release version
+        id: version
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $version = $env:GITHUB_REF_NAME -replace '^v', ''
+          } else {
+            $wails = Get-Content wails.json -Raw | ConvertFrom-Json
+            $version = $wails.info.productVersion
+          }
+          if ($version -notmatch '^\d+\.\d+\.\d+([-.+][0-9A-Za-z.-]+)?$') {
+            Write-Error "Invalid version '$version'. Use a SemVer tag such as v0.1.0."
+          }
+          $json = Get-Content wails.json -Raw
+          $json = $json -replace '"productVersion"\s*:\s*"[^"]+"', ('"productVersion": "' + $version + '"')
+          Set-Content -Path wails.json -Value $json -NoNewline -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building Meridien Core v$version"
+
+      - name: Build Windows app and NSIS installer
+        shell: pwsh
+        run: |
+          wails build `
+            -clean `
+            -platform windows/amd64 `
+            -nsis `
+            -installscope user `
+            -trimpath `
+            -webview2 download `
+            -ldflags "-s -w -X main.appVersion=${{ steps.version.outputs.version }}"
+
+      - name: Collect release assets and checksums
+        shell: pwsh
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          New-Item -ItemType Directory -Force -Path dist | Out-Null
+
+          $installer = Get-ChildItem build/bin -Filter '*installer*.exe' | Select-Object -First 1
+          $portable = Get-ChildItem build/bin -Filter 'meridien-core.exe' | Select-Object -First 1
+          if (-not $installer) { throw 'NSIS installer was not produced in build/bin.' }
+          if (-not $portable) { throw 'Portable meridian-core.exe was not produced in build/bin.' }
+
+          Copy-Item $installer.FullName "dist/Meridien-Core-$version-windows-amd64-setup.exe"
+          Copy-Item $portable.FullName "dist/Meridien-Core-$version-windows-amd64-portable.exe"
+
+          $lines = Get-ChildItem dist -Filter '*.exe' | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)"
+          }
+          Set-Content -Path dist/SHA256SUMS.txt -Value $lines -Encoding ascii
+          Get-ChildItem dist | Format-Table Name, Length
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: meridien-core-windows-amd64-${{ steps.version.outputs.version }}
+          path: dist/*
+          if-no-files-found: error
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          $version = "${{ steps.version.outputs.version }}"
+          $files = Get-ChildItem dist -File | ForEach-Object { $_.FullName }
+          gh release create "$env:GITHUB_REF_NAME" @files `
+            --title "Meridien Core v$version" `
+            --generate-notes

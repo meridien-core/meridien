@@ -1,6 +1,6 @@
-# Meridien ERP
+# Meridien Core
 
-A free, open-source, local-first desktop ERP for small businesses. Meridien ERP
+A free, open-source, local-first desktop ERP for small businesses. Meridien Core
 is a standalone **Wails** desktop application that distills the ERP core of the
 Meridien Engine project into a single-user app with no servers, cloud services
 or accounts: products and stock, orders and checkout, customers, a live
@@ -36,9 +36,9 @@ Everything is stored locally in one SQLite file on your computer.
   fields.
 - **Data tools** — one-click SQLite backups (`VACUUM INTO`) and CSV export of
   all orders.
-- **Experience** — clean React UI, responsive sidebar, light/dark themes,
-  loading/empty/error states, toast notifications and a localized in-app
-  unsaved-order confirmation dialog.
+- **Experience** — clean React UI, custom Meridien Core logo, responsive
+  sidebar, light/dark themes, loading/empty/error states, toast notifications
+  and a localized in-app unsaved-order confirmation dialog.
 - **Localization** — full English and Arabic interface. Arabic switches the
   app to a right-to-left layout automatically; all amounts, dates and
   quantities use Latin digits, and backend validation errors are translated.
@@ -122,13 +122,15 @@ cd frontend && npm run build   # TypeScript check + production bundle
 
 By default the SQLite database is created at the OS user-config directory:
 
-- **Linux:** `~/.config/MeridienERP/meridien.sqlite`
-- **macOS:** `~/Library/Application Support/MeridienERP/meridien.sqlite`
-- **Windows:** `%AppData%\MeridienERP\meridien.sqlite`
+- **Linux:** `~/.config/MeridienCore/meridien.sqlite`
+- **macOS:** `~/Library/Application Support/MeridienCore/meridien.sqlite`
+- **Windows:** `%AppData%\MeridienCore\meridien.sqlite`
 
 Set the `MERIDIEN_DB_PATH` environment variable to override the location (useful
 for development and tests). Schema migrations are embedded in the binary and
-applied automatically on startup.
+applied automatically on startup. Existing databases from the earlier
+`MeridienERP` directory are moved automatically to `MeridienCore` on first
+launch.
 
 Backups use SQLite's `VACUUM INTO`, producing a consistent standalone database
 file. CSV export includes one row per order with its ID, timestamp, status,

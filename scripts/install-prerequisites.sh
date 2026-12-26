@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs the missing Linux prerequisites for developing and building
-# Meridien ERP with Wails v2.
+# Meridien Core with Wails v2.
 #
 # Usage:
 #   ./scripts/install-prerequisites.sh          # install missing packages/CLI
@@ -31,7 +31,7 @@ die()  { printf '%berror%b %s\n' "$RED" "$RESET" "$*" >&2; exit 1; }
 
 usage() {
   cat <<'EOF'
-Install Meridien ERP prerequisites (Linux).
+Install Meridien Core prerequisites (Linux).
 
 Usage:
   ./scripts/install-prerequisites.sh [--check]
@@ -291,7 +291,7 @@ install_wails() {
     esac
     local path_line="export PATH=\"${bin_dir}:\$PATH\""
     if [[ -f "$shell_rc" ]] && ! grep -Fq "$bin_dir" "$shell_rc"; then
-      printf '\n# Added by Meridien ERP prerequisite installer\n%s\n' "$path_line" >> "$shell_rc"
+      printf '\n# Added by Meridien Core prerequisite installer\n%s\n' "$path_line" >> "$shell_rc"
       log "Added ${bin_dir} to PATH in ${shell_rc}."
     fi
     warn "Restart your shell or run: export PATH=\"${bin_dir}:\$PATH\""

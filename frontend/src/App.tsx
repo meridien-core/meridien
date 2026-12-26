@@ -1,7 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import {
   Boxes,
-  Compass,
   LayoutDashboard,
   Languages,
   Moon,
@@ -20,6 +19,7 @@ import OrdersPage from './pages/OrdersPage'
 import CustomersPage from './pages/CustomersPage'
 import SettingsPage from './pages/SettingsPage'
 import NewOrderPage from './pages/NewOrderPage'
+import { BrandWordmark, LogoMark } from './components/Brand'
 import { api, isBackendAvailable } from './lib/api'
 import { useLanguage, t, type Language } from './lib/i18n'
 import { useSettingsQuery } from './lib/use-settings'
@@ -89,13 +89,13 @@ function BackendUnavailable() {
     <div className="flex min-h-screen items-center justify-center bg-background px-6 py-12 text-foreground">
       <div className="w-full max-w-lg rounded-[18px] border border-border bg-card p-8 text-center shadow-[var(--shadow-soft)]">
         <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-[10px] bg-foreground text-background">
-          <Compass className="h-6 w-6" />
+          <LogoMark className="h-7 w-7" />
         </div>
-        <h1 className="mt-5 text-[1.5rem] font-semibold tracking-[-0.035em]">{t('Meridien ERP desktop backend is not connected')}</h1>
+        <h1 className="mt-5 text-[1.5rem] font-semibold tracking-[-0.035em]">{t('Meridien Core desktop backend is not connected')}</h1>
         <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
           {t('This screen needs the local Go backend provided by Wails. Launch the desktop app with')}{' '}
           <code className="rounded bg-muted px-1.5 py-0.5 font-mono text-xs">wails dev</code>{' '}
-          {t('or run a built Meridien ERP binary instead of opening the frontend dev server directly.')}
+          {t('or run a built Meridien Core binary instead of opening the frontend dev server directly.')}
         </p>
         <div className="mt-5 rounded-lg border border-border bg-muted/40 px-4 py-3 text-start text-xs leading-relaxed text-muted-foreground">
           <p className="font-semibold text-foreground">{t('Building from source')}</p>
@@ -128,10 +128,12 @@ function Sidebar({
     <aside className="fixed inset-y-0 start-0 z-40 hidden w-64 flex-col border-e border-sidebar-border bg-sidebar/95 text-sidebar-foreground backdrop-blur lg:flex">
       <div className="flex items-center gap-3 px-5 pb-5 pt-6">
         <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-foreground text-background">
-          <Compass className="h-[18px] w-[18px]" />
+          <LogoMark className="h-5 w-5" />
         </div>
         <div className="min-w-0">
-          <p className="font-display text-[1.05rem] font-semibold leading-tight tracking-[-0.03em] text-foreground">{t('Meridien ERP')}</p>
+          <p className="leading-tight">
+            <BrandWordmark className="text-[1.05rem]" />
+          </p>
           <p className="mt-0.5 truncate font-mono text-[0.58rem] font-medium uppercase tracking-[0.1em] text-muted-foreground">
             {t('Local workspace')}
           </p>
@@ -200,7 +202,7 @@ function Sidebar({
           </button>
         </div>
         <p className="px-3 pb-1 pt-3 font-mono text-[0.58rem] leading-relaxed tracking-[0.04em] text-muted-foreground">
-          {version ? `${t('MERIDIEN ERP')} v${version}` : t('MERIDIEN ERP')} · {t('DATA STAYS ON THIS DEVICE')}
+          {version ? `${t('MERIDIEN CORE')} v${version}` : t('MERIDIEN CORE')} · {t('DATA STAYS ON THIS DEVICE')}
         </p>
       </div>
     </aside>
@@ -266,9 +268,9 @@ export default function App() {
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2.5">
               <div className="flex h-8 w-8 items-center justify-center rounded-[8px] bg-foreground text-background">
-                <Compass className="h-4 w-4" />
+                <LogoMark className="h-4 w-4" />
               </div>
-              <span className="font-display text-[1rem] font-semibold tracking-[-0.03em]">{t('Meridien ERP')}</span>
+              <BrandWordmark className="text-[1rem]" />
             </div>
             <div className="flex items-center gap-2">
               <button

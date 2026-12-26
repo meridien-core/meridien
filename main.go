@@ -15,11 +15,11 @@ var assets embed.FS
 func main() {
 	app, err := NewApp()
 	if err != nil {
-		log.Fatalf("initialise Meridien ERP: %v", err)
+		log.Fatalf("initialise Meridien Core: %v", err)
 	}
 
 	err = wails.Run(&options.App{
-		Title:     "Meridien ERP",
+		Title:     "Meridien Core",
 		Width:     1440,
 		Height:    900,
 		MinWidth:  1100,
@@ -33,6 +33,6 @@ func main() {
 		Bind:             []interface{}{app},
 	})
 	if err != nil {
-		log.Fatalf("run Meridien ERP: %v", err)
+		log.Fatalf("run Meridien Core: %v", err)
 	}
 }

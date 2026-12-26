@@ -44,7 +44,7 @@ async function call<T>(method: string, ...args: unknown[]): Promise<T> {
   const fn = app?.[method]
   if (!app || typeof fn !== 'function') {
     throw new Error(
-      'The Meridien ERP backend is not available. Run the app with `wails dev` or launch a built desktop binary.',
+      'The Meridien Core backend is not available. Run the app with `wails dev` or launch a built desktop binary.',
     )
   }
   try {

@@ -50,6 +50,16 @@ function sidebarOrdersButton() {
 }
 
 describe('unsaved order navigation guard', () => {
+  it('shows the Meridien Core logo and split wordmark in the app shell', async () => {
+    renderWithProviders(<App />)
+
+    expect(await screen.findByRole('heading', { name: 'New order' })).toBeInTheDocument()
+    const sidebar = screen.getAllByRole('complementary')[0]
+    expect(within(sidebar).getByTestId('brand-mark')).toBeInTheDocument()
+    expect(within(sidebar).getByText('Meridien')).toBeInTheDocument()
+    expect(within(sidebar).getByText('Core')).toBeInTheDocument()
+  })
+
   it('uses the styled in-app confirmation dialog and navigates only when confirmed', async () => {
     const user = userEvent.setup()
     renderWithProviders(<App />)

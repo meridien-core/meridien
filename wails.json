@@ -1,17 +1,17 @@
 {
   "$schema": "https://wails.io/schemas/config.v2.json",
-  "name": "Meridien ERP",
-  "outputfilename": "meridien-erp",
+  "name": "Meridien Core",
+  "outputfilename": "meridien-core",
   "frontend:dir": "frontend",
   "frontend:install": "npm install",
   "frontend:build": "npm run build",
   "frontend:dev:watcher": "npm run dev",
   "frontend:dev:serverUrl": "auto",
   "author": {
-    "name": "Meridien ERP Contributors"
+    "name": "Meridien Core Contributors"
   },
   "info": {
-    "productName": "Meridien ERP",
+    "productName": "Meridien Core",
     "productVersion": "0.1.0",
     "comments": "Local-first desktop ERP for small businesses"
   }

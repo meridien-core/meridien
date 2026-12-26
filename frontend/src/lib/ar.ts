@@ -46,6 +46,8 @@ export const ar: Record<string, string> = {
 
   // App shell
   Meridien: 'ميريديان',
+  Core: 'كور',
+  'Meridien Core': 'ميريديان كور',
   'Local workspace': 'مساحة عمل محلية',
   Dashboard: 'لوحة التحكم',
   Products: 'المنتجات',
@@ -70,15 +72,14 @@ export const ar: Record<string, string> = {
   Language: 'اللغة',
   'Catalog': 'الكتالوج',
   'Catalog and inventory': 'الكتالوج والمخزون',
-  'MERIDIEN ERP': 'ميريديان ERP',
+  'MERIDIEN CORE': 'ميريديان كور',
   'DATA STAYS ON THIS DEVICE': 'البيانات تبقى على هذا الجهاز',
-  'Meridien ERP desktop backend is not connected': 'خادم تطبيق Meridien ERP المكتبي غير متصل',
+  'Meridien Core desktop backend is not connected': 'خادم تطبيق Meridien Core المكتبي غير متصل',
   'This screen needs the local Go backend provided by Wails. Launch the desktop app with':
     'هذه الشاشة تحتاج إلى الخادم المحلي Go الذي يوفره Wails. شغّل التطبيق المكتبي باستخدام',
-  'or run a built Meridien ERP binary instead of opening the frontend dev server directly.':
-    'أو شغّل نسخة Meridien ERP المبنية بدلاً من فتح خادم تطوير الواجهة مباشرة.',
+  'or run a built Meridien Core binary instead of opening the frontend dev server directly.':
+    'أو شغّل نسخة Meridien Core المبنية بدلاً من فتح خادم تطوير الواجهة مباشرة.',
   'Building from source': 'البناء من المصدر',
-  'Meridien ERP': 'Meridien ERP',
 
   // Shared states and badges
   'Out of stock': 'نفد المخزون',
@@ -520,7 +521,7 @@ export const ar: Record<string, string> = {
   'Select…': 'اختر…',
   'Not set': 'غير محدد',
   'Enter {name}': 'أدخل {name}',
-  'About Meridien ERP': 'حول Meridien ERP',
+  'About Meridien Core': 'حول Meridien Core',
   'Version and licensing information.': 'معلومات الإصدار والترخيص.',
   'MIT (open source)': 'MIT (مفتوح المصدر)',
   Storage: 'التخزين',

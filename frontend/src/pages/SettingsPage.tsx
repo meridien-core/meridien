@@ -391,7 +391,7 @@ export default function SettingsPage() {
           <CardHeader>
             <div className="flex items-start justify-between gap-4">
               <div>
-                <CardTitle>{t('About Meridien ERP')}</CardTitle>
+                <CardTitle>{t('About Meridien Core')}</CardTitle>
                 <CardDescription>{t('Version and licensing information.')}</CardDescription>
               </div>
               <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">

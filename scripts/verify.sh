@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Runs the full Meridien ERP verification suite:
+# Runs the full Meridien Core verification suite:
 # Go vet, race-enabled Go tests, frontend typecheck + Vitest, frontend build,
 # and the Wails desktop build.
 #

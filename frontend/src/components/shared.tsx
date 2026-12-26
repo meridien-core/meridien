@@ -19,7 +19,7 @@ export function PageHeader({
   return (
     <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
       <div className="min-w-0">
-        <span className="kicker mb-3">{t('Meridien')}</span>
+        <span className="kicker mb-3">{t('Meridien Core')}</span>
         <h1 className="display text-[clamp(2.1rem,4vw,2.9rem)] font-semibold leading-[1.02] tracking-[-0.045em] text-foreground">
           {title}
         </h1>

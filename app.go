@@ -72,7 +72,48 @@ func defaultDBPath() (string, error) {
 	if err != nil {
 		return "", fmt.Errorf("resolve user config directory: %w", err)
 	}
-	return filepath.Join(dir, "MeridienERP", "meridien.sqlite"), nil
+	return resolveDBPath(dir)
+}
+
+// resolveDBPath returns the Meridien Core database path inside configDir. When
+// upgrading from Meridien ERP, an existing database (and its WAL sidecars) is
+// moved once into the new MeridienCore directory so existing data is preserved.
+func resolveDBPath(configDir string) (string, error) {
+	newDir := filepath.Join(configDir, "MeridienCore")
+	newPath := filepath.Join(newDir, "meridien.sqlite")
+	legacyPath := filepath.Join(configDir, "MeridienERP", "meridien.sqlite")
+
+	if _, err := os.Stat(newPath); err == nil {
+		return newPath, nil
+	} else if !errors.Is(err, os.ErrNotExist) {
+		return "", fmt.Errorf("inspect database path: %w", err)
+	}
+
+	legacyInfo, err := os.Stat(legacyPath)
+	if errors.Is(err, os.ErrNotExist) {
+		return newPath, nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("inspect legacy database path: %w", err)
+	}
+	if legacyInfo.IsDir() {
+		return "", fmt.Errorf("legacy database path is a directory: %s", legacyPath)
+	}
+	if err := os.MkdirAll(newDir, 0o755); err != nil {
+		return "", fmt.Errorf("create database directory: %w", err)
+	}
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		src := legacyPath + suffix
+		if _, err := os.Stat(src); errors.Is(err, os.ErrNotExist) {
+			continue
+		} else if err != nil {
+			return "", fmt.Errorf("inspect legacy database file: %w", err)
+		}
+		if err := os.Rename(src, newPath+suffix); err != nil {
+			return "", fmt.Errorf("migrate legacy database file: %w", err)
+		}
+	}
+	return newPath, nil
 }
 
 func (a *App) Startup(ctx context.Context) {
@@ -580,9 +621,9 @@ func (a *App) GetDatabaseInfo() (dto.DatabaseInfoDTO, error) {
 
 func localizedDialogLabels(language string) (backupTitle, backupFilter, exportTitle, exportFilter string) {
 	if language == "ar" {
-		return "نسخ قاعدة بيانات Meridien ERP احتياطياً", "قاعدة بيانات SQLite (*.sqlite)", "تصدير الطلبات إلى CSV", "ملف CSV (*.csv)"
+		return "نسخ قاعدة بيانات Meridien Core احتياطياً", "قاعدة بيانات SQLite (*.sqlite)", "تصدير الطلبات إلى CSV", "ملف CSV (*.csv)"
 	}
-	return "Backup Meridien ERP database", "SQLite database (*.sqlite)", "Export orders to CSV", "CSV file (*.csv)"
+	return "Backup Meridien Core database", "SQLite database (*.sqlite)", "Export orders to CSV", "CSV file (*.csv)"
 }
 
 func (a *App) BackupDatabase(language string) (string, error) {
@@ -593,7 +634,7 @@ func (a *App) BackupDatabase(language string) (string, error) {
 	backupTitle, backupFilter, _, _ := localizedDialogLabels(language)
 	dest, err := wailsruntime.SaveFileDialog(ctx, wailsruntime.SaveDialogOptions{
 		Title:           backupTitle,
-		DefaultFilename: fmt.Sprintf("meridien-backup-%s.sqlite", time.Now().Format("20060102-150405")),
+		DefaultFilename: fmt.Sprintf("meridien-core-backup-%s.sqlite", time.Now().Format("20060102-150405")),
 		Filters: []wailsruntime.FileFilter{
 			{DisplayName: backupFilter, Pattern: "*.sqlite"},
 		},
@@ -641,7 +682,7 @@ func (a *App) ExportOrdersCSV(language string) (string, error) {
 	_, _, exportTitle, exportFilter := localizedDialogLabels(language)
 	dest, err := wailsruntime.SaveFileDialog(ctx, wailsruntime.SaveDialogOptions{
 		Title:           exportTitle,
-		DefaultFilename: fmt.Sprintf("meridien-orders-%s.csv", time.Now().Format("20060102-150405")),
+		DefaultFilename: fmt.Sprintf("meridien-core-orders-%s.csv", time.Now().Format("20060102-150405")),
 		Filters: []wailsruntime.FileFilter{
 			{DisplayName: exportFilter, Pattern: "*.csv"},
 		},

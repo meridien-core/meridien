@@ -226,7 +226,7 @@ export const ar: Record<string, string> = {
   'Inventory views': 'عروض المخزون',
   'Stock levels': 'مستويات المخزون',
   'Movement history': 'سجل الحركات',
-  'Variants tracked': 'المتغيرات المتابعة',
+  'Variants tracked': 'المتغيرات تحت المتابعة',
   'Units on hand': 'الوحدات المتوفرة',
   'Low / out of stock': 'منخفض / نافد',
   '{count} out': '{count} نافد',

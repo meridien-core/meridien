@@ -34,11 +34,15 @@ jobs:
         working-directory: frontend
         run: npm run build
 
+      - name: Frontend tests (Vitest)
+        working-directory: frontend
+        run: npm test
+
       - name: Vet Go packages
-        run: go vet ./internal/...
+        run: go vet ./...
 
       - name: Run backend tests
-        run: go test ./internal/... -race -count=1
+        run: go test ./... -race -count=1
 
       - name: Cross-compile desktop shell for Windows
         run: GOOS=windows GOARCH=amd64 CGO_ENABLED=0 go build -o /tmp/meridien-erp.exe .

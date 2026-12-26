@@ -1901,4 +1901,30 @@ func TestMigrationBackfillsLegacyProductsAndOrders(t *testing.T) {
 		history[2].Source != domain.StockSourceOpeningBalance {
 		t.Fatalf("unexpected migrated stock history: %+v, %v", history, err)
 	}
+
+	// Reopening an already-migrated database must not seed opening balances again.
+	if err := st.Close(); err != nil {
+		t.Fatalf("close migrated store: %v", err)
+	}
+	reopened, err := store.Open(path)
+	if err != nil {
+		t.Fatalf("reopen migrated store: %v", err)
+	}
+	t.Cleanup(func() { _ = reopened.Close() })
+	reopenedProducts := store.NewProductRepository(reopened)
+	again, err := reopenedProducts.ListStockMovements(ctx, variant.ID, 10)
+	if err != nil || len(again) != 3 {
+		t.Fatalf("reopen reseeded or lost stock history: len=%d err=%v history=%+v",
+			len(again), err, again)
+	}
+	if _, err := reopenedProducts.AdjustVariantStock(ctx, variant.ID, 2, "Restock", "after reopen"); err != nil {
+		t.Fatalf("adjust stock after reopen: %v", err)
+	}
+	afterReopen, _ := reopenedProducts.GetByID(ctx, "p-live")
+	afterHistory, _ := reopenedProducts.ListStockMovements(ctx, variant.ID, 10)
+	if afterReopen.StockQty != 9 || len(afterHistory) != 4 ||
+		afterHistory[0].PreviousStock != 7 || afterHistory[0].NewStock != 9 {
+		t.Fatalf("post-reopen ledger mismatch: stock=%d history=%+v",
+			afterReopen.StockQty, afterHistory)
+	}
 }

@@ -405,7 +405,8 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 func (r *OrderRepository) SetCustomer(ctx context.Context, orderID, customerID string) (*domain.Order, error) {
 	var updated *domain.Order
 	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
-		if _, err := getOrderByID(ctx, tx, orderID, false); err != nil {
+		order, err := getOrderByID(ctx, tx, orderID, false)
+		if err != nil {
 			return err
 		}
 		customerID = strings.TrimSpace(customerID)
@@ -418,6 +419,13 @@ func (r *OrderRepository) SetCustomer(ctx context.Context, orderID, customerID s
 			if err != nil {
 				return fmt.Errorf("check customer: %w", err)
 			}
+			// Linking an order with a delivery address snapshot also ensures
+			// that snapshot exists under the customer, deduplicated.
+			if order.DeliveryAddress != nil {
+				if err := saveManualAddressToCustomerTx(ctx, tx, customerID, order.DeliveryAddress); err != nil {
+					return err
+				}
+			}
 		}
 		nowRaw := formatTime(time.Now().UTC())
 		if _, err := tx.ExecContext(ctx,
@@ -426,7 +434,6 @@ func (r *OrderRepository) SetCustomer(ctx context.Context, orderID, customerID s
 		); err != nil {
 			return fmt.Errorf("update order customer: %w", err)
 		}
-		var err error
 		updated, err = getOrderByID(ctx, tx, orderID, true)
 		return err
 	})

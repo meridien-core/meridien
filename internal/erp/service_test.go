@@ -47,6 +47,9 @@ func (s *stubOrderRepo) GetByID(_ context.Context, _ string) (*domain.Order, err
 func (s *stubOrderRepo) ListByCustomer(_ context.Context, _ string) ([]domain.Order, error) {
 	return nil, nil
 }
+func (s *stubOrderRepo) ListReadyToShip(_ context.Context) ([]domain.Order, error) {
+	return nil, nil
+}
 func (s *stubOrderRepo) PlaceOrder(_ context.Context, cmd domain.PlaceOrderCommand) (*domain.Order, error) {
 	s.placed = &cmd
 	return &domain.Order{ID: "order-1", TotalCents: 100}, nil

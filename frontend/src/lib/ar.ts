@@ -1053,5 +1053,15 @@ export const ar: Record<string, string> = {
   "processing": "قيد التجهيز",
   "shipped": "مشحون",
   "delivered": "تم توصيله",
+  "Export CSV": "تصدير CSV",
+  "Export Excel (.xlsx)": "تصدير Excel (.xlsx)",
+  "Export cancelled": "أُلغي التصدير",
+  "Excel workbook": "مصنف Excel",
+  "CSV file": "ملف CSV",
+  "Ready-to-ship orders exported to {format}": "صُدّرت الطلبات الجاهزة للشحن إلى {format}",
+  "Could not export ready-to-ship orders": "تعذر تصدير الطلبات الجاهزة للشحن",
+  "1 order ready to ship": "طلب واحد جاهز للشحن",
+  "{count} orders ready to ship": "{count} طلبات جاهزة للشحن",
+  "Download": "تنزيل",
 
 }

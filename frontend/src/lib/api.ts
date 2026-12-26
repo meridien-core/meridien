@@ -149,6 +149,8 @@ export const api = {
   getDatabaseInfo: () => call<DatabaseInfo>('GetDatabaseInfo'),
   backupDatabase: (language = getLanguage()) => call<string>('BackupDatabase', language),
   exportOrdersCsv: (language = getLanguage()) => call<string>('ExportOrdersCSV', language),
+  exportShippingOrders: (orderIds: string[], format: 'csv' | 'xlsx', language = getLanguage()) =>
+    call<string>('ExportShippingOrders', orderIds, format, language),
   getAppVersion: () => call<string>('GetAppVersion'),
 
   listCountries: () => call<CountrySummary[]>('ListCountries'),

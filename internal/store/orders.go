@@ -28,6 +28,7 @@ const orderSelect = `
 		o.id,
 		o.customer_id,
 		COALESCE(c.name, ''),
+		COALESCE(c.phone, ''),
 		o.total_cents,
 		o.delivery_fee_cents,
 		o.shipping_method,
@@ -101,7 +102,7 @@ func scanOrder(row rowScanner) (*domain.Order, error) {
 		addrAttrsRaw  sql.NullString
 	)
 	if err := row.Scan(
-		&o.ID, &customerID, &o.CustomerName, &o.TotalCents, &o.DeliveryFeeCents,
+		&o.ID, &customerID, &o.CustomerName, &o.CustomerPhone, &o.TotalCents, &o.DeliveryFeeCents,
 		&o.ShippingMethod,
 		&o.ShippingProviderCode, &o.ShippingProviderName,
 		&o.ShippingRegionID, &o.ShippingRegionName, &o.ShippingRegionNameAr,
@@ -192,6 +193,28 @@ func scanOrderItems(ctx context.Context, q DBTX, orderID string) ([]domain.Order
 		return nil, fmt.Errorf("iterate order items: %w", err)
 	}
 	return items, nil
+}
+
+// attachOrderDetails loads shipment snapshots (and optionally line items) for
+// already-scanned list rows. Callers must close any open order rows before
+// invoking this because the store uses a single SQLite connection.
+func attachOrderDetails(ctx context.Context, q DBTX, orders []domain.Order, withItems bool) error {
+	for i := range orders {
+		shipment, err := loadOrderShipment(ctx, q, orders[i].ID)
+		if err != nil {
+			return err
+		}
+		orders[i].Shipment = shipment
+		if withItems {
+			items, err := scanOrderItems(ctx, q, orders[i].ID)
+			if err != nil {
+				return err
+			}
+			orders[i].Items = items
+			orders[i].ItemCount = len(items)
+		}
+	}
+	return nil
 }
 
 func getOrderByID(ctx context.Context, q DBTX, id string, withItems bool) (*domain.Order, error) {
@@ -300,11 +323,50 @@ func (r *OrderRepository) List(ctx context.Context, query, status string, limit,
 	if err := rows.Err(); err != nil {
 		return nil, 0, fmt.Errorf("iterate orders: %w", err)
 	}
+	if err := rows.Close(); err != nil {
+		return nil, 0, fmt.Errorf("close orders: %w", err)
+	}
+	if err := attachOrderDetails(ctx, r.store.db, orders, false); err != nil {
+		return nil, 0, fmt.Errorf("load order shipments: %w", err)
+	}
 	return orders, total, nil
 }
 
 func (r *OrderRepository) GetByID(ctx context.Context, id string) (*domain.Order, error) {
 	return getOrderByID(ctx, r.store.db, id, true)
+}
+
+// ListReadyToShip returns all resolved processing orders with their frozen
+// shipment snapshots and line items. It is used by shipping exports so the
+// result is not limited to a single UI page.
+func (r *OrderRepository) ListReadyToShip(ctx context.Context) ([]domain.Order, error) {
+	rows, err := r.store.db.QueryContext(ctx,
+		orderSelect+` WHERE o.status = 'processing' AND EXISTS (
+			SELECT 1 FROM order_shipments s
+			WHERE s.order_id = o.id AND s.resolved_at != ''
+		) ORDER BY o.created_at DESC, o.id DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("list ready-to-ship orders: %w", err)
+	}
+	defer rows.Close()
+	orders := make([]domain.Order, 0)
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan ready-to-ship order: %w", err)
+		}
+		orders = append(orders, *o)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate ready-to-ship orders: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close ready-to-ship orders: %w", err)
+	}
+	if err := attachOrderDetails(ctx, r.store.db, orders, true); err != nil {
+		return nil, fmt.Errorf("load ready-to-ship order details: %w", err)
+	}
+	return orders, nil
 }
 
 func (r *OrderRepository) ListByCustomer(ctx context.Context, customerID string) ([]domain.Order, error) {
@@ -325,6 +387,12 @@ func (r *OrderRepository) ListByCustomer(ctx context.Context, customerID string)
 	}
 	if err := rows.Err(); err != nil {
 		return nil, fmt.Errorf("iterate customer orders: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close customer orders: %w", err)
+	}
+	if err := attachOrderDetails(ctx, r.store.db, orders, false); err != nil {
+		return nil, fmt.Errorf("load customer order shipments: %w", err)
 	}
 	return orders, nil
 }

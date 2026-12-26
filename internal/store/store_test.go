@@ -2387,3 +2387,77 @@ func TestCompletedOrderRevenueNetsCarrierShippingCost(t *testing.T) {
 		t.Fatalf("series should recognize only completed net revenue: %+v", series[6])
 	}
 }
+
+func TestOrderListsIncludeShipmentSnapshots(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture(t)
+	f.createProduct(t, "LIST-1", "List Widget", 1000, 5)
+	customer := f.createCustomer(t, "List Customer")
+	order, err := f.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
+		CustomerID: customer.ID,
+		Lines:      []domain.OrderLine{{SKU: "LIST-1", Quantity: 1}},
+	})
+	if err != nil {
+		t.Fatalf("place order: %v", err)
+	}
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusProcessing); err != nil {
+		t.Fatalf("start processing: %v", err)
+	}
+	if _, err := f.erp.ShipOrder(ctx, &domain.OrderShipment{
+		OrderID:      order.ID,
+		ProviderCode: "bosta",
+		ProviderName: "Bosta",
+		RegionID:     "r1",
+		RegionName:   "Cairo",
+		ZoneID:       "z1",
+		ZoneName:     "Nasr City",
+		CostCents:    4200,
+		Address: domain.OrderAddress{
+			Line1: "5 Resolved Street",
+			Location: domain.AddressLocation{
+				CountryCode: "EG", CountryName: "Egypt", GovernorateName: "Cairo", CityName: "Cairo",
+			},
+		},
+	}); err != nil {
+		t.Fatalf("resolve shipping: %v", err)
+	}
+
+	assertShipment := func(label string, got *domain.OrderShipment, wantLine string) {
+		t.Helper()
+		if got == nil || got.ResolvedAt.IsZero() || got.CostCents != 4200 ||
+			got.ProviderName != "Bosta" || got.Address.Line1 != wantLine {
+			t.Fatalf("%s shipment snapshot missing: %+v", label, got)
+		}
+	}
+
+	listed, total, err := f.orders.List(ctx, "", "processing", 50, 0)
+	if err != nil || total != 1 || len(listed) != 1 {
+		t.Fatalf("list processing orders: total=%d len=%d err=%v", total, len(listed), err)
+	}
+	assertShipment("processing list", listed[0].Shipment, "5 Resolved Street")
+
+	byCustomer, err := f.orders.ListByCustomer(ctx, customer.ID)
+	if err != nil || len(byCustomer) != 1 {
+		t.Fatalf("list customer orders: len=%d err=%v", len(byCustomer), err)
+	}
+	assertShipment("customer list", byCustomer[0].Shipment, "5 Resolved Street")
+
+	ready, err := f.orders.ListReadyToShip(ctx)
+	if err != nil || len(ready) != 1 || len(ready[0].Items) != 1 || ready[0].CustomerPhone == "" {
+		t.Fatalf("list ready to ship: %+v, %v", ready, err)
+	}
+	assertShipment("ready-to-ship list", ready[0].Shipment, "5 Resolved Street")
+
+	if _, err := f.erp.UpdateOrderStatus(ctx, order.ID, domain.OrderStatusShipped); err != nil {
+		t.Fatalf("mark shipped: %v", err)
+	}
+	shipped, _, err := f.orders.List(ctx, "", "shipped", 50, 0)
+	if err != nil || len(shipped) != 1 {
+		t.Fatalf("list shipped orders: len=%d err=%v", len(shipped), err)
+	}
+	assertShipment("shipped list", shipped[0].Shipment, "5 Resolved Street")
+	ready, err = f.orders.ListReadyToShip(ctx)
+	if err != nil || len(ready) != 0 {
+		t.Fatalf("shipped orders must leave ready-to-ship list: %+v, %v", ready, err)
+	}
+}

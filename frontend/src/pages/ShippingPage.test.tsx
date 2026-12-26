@@ -30,6 +30,7 @@ vi.mock('../lib/api', () => ({
     listShippingAreas: vi.fn(),
     shipOrder: vi.fn(),
     updateOrdersStatus: vi.fn(),
+    exportShippingOrders: vi.fn(),
   },
 }))
 
@@ -212,6 +213,7 @@ beforeEach(() => {
     updated: ids.map((id) => makeOrder({ id, status: 'shipped', shipment })),
     skipped: [],
   }))
+  vi.mocked(mockedApi.exportShippingOrders).mockResolvedValue('/tmp/ready-to-ship.csv')
 })
 
 describe('ShippingPage', () => {
@@ -297,4 +299,76 @@ describe('ShippingPage', () => {
       expect(mockedApi.updateOrdersStatus).toHaveBeenCalledWith(['order-ready'], 'shipped')
     })
   })
+  it('exports all ready orders when nothing is selected and disables bulk Mark shipped', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ShippingPage />)
+
+    await screen.findByText('5 Nile Street')
+    await user.click(screen.getByRole('button', { name: 'Ready to ship · 1' }))
+    await screen.findByText('Nour')
+
+    expect(screen.getByText('1 order ready to ship')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Mark shipped' })[0]).toBeDisabled()
+
+    await user.click(screen.getByRole('button', { name: 'Export Excel (.xlsx)' }))
+    await waitFor(() => {
+      expect(mockedApi.exportShippingOrders).toHaveBeenCalledWith([], 'xlsx')
+    })
+  })
+
+  it('exports only selected ready orders as CSV', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(<ShippingPage />)
+
+    await screen.findByText('5 Nile Street')
+    await user.click(screen.getByRole('button', { name: 'Ready to ship · 1' }))
+    await screen.findByText('Nour')
+    await user.click(screen.getByRole('checkbox', { name: 'Select order ORDER-RE' }))
+
+    expect(screen.getByText('1 resolved order selected')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Mark shipped' })[0]).toBeEnabled()
+    await user.click(screen.getByRole('button', { name: 'Export CSV' }))
+    await waitFor(() => {
+      expect(mockedApi.exportShippingOrders).toHaveBeenCalledWith(['order-ready'], 'csv')
+    })
+  })
+
+  it('moves a resolved order from Needs resolution to Ready to ship', async () => {
+    const user = userEvent.setup()
+    let processingOrders: Order[] = [needsOrder]
+    mockedApi.listOrders.mockImplementation(async (_query, status) => {
+      if (status === 'processing') {
+        return { orders: [...processingOrders], total: processingOrders.length }
+      }
+      return { orders: [], total: 0 }
+    })
+    mockedApi.shipOrder.mockImplementation(async (id) => {
+      const updated = makeOrder({
+        id,
+        shipment: { ...shipment, orderId: id, costCents: 4200 },
+      })
+      processingOrders = [updated]
+      return updated
+    })
+
+    renderWithProviders(<ShippingPage />)
+    await screen.findByText('5 Nile Street')
+    await user.click(screen.getByRole('button', { name: 'Resolve shipping' }))
+    const dialog = await screen.findByRole('dialog')
+    await within(dialog).findByText(/42\.00/)
+    await user.click(within(dialog).getByRole('button', { name: 'Mark shipping resolved' }))
+
+    await waitFor(() => {
+      expect(mockedApi.shipOrder).toHaveBeenCalled()
+    })
+    await waitFor(() => {
+      expect(screen.getByRole('button', { name: 'Needs resolution · 0' })).toBeInTheDocument()
+      expect(screen.getByRole('button', { name: 'Ready to ship · 1' })).toBeInTheDocument()
+    })
+    await user.click(screen.getByRole('button', { name: 'Ready to ship · 1' }))
+    expect(
+      await screen.findByRole('checkbox', { name: 'Select order ORDER-NE' }),
+    ).toBeInTheDocument()
+  })
+
 })

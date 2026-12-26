@@ -61,6 +61,7 @@ type Order struct {
 	ID                   string
 	CustomerID           string
 	CustomerName         string
+	CustomerPhone        string
 	ItemCount            int
 	TotalCents           int64
 	DeliveryFeeCents     int64

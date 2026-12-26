@@ -34,7 +34,9 @@ Everything is stored locally in one SQLite file on your computer.
   It resolves the delivery address locally against the carrier's frozen zoning
   dataset or the canonical Egypt map, snapshots the carrier destination,
   address and carrier cost separately from the customer-facing delivery fee,
-  and lets resolved orders be marked shipped individually or in bulk.
+  and lets resolved orders be marked shipped individually or in bulk. The
+  Ready to ship queue can export selected orders — or all ready orders — as a
+  CSV or offline-generated Excel (.xlsx) manifest without changing status.
 - **Customers** — lightweight contact records, search, edit, multiple
   addresses with built-in geographic fields and per-customer order history.
 - **Address geography** — bundled offline country data (Egypt included) for

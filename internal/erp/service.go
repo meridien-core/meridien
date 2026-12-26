@@ -435,6 +435,11 @@ func (s *Service) ListOrdersByCustomer(ctx context.Context, customerID string) (
 	return s.orders.ListByCustomer(ctx, customerID)
 }
 
+// ListReadyToShip returns every resolved processing order for shipping export.
+func (s *Service) ListReadyToShip(ctx context.Context) ([]domain.Order, error) {
+	return s.orders.ListReadyToShip(ctx)
+}
+
 func validStatus(status domain.OrderStatus) bool {
 	switch status {
 	case domain.OrderStatusPending, domain.OrderStatusProcessing,

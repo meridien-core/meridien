@@ -1,5 +1,14 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { CheckCircle2, Filter, Loader2, MapPin, RefreshCw, Truck } from 'lucide-react'
+import {
+  CheckCircle2,
+  Download,
+  FileSpreadsheet,
+  Filter,
+  Loader2,
+  MapPin,
+  RefreshCw,
+  Truck,
+} from 'lucide-react'
 import { useMemo, useState } from 'react'
 import { ShipOrderDialog } from '../components/orders/ShipOrderDialog'
 import { EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
@@ -15,6 +24,7 @@ import { useSettingsQuery } from '../lib/use-settings'
 import { cn, formatDateTime, formatMoney, shortId } from '../lib/utils'
 
 type ShippingFilter = 'needs' | 'ready' | 'shipped' | 'all'
+type ExportFormat = 'csv' | 'xlsx'
 
 function ShippingOrderDialog({
   orderId,
@@ -175,6 +185,34 @@ export default function ShippingPage() {
     },
   })
 
+  const exportMutation = useMutation({
+    mutationFn: (input: { format: ExportFormat; orderIds: string[] }) =>
+      api.exportShippingOrders(input.orderIds, input.format),
+    onSuccess: (dest, input) => {
+      if (!dest) {
+        toast({ title: t('Export cancelled') })
+        return
+      }
+      const formatLabel = input.format === 'xlsx' ? t('Excel workbook') : t('CSV file')
+      toast({
+        title: t('Ready-to-ship orders exported to {format}', { format: formatLabel }),
+        description: dest,
+        variant: 'success',
+      })
+    },
+    onError: (error) => {
+      toast({
+        title: t('Could not export ready-to-ship orders'),
+        description: formatUnknownError(error),
+        variant: 'error',
+      })
+    },
+  })
+
+  function exportOrders(format: ExportFormat) {
+    exportMutation.mutate({ format, orderIds: Array.from(selectedIds) })
+  }
+
   function refresh() {
     void processingQuery.refetch()
     void shippedQuery.refetch()
@@ -257,36 +295,76 @@ export default function ShippingPage() {
           </div>
         </div>
 
-        {selectedIds.size > 0 && (
+        {((filter === 'ready' && ready.length > 0) || selectedIds.size > 0) && (
           <div className="flex flex-col gap-3 border-b border-border bg-primary/[0.04] px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm font-medium">
-              {selectedIds.size === 1
-                ? t('1 resolved order selected')
-                : t('{count} resolved orders selected', { count: selectedIds.size })}
+              {selectedIds.size > 0
+                ? selectedIds.size === 1
+                  ? t('1 resolved order selected')
+                  : t('{count} resolved orders selected', { count: selectedIds.size })
+                : ready.length === 1
+                  ? t('1 order ready to ship')
+                  : t('{count} orders ready to ship', { count: ready.length })}
             </p>
             <div className="flex flex-wrap items-center gap-2">
-              <Button
-                type="button"
-                size="sm"
-                disabled={mutation.isPending}
-                onClick={() => mutation.mutate(Array.from(selectedIds))}
-              >
-                {mutation.isPending ? (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                ) : (
-                  <Truck className="h-3.5 w-3.5" />
-                )}
-                {t('Mark shipped')}
-              </Button>
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                disabled={mutation.isPending}
-                onClick={() => setSelectedIds(new Set())}
-              >
-                {t('Clear selection')}
-              </Button>
+              {(filter === 'ready' || selectedIds.size > 0) && (
+                <>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={exportMutation.isPending}
+                    onClick={() => exportOrders('csv')}
+                  >
+                    {exportMutation.isPending && exportMutation.variables?.format === 'csv' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <Download className="h-3.5 w-3.5" />
+                    )}
+                    {t('Export CSV')}
+                  </Button>
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    disabled={exportMutation.isPending}
+                    onClick={() => exportOrders('xlsx')}
+                  >
+                    {exportMutation.isPending && exportMutation.variables?.format === 'xlsx' ? (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    ) : (
+                      <FileSpreadsheet className="h-3.5 w-3.5" />
+                    )}
+                    {t('Export Excel (.xlsx)')}
+                  </Button>
+                </>
+              )}
+              {(filter === 'ready' || selectedIds.size > 0) && (
+                <Button
+                  type="button"
+                  size="sm"
+                  disabled={selectedIds.size === 0 || mutation.isPending}
+                  onClick={() => mutation.mutate(Array.from(selectedIds))}
+                >
+                  {mutation.isPending ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <Truck className="h-3.5 w-3.5" />
+                  )}
+                  {t('Mark shipped')}
+                </Button>
+              )}
+              {selectedIds.size > 0 && (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  disabled={mutation.isPending}
+                  onClick={() => setSelectedIds(new Set())}
+                >
+                  {t('Clear selection')}
+                </Button>
+              )}
             </div>
           </div>
         )}

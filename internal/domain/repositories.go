@@ -23,6 +23,7 @@ type OrderRepository interface {
 	List(ctx context.Context, query, status string, limit, offset int) ([]Order, int, error)
 	GetByID(ctx context.Context, id string) (*Order, error)
 	ListByCustomer(ctx context.Context, customerID string) ([]Order, error)
+	ListReadyToShip(ctx context.Context) ([]Order, error)
 	PlaceOrder(ctx context.Context, cmd PlaceOrderCommand) (*Order, error)
 	UpdateItems(ctx context.Context, id string, items []OrderItemUpdate) (*Order, error)
 	UpdateStatus(ctx context.Context, id string, status OrderStatus) (*Order, error)

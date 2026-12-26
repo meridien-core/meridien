@@ -746,6 +746,113 @@ func (a *App) ExportOrdersCSV(language string) (string, error) {
 	return dest, nil
 }
 
+func localizedShippingExportLabels(language, format string) (title, defaultName, filterName, pattern string) {
+	if language == "ar" {
+		if format == "xlsx" {
+			return "تصدير الطلبات الجاهزة للشحن إلى Excel",
+				fmt.Sprintf("meridien-core-ready-to-ship-%s.xlsx", time.Now().Format("20060102-150405")),
+				"مصنف Excel (*.xlsx)", "*.xlsx"
+		}
+		return "تصدير الطلبات الجاهزة للشحن إلى CSV",
+			fmt.Sprintf("meridien-core-ready-to-ship-%s.csv", time.Now().Format("20060102-150405")),
+			"ملف CSV (*.csv)", "*.csv"
+	}
+	if format == "xlsx" {
+		return "Export ready-to-ship orders to Excel",
+			fmt.Sprintf("meridien-core-ready-to-ship-%s.xlsx", time.Now().Format("20060102-150405")),
+			"Excel workbook (*.xlsx)", "*.xlsx"
+	}
+	return "Export ready-to-ship orders to CSV",
+		fmt.Sprintf("meridien-core-ready-to-ship-%s.csv", time.Now().Format("20060102-150405")),
+		"CSV file (*.csv)", "*.csv"
+}
+
+// shippingOrdersForExport validates that explicit order IDs are resolved
+// processing orders, or loads every ready-to-ship order when no IDs are given.
+func (a *App) shippingOrdersForExport(ctx context.Context, orderIDs []string) ([]domain.Order, error) {
+	if len(orderIDs) == 0 {
+		orders, err := a.erp.ListReadyToShip(ctx)
+		if err != nil {
+			return nil, err
+		}
+		if len(orders) == 0 {
+			return nil, fmt.Errorf("%w: no ready-to-ship orders to export", domain.ErrInvalidOrder)
+		}
+		return orders, nil
+	}
+	orders := make([]domain.Order, 0, len(orderIDs))
+	seen := make(map[string]bool, len(orderIDs))
+	for _, raw := range orderIDs {
+		id := strings.TrimSpace(raw)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		order, err := a.erp.GetOrder(ctx, id)
+		if err != nil {
+			return nil, err
+		}
+		if order.Status != domain.OrderStatusProcessing || order.Shipment == nil || order.Shipment.ResolvedAt.IsZero() {
+			return nil, fmt.Errorf("%w: order %s is not a resolved processing order", domain.ErrInvalidTransition, id)
+		}
+		orders = append(orders, *order)
+	}
+	if len(orders) == 0 {
+		return nil, fmt.Errorf("%w: no ready-to-ship orders to export", domain.ErrInvalidOrder)
+	}
+	return orders, nil
+}
+
+// ExportShippingOrders writes a CSV or XLSX ready-to-ship manifest for the
+// selected resolved orders, or for all ready-to-ship orders when none are
+// selected. Exporting never changes order status.
+func (a *App) ExportShippingOrders(orderIDs []string, format, language string) (string, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return "", domain.Encode(err)
+	}
+	format = strings.ToLower(strings.TrimSpace(format))
+	if format != "csv" && format != "xlsx" {
+		return "", domain.Encode(fmt.Errorf("%w: unsupported shipping export format %q", domain.ErrInvalidOrder, format))
+	}
+	settings, err := a.settings.Get(ctx)
+	if err != nil {
+		return "", domain.Encode(err)
+	}
+	orders, err := a.shippingOrdersForExport(ctx, orderIDs)
+	if err != nil {
+		return "", domain.Encode(err)
+	}
+	var data []byte
+	if format == "xlsx" {
+		data, err = export.ShippingXLSX(orders, settings.Currency)
+	} else {
+		data, err = export.ShippingCSV(orders, settings.Currency)
+	}
+	if err != nil {
+		return "", domain.Encode(err)
+	}
+
+	title, defaultName, filterName, pattern := localizedShippingExportLabels(language, format)
+	dest, err := wailsruntime.SaveFileDialog(ctx, wailsruntime.SaveDialogOptions{
+		Title:           title,
+		DefaultFilename: defaultName,
+		Filters: []wailsruntime.FileFilter{
+			{DisplayName: filterName, Pattern: pattern},
+		},
+	})
+	if err != nil {
+		return "", domain.Encode(err)
+	}
+	if dest == "" {
+		return "", nil // user cancelled
+	}
+	if err := os.WriteFile(dest, data, 0o644); err != nil {
+		return "", domain.Encode(fmt.Errorf("write %s export: %w", format, err))
+	}
+	return dest, nil
+}
+
 func (a *App) GetAppVersion() string {
 	return appVersion
 }

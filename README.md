@@ -4,7 +4,7 @@
 
 Meridien Core brings your catalog, stock, customers, orders, and shipping together in one place on your computer. There are no accounts, cloud services, or internet connection required — just a clear view of what you sell, what you have, and what needs to go out next.
 
-![Meridien Core dashboard showing sales, orders, customers, revenue, low stock, and recent orders](docs/screenshots/dashboard.png)
+![Meridien Core dashboard showing gross sales, unsettled COD, shipping costs, orders, customers, low stock, and revenue](docs/screenshots/dashboard.png)
 
 *The dashboard in Arabic (right-to-left) and dark theme. Meridien Core also ships in English and includes a light theme.*
 
@@ -42,7 +42,7 @@ Resolved orders can be marked shipped individually or in bulk. Ready-to-ship ord
 
 A dedicated **COD awaiting settlement** queue lists delivered or completed cash-on-delivery orders whose cash has not yet been reconciled. Select one or many and mark them settled when the carrier pays out. The dashboard keeps **gross sales**, **unsettled COD**, and **carrier costs** separate so you always know what you sold, what the courier still owes you, and what shipping actually cost.
 
-![Meridien Core shipping workspace in the light theme showing the shipping queue](docs/screenshots/shipping.png)
+![Meridien Core shipping workspace in the light theme showing the shipping queue and COD awaiting-settlement queue](docs/screenshots/shipping.png)
 
 ### Make the workspace yours
 

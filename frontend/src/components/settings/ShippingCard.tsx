@@ -12,6 +12,7 @@ import { api } from '../../lib/api'
 import { formatUnknownError, t } from '../../lib/i18n'
 import type { ShippingProvider, ShippingZone } from '../../lib/types'
 import { centsToInput, formatMoney, parseMoneyToCents } from '../../lib/utils'
+import { AutoBidi, Ltr, Money, RichText } from '../Bidi'
 import { ErrorState, Field, LoadingState } from '../shared'
 import { Button } from '../ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card'
@@ -75,7 +76,13 @@ function ProviderEditor({
       invalidateShipping(queryClient)
       toast({
         title: t('Default shipping company updated'),
-        description: t('{name} is now the default shipping company.', { name: provider.nameEn }),
+        description: (
+          <RichText
+            template={t('{name} is now the default shipping company.')}
+            params={{ name: provider.nameEn }}
+            auto={['name']}
+          />
+        ),
         variant: 'success',
       })
     },
@@ -115,7 +122,13 @@ function ProviderEditor({
       invalidateShipping(queryClient)
       toast({
         title: t('Dataset removed'),
-        description: t('{name} now falls back to the canonical Egypt address map.', { name: provider.nameEn }),
+        description: (
+          <RichText
+            template={t('{name} now falls back to the canonical Egypt address map.')}
+            params={{ name: provider.nameEn }}
+            auto={['name']}
+          />
+        ),
         variant: 'success',
       })
     },
@@ -127,30 +140,30 @@ function ProviderEditor({
   const busy = saveMutation.isPending || importMutation.isPending || resetMutation.isPending
 
   return (
-    <div className="rounded-[14px] border border-border bg-card/70 p-4">
+    <div className="rounded-[10px] border border-border bg-card/70 p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="flex flex-wrap items-center gap-2 text-sm font-semibold">
-            <Truck className="h-4 w-4 text-primary" />
-            {provider.nameEn}
+            <Truck className="h-4 w-4 text-muted-foreground" />
+            <AutoBidi>{provider.nameEn}</AutoBidi>
             {provider.isDefault && (
-              <span className="rounded-full border border-primary/30 bg-primary/10 px-2 py-0.5 text-[10px] font-medium text-primary">
+              <span className="badge inline-block shrink-0 whitespace-nowrap rounded-[6px] border border-border bg-muted px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {t('Default')}
               </span>
             )}
             {provider.isBuiltin && (
-              <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <span className="badge inline-block shrink-0 whitespace-nowrap rounded-[6px] border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {t('Built in')}
               </span>
             )}
             {!provider.isActive && (
-              <span className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
+              <span className="badge inline-block shrink-0 whitespace-nowrap rounded-[6px] border border-border bg-muted/50 px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                 {t('Inactive')}
               </span>
             )}
           </p>
           {provider.nameAr && (
-            <p className="mt-0.5 text-xs text-muted-foreground" dir="rtl">{provider.nameAr}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground" dir="auto">{provider.nameAr}</p>
           )}
         </div>
         {!provider.isDefault && provider.isActive && (
@@ -177,6 +190,7 @@ function ProviderEditor({
               setLocalError('')
             }}
             maxLength={120}
+            dir="auto"
           />
         </Field>
         <Field label={t('Company name (Arabic)')} htmlFor={`shipping-name-ar-${provider.code}`}>
@@ -202,6 +216,7 @@ function ProviderEditor({
             }}
             inputMode="decimal"
             placeholder="0.00"
+            dir="ltr"
           />
         </Field>
         <div className="flex items-end justify-between gap-3">
@@ -231,7 +246,7 @@ function ProviderEditor({
       </div>
       {localError && <p className="mt-2 text-xs font-medium text-destructive">{localError}</p>}
 
-      <div className="mt-4 rounded-[12px] border border-border/80 bg-muted/20 p-3">
+      <div className="mt-4 rounded-[8px] border border-border/80 bg-muted/20 p-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="text-xs">
             <p className="font-semibold">{t('Frozen zoning dataset')}</p>
@@ -355,18 +370,16 @@ function ZonePriceRow({
   })
 
   return (
-    <div className="rounded-[12px] border border-border bg-card/70 p-3">
+    <div className="rounded-[10px] border border-border bg-card/70 p-3">
       <div className="flex flex-wrap items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-sm font-medium">{zone.nameEn}</p>
+          <AutoBidi className="text-sm font-medium">{zone.nameEn}</AutoBidi>
           {zone.nameAr && (
-            <p className="mt-0.5 text-xs text-muted-foreground" dir="rtl">{zone.nameAr}</p>
+            <p className="mt-0.5 text-xs text-muted-foreground" dir="auto">{zone.nameAr}</p>
           )}
-          <p className="mt-1 text-[11px] text-muted-foreground">
-            {t('{count} districts · default {price}', {
-              count: zone.areaCount,
-              price: formatMoney(zone.defaultPriceCents, currency),
-            })}
+          <p className="mt-1 text-[11px] text-muted-foreground tabular-nums">
+            {zone.areaCount} · {t('Default')}{' '}
+            <Money cents={zone.defaultPriceCents} currency={currency} />
           </p>
         </div>
         <div className="flex flex-wrap items-end gap-2">
@@ -380,6 +393,7 @@ function ZonePriceRow({
               }}
               inputMode="decimal"
               className="h-8 w-28"
+              dir="ltr"
             />
           </div>
           <Button
@@ -414,7 +428,7 @@ function ZonePriceRow({
         </div>
       </div>
       {zone.hasOverride && (
-        <p className="mt-1 text-[11px] text-primary">{t('Custom price override')}</p>
+        <p className="mt-1 text-[11px] text-muted-foreground">{t('Custom price override')}</p>
       )}
       {error && <p className="mt-1 text-xs font-medium text-destructive">{error}</p>}
     </div>
@@ -469,7 +483,7 @@ function ZonePricesCard({
               {t('Set your own delivery prices per carrier zone. Zones without an override use the shipping company default price.')}
             </CardDescription>
           </div>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
             <Truck className="h-5 w-5" />
           </div>
         </div>
@@ -520,7 +534,7 @@ function ZonePricesCard({
         ) : zonesQuery.isError ? (
           <ErrorState message={formatUnknownError(zonesQuery.error)} onRetry={() => void zonesQuery.refetch()} />
         ) : zones.length === 0 ? (
-          <p className="rounded-[12px] border border-dashed border-border px-3.5 py-3 text-xs text-muted-foreground">
+          <p className="rounded-[10px] border border-dashed border-border px-3.5 py-3 text-xs text-muted-foreground">
             {t('Select a shipping company and region to manage zone prices.')}
           </p>
         ) : (
@@ -578,7 +592,13 @@ export function ShippingCard({ currency }: { currency: string }) {
       invalidateShipping(queryClient)
       toast({
         title: t('Shipping company added'),
-        description: t('{name} is available for shipping configuration.', { name: created.nameEn }),
+        description: (
+          <RichText
+            template={t('{name} is available for shipping configuration.')}
+            params={{ name: created.nameEn }}
+            auto={['name']}
+          />
+        ),
         variant: 'success',
       })
     },
@@ -596,7 +616,7 @@ export function ShippingCard({ currency }: { currency: string }) {
                 {t('Manage local shipping companies, the default company for new orders, and frozen zoning datasets. No carrier API is called.')}
               </CardDescription>
             </div>
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
               <Truck className="h-5 w-5" />
             </div>
           </div>
@@ -611,7 +631,7 @@ export function ShippingCard({ currency }: { currency: string }) {
             />
           ) : (
             <>
-              <div className="rounded-[14px] border border-border bg-muted/20 p-4">
+              <div className="rounded-[10px] border border-border bg-muted/20 p-4">
                 <Field label={t('Default shipping company')} htmlFor="default-shipping-provider">
                   <Select
                     value={defaultProvider?.code ?? '__none__'}
@@ -651,9 +671,9 @@ export function ShippingCard({ currency }: { currency: string }) {
                 )}
               </div>
 
-              <div className="rounded-[14px] border border-dashed border-border bg-card/50 p-4">
+              <div className="rounded-[10px] border border-dashed border-border bg-card/50 p-4">
                 <p className="flex items-center gap-1.5 text-sm font-semibold">
-                  <Plus className="h-4 w-4 text-primary" />
+                  <Plus className="h-4 w-4 text-muted-foreground" />
                   {t('Add shipping company')}
                 </p>
                 <p className="mt-1 text-xs text-muted-foreground">
@@ -670,6 +690,7 @@ export function ShippingCard({ currency }: { currency: string }) {
                       }}
                       placeholder={t('e.g. Nile Express')}
                       maxLength={120}
+                      dir="auto"
                     />
                   </Field>
                   <Field label={t('Company name (Arabic)')} htmlFor="new-shipping-name-ar">

@@ -32,11 +32,12 @@ import {
   Type,
   type LucideIcon,
 } from 'lucide-react'
-import { useState, type FormEvent } from 'react'
+import { Fragment, useState, type FormEvent } from 'react'
 import { api } from '../../lib/api'
 import { formatUnknownError, t } from '../../lib/i18n'
 import type { AddressFieldDefinition, AddressFieldType } from '../../lib/types'
 import { cn } from '../../lib/utils'
+import { AutoBidi, Ltr, RichText } from '../Bidi'
 import { EmptyState, ErrorState, Field, Skeleton } from '../shared'
 import {
   AlertDialog,
@@ -114,7 +115,13 @@ function FieldFormDialog({
       void queryClient.invalidateQueries({ queryKey: ['address-fields'] })
       toast({
         title: field ? t('Field updated') : t('Field added'),
-        description: t('“{name}” is now available on customer addresses.', { name: saved.name }),
+        description: (
+          <RichText
+            template={t('“{name}” is now available on customer addresses.')}
+            params={{ name: saved.name }}
+            auto={['name']}
+          />
+        ),
         variant: 'success',
       })
       onOpenChange(false)
@@ -140,7 +147,7 @@ function FieldFormDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           {errorMessage && (
-            <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <div className="rounded-[10px] border border-destructive/25 bg-destructive-soft px-3 py-2 text-sm text-destructive">
               {errorMessage}
             </div>
           )}
@@ -152,6 +159,7 @@ function FieldFormDialog({
               placeholder={t('e.g. City')}
               maxLength={100}
               autoFocus
+              dir="auto"
             />
           </Field>
           <Field label={t('Field type')} htmlFor="address-field-type">
@@ -186,10 +194,11 @@ function FieldFormDialog({
                 onChange={(e) => setOptionsText(e.target.value)}
                 placeholder={'North\nSouth\nEast'}
                 rows={4}
+                dir="auto"
               />
             </Field>
           )}
-          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[12px] border border-border px-3.5 py-3">
+          <label className="flex cursor-pointer items-center justify-between gap-3 rounded-[8px] border border-border px-3.5 py-3">
             <span>
               <span className="block text-sm font-medium">{t('Required')}</span>
               <span className="block text-xs text-muted-foreground">
@@ -241,7 +250,7 @@ function SortableFieldRow({
       ref={setNodeRef}
       style={{ transform: CSS.Transform.toString(transform), transition }}
       className={cn(
-        'flex items-center gap-2 rounded-[14px] border border-border bg-card px-2.5 py-2.5 sm:gap-3 sm:px-3',
+        'flex items-center gap-2 rounded-[8px] border border-border bg-card px-2.5 py-2.5 sm:gap-3 sm:px-3',
         isDragging && 'relative z-10 shadow-[var(--shadow)] ring-2 ring-ring/30',
         !field.enabled && 'bg-muted/40',
       )}
@@ -250,29 +259,34 @@ function SortableFieldRow({
         type="button"
         {...attributes}
         {...listeners}
-        className="flex h-8 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-lg text-muted-foreground transition hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:cursor-grabbing"
+        className="flex h-8 w-7 shrink-0 cursor-grab touch-none items-center justify-center rounded-[6px] text-muted-foreground transition hover:bg-accent hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40 active:cursor-grabbing"
         aria-label={t('Reorder {name}', { name: field.name })}
         title={t('Drag to reorder')}
       >
         <GripVertical className="h-4 w-4" />
       </button>
 
-      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px] bg-primary/10 text-primary">
+      <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
         <Icon className="h-4 w-4" />
       </div>
 
       <div className="min-w-0 flex-1">
         <div className="flex flex-wrap items-center gap-1.5">
-          <p className={cn('truncate text-sm font-semibold', !field.enabled && 'text-muted-foreground')}>
+          <AutoBidi className={cn('truncate text-sm font-semibold', !field.enabled && 'text-muted-foreground')}>
             {field.name}
-          </p>
+          </AutoBidi>
           <Badge variant="outline">{t(FIELD_TYPE_META[field.fieldType].label)}</Badge>
           {field.required && <Badge variant="warning">{t('Required')}</Badge>}
           {!field.enabled && <Badge variant="muted">{t('Hidden')}</Badge>}
         </div>
         {field.fieldType === 'dropdown' && field.options.length > 0 && (
           <p className="mt-0.5 truncate text-[11px] text-muted-foreground">
-            {field.options.join(' · ')}
+            {field.options.map((option, index) => (
+              <Fragment key={option}>
+                {index > 0 && ' · '}
+                <AutoBidi>{option}</AutoBidi>
+              </Fragment>
+            ))}
           </p>
         )}
       </div>
@@ -373,11 +387,22 @@ export function AddressFieldsCard() {
     onSuccess: (deleted, id) => {
       const field = fields.find((f) => f.id === id)
       void queryClient.invalidateQueries({ queryKey: ['address-fields'] })
+      const fieldName = field?.name ?? t('Field')
       toast({
         title: deleted ? t('Field removed') : t('Field hidden'),
-        description: deleted
-          ? t('“{name}” was deleted.', { name: field?.name ?? t('Field') })
-          : t('“{name}” had saved values, so it was hidden from forms and its data is preserved.', { name: field?.name ?? t('Field') }),
+        description: deleted ? (
+          <RichText
+            template={t('“{name}” was deleted.')}
+            params={{ name: fieldName }}
+            auto={['name']}
+          />
+        ) : (
+          <RichText
+            template={t('“{name}” had saved values, so it was hidden from forms and its data is preserved.')}
+            params={{ name: fieldName }}
+            auto={['name']}
+          />
+        ),
         variant: 'success',
       })
       setRemoving(null)

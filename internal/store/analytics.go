@@ -21,8 +21,14 @@ func (r *AnalyticsRepository) Overview(ctx context.Context, lowStockThreshold in
 
 	err := r.store.db.QueryRowContext(ctx, `
 		SELECT
-			COALESCE(SUM(CASE WHEN o.status = 'completed'
-				THEN o.total_cents - COALESCE(s.cost_cents, 0) ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.status IN ('delivered', 'completed')
+				THEN o.total_cents ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.payment_method = 'cod'
+				AND o.status IN ('delivered', 'completed')
+				AND o.payment_status IN ('unpaid', 'cod_collected')
+				THEN o.total_cents ELSE 0 END), 0),
+			COALESCE(SUM(CASE WHEN o.status IN ('delivered', 'completed')
+				THEN COALESCE(s.actual_cost_cents, s.cost_cents, 0) ELSE 0 END), 0),
 			COUNT(*),
 			COALESCE(SUM(CASE WHEN o.status = 'pending' THEN 1 ELSE 0 END), 0),
 			COALESCE(SUM(CASE WHEN o.status = 'processing' THEN 1 ELSE 0 END), 0),
@@ -34,7 +40,8 @@ func (r *AnalyticsRepository) Overview(ctx context.Context, lowStockThreshold in
 		FROM orders o
 		LEFT JOIN order_shipments s ON s.order_id = o.id`,
 	).Scan(
-		&o.TotalRevenueCents, &o.TotalOrders, &o.PendingOrders,
+		&o.GrossSalesCents, &o.UnsettledCODCents, &o.CarrierCostCents,
+		&o.TotalOrders, &o.PendingOrders,
 		&o.ProcessingOrders, &o.ShippedOrders, &o.DeliveredOrders,
 		&o.CompletedOrders, &o.CancelledOrders, &o.ReturnedOrders,
 	)
@@ -72,11 +79,10 @@ func (r *AnalyticsRepository) RevenueSeries(ctx context.Context, days int) ([]do
 
 	rows, err := r.store.db.QueryContext(ctx, `
 		SELECT date(o.created_at) AS day,
-		       COALESCE(SUM(CASE WHEN o.status = 'completed'
-		           THEN o.total_cents - COALESCE(s.cost_cents, 0) ELSE 0 END), 0),
-		       SUM(CASE WHEN o.status = 'completed' THEN 1 ELSE 0 END)
+		       COALESCE(SUM(CASE WHEN o.status IN ('delivered', 'completed')
+		           THEN o.total_cents ELSE 0 END), 0),
+		       SUM(CASE WHEN o.status IN ('delivered', 'completed') THEN 1 ELSE 0 END)
 		FROM orders o
-		LEFT JOIN order_shipments s ON s.order_id = o.id
 		WHERE date(o.created_at) >= date('now', ?)
 		GROUP BY date(o.created_at)
 		ORDER BY day ASC`, modifier)
@@ -107,9 +113,9 @@ func (r *AnalyticsRepository) RevenueSeries(ctx context.Context, days int) ([]do
 		day := start.AddDate(0, 0, i).Format("2006-01-02")
 		b := buckets[day]
 		series = append(series, domain.RevenuePoint{
-			Date:         day,
-			RevenueCents: b.revenue,
-			OrderCount:   b.count,
+			Date:            day,
+			GrossSalesCents: b.revenue,
+			OrderCount:      b.count,
 		})
 	}
 	return series, nil

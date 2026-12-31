@@ -3,6 +3,7 @@ import { useEffect } from 'react'
 import { api } from '../../lib/api'
 import { t, useLanguage } from '../../lib/i18n'
 import type { ShippingProvider, ShippingZone } from '../../lib/types'
+import { AutoBidi } from '../Bidi'
 import { Field } from '../shared'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
 
@@ -97,7 +98,7 @@ export function ShippingDestinationPicker({
             <SelectContent>
               {providers.map((provider) => (
                 <SelectItem key={provider.code} value={provider.code}>
-                  {shippingLabel(provider, language)}
+                  <AutoBidi>{shippingLabel(provider, language)}</AutoBidi>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -127,7 +128,9 @@ export function ShippingDestinationPicker({
           <SelectContent>
             {regions.map((region) => (
               <SelectItem key={region.id} value={region.id}>
-                {language === 'ar' ? region.nameAr || region.nameEn : region.nameEn || region.nameAr}
+                <AutoBidi>
+                  {language === 'ar' ? region.nameAr || region.nameEn : region.nameEn || region.nameAr}
+                </AutoBidi>
               </SelectItem>
             ))}
           </SelectContent>
@@ -156,7 +159,9 @@ export function ShippingDestinationPicker({
           <SelectContent>
             {zones.map((zone) => (
               <SelectItem key={zone.id} value={zone.id}>
-                {language === 'ar' ? zone.nameAr || zone.nameEn : zone.nameEn || zone.nameAr}
+                <AutoBidi>
+                  {language === 'ar' ? zone.nameAr || zone.nameEn : zone.nameEn || zone.nameAr}
+                </AutoBidi>
               </SelectItem>
             ))}
           </SelectContent>
@@ -179,7 +184,9 @@ export function ShippingDestinationPicker({
               <SelectItem value={ANY_AREA}>{t('Whole zone')}</SelectItem>
               {areas.map((area) => (
                 <SelectItem key={area.id} value={area.id}>
-                  {language === 'ar' ? area.nameAr || area.nameEn : area.nameEn || area.nameAr}
+                  <AutoBidi>
+                    {language === 'ar' ? area.nameAr || area.nameEn : area.nameEn || area.nameAr}
+                  </AutoBidi>
                 </SelectItem>
               ))}
             </SelectContent>

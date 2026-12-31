@@ -4,6 +4,7 @@ import { useRef, useState } from 'react'
 import { api } from '../../lib/api'
 import { useLanguage, formatUnknownError, t } from '../../lib/i18n'
 import { localizedName } from '../../lib/address'
+import { RichText } from '../Bidi'
 import { ErrorState, LoadingState } from '../shared'
 import { Badge } from '../ui/badge'
 import { Button } from '../ui/button'
@@ -37,11 +38,17 @@ export function CountriesCard() {
       void queryClient.invalidateQueries({ queryKey: ['country-pack', country.code] })
       toast({
         title: t('Country data imported'),
-        description: t('{name} — {regions} governorates/regions, {cities} cities.', {
-          name: localizedName(country.names, language),
-          regions: country.regions,
-          cities: country.cities,
-        }),
+        description: (
+          <RichText
+            template={t('{name} — {regions} governorates/regions, {cities} cities.')}
+            params={{
+              name: localizedName(country.names, language),
+              regions: country.regions,
+              cities: country.cities,
+            }}
+            auto={['name']}
+          />
+        ),
         variant: 'success',
       })
     },
@@ -77,7 +84,7 @@ export function CountriesCard() {
               {t('Government-level address data used by every order. Egypt is built in and works offline. Import more countries from a Meridien country pack file.')}
             </CardDescription>
           </div>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
             <Globe2 className="h-5 w-5" />
           </div>
         </div>
@@ -93,14 +100,14 @@ export function CountriesCard() {
         ) : (
           <div className="grid gap-3 sm:grid-cols-2">
             {(countriesQuery.data ?? []).map((country) => (
-              <div key={country.code} className="rounded-lg border border-border p-3.5">
+              <div key={country.code} className="rounded-[10px] border border-border p-3.5">
                 <div className="flex flex-wrap items-center gap-2">
-                  <p className="text-sm font-semibold">{localizedName(country.names, language)}</p>
+                  <p className="text-sm font-semibold" dir="auto">{localizedName(country.names, language)}</p>
                   <Badge variant="outline">{country.code}</Badge>
                   {country.builtin ? (
                     <Badge variant="secondary">{t('Built in')}</Badge>
                   ) : (
-                    <Badge>{t('Imported')}</Badge>
+                    <Badge variant="secondary">{t('Imported')}</Badge>
                   )}
                 </div>
                 <p className="mt-1.5 text-xs text-muted-foreground">
@@ -110,7 +117,7 @@ export function CountriesCard() {
                     areas: country.areas,
                   })}
                 </p>
-                <p className="mt-1 font-mono text-[10px] text-muted-foreground">
+                <p className="mt-1 font-mono text-[10px] text-muted-foreground tabular-nums">
                   {t('Data version')} {country.version}
                 </p>
                 {country.attribution && (
@@ -123,7 +130,7 @@ export function CountriesCard() {
           </div>
         )}
 
-        <div className="flex flex-wrap items-center gap-3 rounded-lg border border-dashed border-border p-3.5">
+        <div className="flex flex-wrap items-center gap-3 rounded-[10px] border border-dashed border-border p-3.5">
           <input
             ref={fileInputRef}
             type="file"

@@ -356,6 +356,30 @@ func (s *Service) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderCommand) 
 	cmd.CustomerID = strings.TrimSpace(cmd.CustomerID)
 	cmd.Notes = strings.TrimSpace(cmd.Notes)
 	cmd.Lines = merged
+	cmd.PaymentMethod = strings.ToLower(strings.TrimSpace(cmd.PaymentMethod))
+	cmd.PaymentStatus = strings.ToLower(strings.TrimSpace(cmd.PaymentStatus))
+	if cmd.PaymentMethod == "" && cmd.PaymentStatus != "" {
+		return nil, fmt.Errorf("%w: payment method is required when a payment status is set", domain.ErrInvalidOrder)
+	}
+	if cmd.PaymentMethod != "" {
+		if !domain.ValidPaymentMethod(cmd.PaymentMethod) {
+			return nil, fmt.Errorf("%w: unknown payment method %q", domain.ErrInvalidOrder, cmd.PaymentMethod)
+		}
+		if cmd.PaymentStatus == "" {
+			if cmd.PaymentMethod == domain.PaymentMethodCOD {
+				cmd.PaymentStatus = domain.PaymentStatusUnpaid
+			} else {
+				cmd.PaymentStatus = domain.PaymentStatusPaid
+			}
+		}
+		if !domain.ValidPaymentStatus(cmd.PaymentStatus) {
+			return nil, fmt.Errorf("%w: unknown payment status %q", domain.ErrInvalidOrder, cmd.PaymentStatus)
+		}
+		if (cmd.PaymentStatus == domain.PaymentStatusCODCollected || cmd.PaymentStatus == domain.PaymentStatusSettled) &&
+			cmd.PaymentMethod != domain.PaymentMethodCOD {
+			return nil, fmt.Errorf("%w: payment status %q requires cash on delivery", domain.ErrInvalidOrder, cmd.PaymentStatus)
+		}
+	}
 
 	order, err := s.orders.PlaceOrder(ctx, cmd)
 	if err != nil {
@@ -442,6 +466,69 @@ func (s *Service) ShipOrder(ctx context.Context, shipment *domain.OrderShipment)
 		return nil, fmt.Errorf("%w: order id is required", domain.ErrInvalidShipping)
 	}
 	return s.orders.SetShipment(ctx, shipment)
+}
+
+// UpdateShipmentDetails records tracking/AWB and optional actual carrier cost.
+func (s *Service) UpdateShipmentDetails(ctx context.Context, orderID, trackingNumber string, actualCostCents *int64) (*domain.Order, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return nil, domain.ErrNotFound
+	}
+	return s.orders.UpdateShipmentDetails(ctx, orderID, trackingNumber, actualCostCents)
+}
+
+// RecordShipmentEvent appends one manual carrier-progress event.
+func (s *Service) RecordShipmentEvent(ctx context.Context, orderID, status, note string) (*domain.Order, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return nil, domain.ErrNotFound
+	}
+	return s.orders.RecordShipmentEvent(ctx, orderID, status, note)
+}
+
+// UpdateOrderPayment records the payment method and collection status.
+func (s *Service) UpdateOrderPayment(ctx context.Context, orderID, method, status string) (*domain.Order, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return nil, domain.ErrNotFound
+	}
+	return s.orders.SetPayment(ctx, orderID, method, status)
+}
+
+// ListAwaitingSettlement returns delivered/completed COD orders not settled.
+func (s *Service) ListAwaitingSettlement(ctx context.Context) ([]domain.Order, error) {
+	return s.orders.ListAwaitingSettlement(ctx)
+}
+
+// SettleCODOrder marks one eligible COD order as settled by the carrier.
+func (s *Service) SettleCODOrder(ctx context.Context, orderID string) (*domain.Order, error) {
+	orderID = strings.TrimSpace(orderID)
+	if orderID == "" {
+		return nil, domain.ErrNotFound
+	}
+	return s.orders.SettleCOD(ctx, orderID)
+}
+
+// SettleCODOrders settles each selected COD order independently and reports
+// per-order skip reasons instead of failing the whole batch.
+func (s *Service) SettleCODOrders(ctx context.Context, ids []string) ([]domain.Order, []domain.OrderStatusSkip, error) {
+	updated := make([]domain.Order, 0, len(ids))
+	skipped := make([]domain.OrderStatusSkip, 0)
+	seen := make(map[string]bool, len(ids))
+	for _, rawID := range ids {
+		id := strings.TrimSpace(rawID)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		order, err := s.orders.SettleCOD(ctx, id)
+		if err != nil {
+			skipped = append(skipped, domain.OrderStatusSkip{OrderID: id, Reason: err.Error()})
+			continue
+		}
+		updated = append(updated, *order)
+	}
+	return updated, skipped, nil
 }
 
 // UpdateOrderDeliveryFee changes the fee on a pending order that has a

@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   CheckCircle2,
   Clock,
+  History,
   Loader2,
   MapPin,
   Pencil,
@@ -10,13 +11,32 @@ import {
   ShoppingCart,
   Trash2,
   Truck,
+  Wallet,
   XCircle,
 } from 'lucide-react'
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { api } from '../../lib/api'
 import { invalidateOrderData } from '../../lib/invalidate'
 import { formatUnknownError, t, useLanguage } from '../../lib/i18n'
-import type { Order, OrderItemInput, OrderItemOption, OrderStatus, Product } from '../../lib/types'
+import type {
+  Order,
+  OrderItemInput,
+  OrderItemOption,
+  OrderStatus,
+  PaymentMethod,
+  PaymentStatus,
+  Product,
+  ShipmentEventStatus,
+} from '../../lib/types'
+import {
+  derivedPaymentStatus,
+  PAYMENT_METHODS,
+  paymentMethodLabel,
+  paymentStatusLabel,
+  paymentStatusOptionsForMethod,
+  SHIPMENT_EVENT_STATUSES,
+  shipmentEventLabel,
+} from '../../lib/payment'
 import {
   centsToInput,
   cn,
@@ -25,6 +45,7 @@ import {
   parseMoneyToCents,
   shortId,
 } from '../../lib/utils'
+import { AutoBidi, Ltr, Money, RichText } from '../Bidi'
 import { ErrorState, LoadingState, StatusBadge } from '../shared'
 import { DeliveryFeeControl } from './DeliveryFeeControl'
 import { activeVariants, choicesForOption, resolveVariant } from './orderLines'
@@ -92,6 +113,13 @@ export function OrderDetailDialog({
   const [itemEditing, setItemEditing] = useState(false)
   const [itemLines, setItemLines] = useState<ItemDraft[]>([])
   const [itemError, setItemError] = useState('')
+  const [trackingInput, setTrackingInput] = useState('')
+  const [actualCostInput, setActualCostInput] = useState('')
+  const [shipmentDetailError, setShipmentDetailError] = useState('')
+  const [eventStatus, setEventStatus] = useState<ShipmentEventStatus>('in_transit')
+  const [eventNote, setEventNote] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod | ''>('')
+  const [paymentStatus, setPaymentStatus] = useState<PaymentStatus | ''>('')
 
   const orderQuery = useQuery({
     queryKey: ['order', orderId],
@@ -129,9 +157,20 @@ export function OrderDetailDialog({
       void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
       toast({
         title: t('Customer updated'),
-        description: updated.customerId
-          ? t('Order #{id} is now linked to {name}.', { id: shortId(updated.id), name: updated.customerName })
-          : t('Order #{id} is now a walk-in order.', { id: shortId(updated.id) }),
+        description: updated.customerId ? (
+          <RichText
+            template={t('Order #{id} is now linked to {name}.')}
+            params={{ id: shortId(updated.id), name: updated.customerName }}
+            ltr={['id']}
+            auto={['name']}
+          />
+        ) : (
+          <RichText
+            template={t('Order #{id} is now a walk-in order.')}
+            params={{ id: shortId(updated.id) }}
+            ltr={['id']}
+          />
+        ),
         variant: 'success',
       })
     },
@@ -154,9 +193,20 @@ export function OrderDetailDialog({
       setAddressError('')
       toast({
         title: updated.deliveryAddress ? t('Delivery address updated') : t('Delivery address removed'),
-        description: updated.deliveryAddress
-          ? t('Order #{id} will be delivered to {line}.', { id: shortId(updated.id), line: updated.deliveryAddress.line1 })
-          : t('Order #{id} is now marked for pickup.', { id: shortId(updated.id) }),
+        description: updated.deliveryAddress ? (
+          <RichText
+            template={t('Order #{id} will be delivered to {line}.')}
+            params={{ id: shortId(updated.id), line: updated.deliveryAddress.line1 }}
+            ltr={['id']}
+            auto={['line']}
+          />
+        ) : (
+          <RichText
+            template={t('Order #{id} is now marked for pickup.')}
+            params={{ id: shortId(updated.id) }}
+            ltr={['id']}
+          />
+        ),
         variant: 'success',
       })
     },
@@ -176,9 +226,22 @@ export function OrderDetailDialog({
       toast({
         title: updated.deliveryFeeCents > 0 ? t('Delivery fee updated') : t('Delivery set to free'),
         description:
-          updated.deliveryFeeCents > 0
-            ? t('Order #{id} has a delivery fee of {fee}.', { id: shortId(updated.id), fee: formatMoney(updated.deliveryFeeCents, currency) })
-            : t('Order #{id} now has free delivery.', { id: shortId(updated.id) }),
+          updated.deliveryFeeCents > 0 ? (
+            <RichText
+              template={t('Order #{id} has a delivery fee of {fee}.')}
+              params={{
+                id: shortId(updated.id),
+                fee: <Money cents={updated.deliveryFeeCents} currency={currency} />,
+              }}
+              ltr={['id']}
+            />
+          ) : (
+            <RichText
+              template={t('Order #{id} now has free delivery.')}
+              params={{ id: shortId(updated.id) }}
+              ltr={['id']}
+            />
+          ),
         variant: 'success',
       })
     },
@@ -197,9 +260,28 @@ export function OrderDetailDialog({
       setItemError('')
       toast({
         title: t('Order items updated'),
-        description: updated.itemCount === 1
-          ? t('Order #{id} now has {count} item · {total}. Stock changes were logged.', { id: shortId(updated.id), count: updated.itemCount, total: formatMoney(updated.totalCents, currency) })
-          : t('Order #{id} now has {count} items · {total}. Stock changes were logged.', { id: shortId(updated.id), count: updated.itemCount, total: formatMoney(updated.totalCents, currency) }),
+        description:
+          updated.itemCount === 1 ? (
+            <RichText
+              template={t('Order #{id} now has {count} item · {total}. Stock changes were logged.')}
+              params={{
+                id: shortId(updated.id),
+                count: updated.itemCount,
+                total: <Money cents={updated.totalCents} currency={currency} />,
+              }}
+              ltr={['id']}
+            />
+          ) : (
+            <RichText
+              template={t('Order #{id} now has {count} items · {total}. Stock changes were logged.')}
+              params={{
+                id: shortId(updated.id),
+                count: updated.itemCount,
+                total: <Money cents={updated.totalCents} currency={currency} />,
+              }}
+              ltr={['id']}
+            />
+          ),
         variant: 'success',
       })
     },
@@ -212,35 +294,38 @@ export function OrderDetailDialog({
     mutationFn: (status: OrderStatus) => api.updateOrderStatus(orderId, status),
     onSuccess: (order) => {
       invalidateOrderData(queryClient)
-      const statusCopy: Record<string, { title: string; description: string }> = {
+      const statusDescription = (template: string) => (
+        <RichText template={template} params={{ id: shortId(order.id) }} ltr={['id']} />
+      )
+      const statusCopy: Record<string, { title: string; description: ReactNode }> = {
         processing: {
           title: t('Order moved to processing'),
-          description: t('Order #{id} is now processing.', { id: shortId(order.id) }),
+          description: statusDescription(t('Order #{id} is now processing.')),
         },
         shipped: {
           title: t('Order marked as shipped'),
-          description: t('Order #{id} is now shipped.', { id: shortId(order.id) }),
+          description: statusDescription(t('Order #{id} is now shipped.')),
         },
         delivered: {
           title: t('Order marked as delivered'),
-          description: t('Order #{id} was marked as delivered.', { id: shortId(order.id) }),
+          description: statusDescription(t('Order #{id} was marked as delivered.')),
         },
         completed: {
           title: t('Order completed'),
-          description: t('Order #{id} was marked as completed.', { id: shortId(order.id) }),
+          description: statusDescription(t('Order #{id} was marked as completed.')),
         },
         cancelled: {
           title: t('Order cancelled'),
-          description: t('Order #{id} was cancelled and stock was restored.', { id: shortId(order.id) }),
+          description: statusDescription(t('Order #{id} was cancelled and stock was restored.')),
         },
         returned: {
           title: t('Order returned'),
-          description: t('Order #{id} was marked as returned and stock was restored.', { id: shortId(order.id) }),
+          description: statusDescription(t('Order #{id} was marked as returned and stock was restored.')),
         },
       }
       const copy = statusCopy[order.status] ?? {
         title: t('Order updated'),
-        description: t('Order #{id} was updated.', { id: shortId(order.id) }),
+        description: statusDescription(t('Order #{id} was updated.')),
       }
       toast({ title: copy.title, description: copy.description, variant: 'success' })
       setConfirmAction(null)
@@ -249,6 +334,85 @@ export function OrderDetailDialog({
     },
     onError: (error) => {
       toast({ title: t('Could not update order'), description: formatUnknownError(error), variant: 'error' })
+    },
+  })
+
+  const loadedOrder = orderQuery.data
+  useEffect(() => {
+    if (!loadedOrder) return
+    setTrackingInput(loadedOrder.shipment?.trackingNumber ?? '')
+    setActualCostInput(
+      loadedOrder.shipment?.actualCostCents != null
+        ? centsToInput(loadedOrder.shipment.actualCostCents)
+        : '',
+    )
+    setPaymentMethod(loadedOrder.paymentMethod ?? '')
+    setPaymentStatus(loadedOrder.paymentStatus ?? '')
+  }, [
+    loadedOrder?.id,
+    loadedOrder?.shipment?.trackingNumber,
+    loadedOrder?.shipment?.actualCostCents,
+    loadedOrder?.paymentMethod,
+    loadedOrder?.paymentStatus,
+  ])
+
+  const shipmentDetailsMutation = useMutation({
+    mutationFn: (input: { trackingNumber: string; actualCostCents: number | null }) =>
+      api.updateShipmentDetails(orderId, input),
+    onSuccess: (updated) => {
+      invalidateOrderData(queryClient)
+      queryClient.setQueryData(['order', orderId], updated)
+      void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
+      setShipmentDetailError('')
+      setTrackingInput(updated.shipment?.trackingNumber ?? '')
+      setActualCostInput(
+        updated.shipment?.actualCostCents != null
+          ? centsToInput(updated.shipment.actualCostCents)
+          : '',
+      )
+      toast({ title: t('Shipment details updated'), variant: 'success' })
+    },
+    onError: (error) => {
+      setShipmentDetailError(formatUnknownError(error))
+    },
+  })
+
+  const shipmentEventMutation = useMutation({
+    mutationFn: (input: { status: ShipmentEventStatus; note: string }) =>
+      api.recordShipmentEvent(orderId, input),
+    onSuccess: (updated) => {
+      invalidateOrderData(queryClient)
+      queryClient.setQueryData(['order', orderId], updated)
+      void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
+      setEventNote('')
+      toast({ title: t('Shipment event added'), variant: 'success' })
+    },
+    onError: (error) => {
+      toast({
+        title: t('Could not add shipment event'),
+        description: formatUnknownError(error),
+        variant: 'error',
+      })
+    },
+  })
+
+  const paymentMutation = useMutation({
+    mutationFn: (input: { paymentMethod: PaymentMethod | ''; paymentStatus: PaymentStatus | '' }) =>
+      api.updateOrderPayment(orderId, input),
+    onSuccess: (updated) => {
+      invalidateOrderData(queryClient)
+      queryClient.setQueryData(['order', orderId], updated)
+      void queryClient.invalidateQueries({ queryKey: ['order', orderId] })
+      setPaymentMethod(updated.paymentMethod)
+      setPaymentStatus(updated.paymentStatus)
+      toast({ title: t('Payment updated'), variant: 'success' })
+    },
+    onError: (error) => {
+      toast({
+        title: t('Could not update payment'),
+        description: formatUnknownError(error),
+        variant: 'error',
+      })
     },
   })
 
@@ -328,6 +492,35 @@ export function OrderDetailDialog({
     }
     setFeeError('')
     feeMutation.mutate(0)
+  }
+
+  function saveShipmentDetails() {
+    const raw = actualCostInput.trim()
+    let actualCostCents: number | null = null
+    if (raw !== '') {
+      const cents = parseMoneyToCents(raw)
+      if (cents === null) {
+        setShipmentDetailError(t('Enter a valid carrier cost with up to 2 decimal places.'))
+        return
+      }
+      actualCostCents = cents
+    }
+    setShipmentDetailError('')
+    shipmentDetailsMutation.mutate({
+      trackingNumber: trackingInput.trim(),
+      actualCostCents,
+    })
+  }
+
+  function changePaymentMethod(method: string) {
+    const next = method as PaymentMethod | ''
+    setPaymentMethod(next)
+    setPaymentStatus(derivedPaymentStatus(next, paymentStatus))
+  }
+
+  function savePayment() {
+    if (!paymentMethod || !paymentStatus) return
+    paymentMutation.mutate({ paymentMethod, paymentStatus })
   }
 
   function startItemEdit(current: Order) {
@@ -433,10 +626,12 @@ export function OrderDetailDialog({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <div className="flex flex-wrap items-center gap-2">
-            <DialogTitle>{t('Order #{id}', { id: shortId(order?.id ?? orderId) })}</DialogTitle>
+            <DialogTitle>
+              {t('Order')} <Ltr>#{shortId(order?.id ?? orderId)}</Ltr>
+            </DialogTitle>
             {order && <StatusBadge status={order.status} />}
           </div>
-          <DialogDescription className="break-all font-mono text-xs">{orderId}</DialogDescription>
+          <DialogDescription className="break-all text-xs"><Ltr className="font-mono">{orderId}</Ltr></DialogDescription>
         </DialogHeader>
 
         {orderQuery.isLoading ? (
@@ -448,10 +643,10 @@ export function OrderDetailDialog({
           />
         ) : order ? (
           <div className="space-y-5">
-            <div className="grid gap-3 rounded-lg border border-border bg-muted/30 p-4 sm:grid-cols-2">
+            <div className="grid gap-3 rounded-[10px] border border-border bg-muted/30 p-4 sm:grid-cols-2">
               <div className="sm:col-span-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="mono-label">
                     {t('Customer')}
                   </p>
                   {customerMutation.isPending && (
@@ -473,7 +668,7 @@ export function OrderDetailDialog({
                     <SelectItem value={WALK_IN}>{t('Walk-in customer')}</SelectItem>
                     {(customersQuery.data ?? []).map((customer) => (
                       <SelectItem key={customer.id} value={customer.id}>
-                        {customer.name}
+                        <AutoBidi>{customer.name}</AutoBidi>
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -483,23 +678,23 @@ export function OrderDetailDialog({
                 </p>
               </div>
               <div>
-                <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                <p className="mono-label">
                   {t('Placed')}
                 </p>
-                <p className="mt-1 text-sm font-medium">{formatDateTime(order.createdAt)}</p>
+                <p className="mt-1 text-sm font-medium tabular-nums">{formatDateTime(order.createdAt)}</p>
               </div>
               {order.notes && (
                 <div className="sm:col-span-2">
-                  <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="mono-label">
                     {t('Notes')}
                   </p>
-                  <p className="mt-1 whitespace-pre-wrap text-sm">{order.notes}</p>
+                  <p dir="auto" className="mt-1 whitespace-pre-wrap text-sm">{order.notes}</p>
                 </div>
               )}
 
               <div className="border-t border-border/70 pt-3 sm:col-span-2">
                 <div className="flex items-center justify-between gap-2">
-                  <p className="flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                  <p className="mono-label flex items-center gap-1.5">
                     <MapPin className="h-3.5 w-3.5" />
                     {t('Delivery address')}
                   </p>
@@ -563,40 +758,197 @@ export function OrderDetailDialog({
                       <OrderAddressSnapshot address={order.deliveryAddress} />
                     </div>
                     {order.shipment && (
-                      <div className="mt-2 rounded-[12px] border border-primary/25 bg-primary/5 px-3.5 py-2.5 text-xs">
-                        <p className="flex items-center gap-1.5 font-semibold text-foreground">
-                          <Truck className="h-3.5 w-3.5 text-primary" />
-                          {order.shipment.providerName}
-                          <span className="rounded-full border border-success/25 bg-success/10 px-2 py-0.5 text-[10px] font-medium text-success">
+                      <div className="mt-2 rounded-[10px] border border-border bg-muted/40 px-3.5 py-2.5 text-xs">
+                        <p className="flex flex-wrap items-center gap-1.5 font-semibold text-foreground">
+                          <Truck className="h-3.5 w-3.5 text-muted-foreground" />
+                          <AutoBidi>{order.shipment.providerName}</AutoBidi>
+                          <span className="badge inline-block shrink-0 whitespace-nowrap rounded-[6px] border border-border bg-card px-2 py-0.5 text-[10px] font-medium text-muted-foreground">
                             {t('Shipping resolved')}
                           </span>
                         </p>
                         <p className="mt-1 text-muted-foreground">
-                          {
-                            [
-                              language === 'ar'
-                                ? order.shipment.regionNameAr || order.shipment.regionName
-                                : order.shipment.regionName,
-                              language === 'ar'
-                                ? order.shipment.zoneNameAr || order.shipment.zoneName
-                                : order.shipment.zoneName,
-                              language === 'ar'
-                                ? order.shipment.areaNameAr || order.shipment.areaName
-                                : order.shipment.areaName,
-                            ]
-                              .filter(Boolean)
-                              .join(' · ')
-                          }
+                        {[
+                          language === 'ar'
+                            ? order.shipment.regionNameAr || order.shipment.regionName
+                            : order.shipment.regionName,
+                          language === 'ar'
+                            ? order.shipment.zoneNameAr || order.shipment.zoneName
+                            : order.shipment.zoneName,
+                          language === 'ar'
+                            ? order.shipment.areaNameAr || order.shipment.areaName
+                            : order.shipment.areaName,
+                        ]
+                          .filter(Boolean)
+                          .map((part, index) => (
+                            <span key={`${part}-${index}`}>
+                              {index > 0 && ' · '}
+                              <AutoBidi>{part}</AutoBidi>
+                            </span>
+                          ))}
+                      </p>
+                        <p className="mt-1 text-muted-foreground">
+                          <AutoBidi>{order.shipment.address.line1}</AutoBidi>
+                          {order.shipment.address.line2 && (
+                            <>
+                              {' — '}
+                              <AutoBidi>{order.shipment.address.line2}</AutoBidi>
+                            </>
+                          )}
                         </p>
                         <p className="mt-1 text-muted-foreground">
-                          {order.shipment.address.line1}
-                          {order.shipment.address.line2 ? ` — ${order.shipment.address.line2}` : ''}
+                          {t('Carrier cost (internal):')}{' '}
+                          <Money cents={order.shipment.costCents} currency={currency} />
                         </p>
-                        <p className="mt-1 text-muted-foreground">
-                          {t('Carrier cost (internal): {price}', {
-                            price: formatMoney(order.shipment.costCents, currency),
-                          })}
+                        {order.shipment.actualCostCents != null && (
+                          <p className="mt-0.5 text-muted-foreground">
+                            {t('Actual carrier cost:')}{' '}
+                            <Money cents={order.shipment.actualCostCents} currency={currency} />
+                          </p>
+                        )}
+                        <p className="mt-0.5 text-muted-foreground">
+                          {t('Tracking / AWB:')}{' '}
+                          {order.shipment.trackingNumber ? (
+                            <Ltr className="font-mono">{order.shipment.trackingNumber}</Ltr>
+                          ) : (
+                            t('Not recorded')
+                          )}
                         </p>
+
+                        <div className="mt-3 space-y-2 border-t border-border pt-3">
+                          <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                            <Pencil className="h-3 w-3 text-muted-foreground" />
+                            {t('Tracking & carrier cost')}
+                          </p>
+                          <div className="grid gap-2 sm:grid-cols-2">
+                            <div>
+                              <label
+                                htmlFor="order-shipment-tracking"
+                                className="mb-1 block text-[11px] font-medium text-muted-foreground"
+                              >
+                                {t('Tracking / AWB')}
+                              </label>
+                              <Input
+                                id="order-shipment-tracking"
+                                value={trackingInput}
+                                onChange={(event) => setTrackingInput(event.target.value)}
+                                maxLength={255}
+                                placeholder={t('e.g. AWB-12345')}
+                                dir="ltr"
+                              />
+                            </div>
+                            <div>
+                              <label
+                                htmlFor="order-shipment-actual-cost"
+                                className="mb-1 block text-[11px] font-medium text-muted-foreground"
+                              >
+                                {t('Actual carrier cost')} ({currency})
+                              </label>
+                              <Input
+                                id="order-shipment-actual-cost"
+                                value={actualCostInput}
+                                onChange={(event) => setActualCostInput(event.target.value)}
+                                inputMode="decimal"
+                                placeholder={formatMoney(order.shipment.costCents, currency)}
+                                dir="ltr"
+                              />
+                            </div>
+                          </div>
+                          {shipmentDetailError && (
+                            <p className="text-xs font-medium text-destructive">
+                              {shipmentDetailError}
+                            </p>
+                          )}
+                          <div className="flex justify-end">
+                            <Button
+                              type="button"
+                              variant="outline"
+                              size="sm"
+                              disabled={shipmentDetailsMutation.isPending}
+                              onClick={saveShipmentDetails}
+                            >
+                              {shipmentDetailsMutation.isPending && (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              )}
+                              {t('Save shipment details')}
+                            </Button>
+                          </div>
+                        </div>
+
+                        <div className="mt-3 space-y-2 border-t border-border pt-3">
+                          <p className="flex items-center gap-1.5 font-semibold text-foreground">
+                            <History className="h-3 w-3 text-muted-foreground" />
+                            {t('Shipment history')}
+                          </p>
+                          {order.shipment.events.length === 0 ? (
+                            <p className="text-muted-foreground">{t('No shipment events yet.')}</p>
+                          ) : (
+                            <ol className="space-y-1.5">
+                              {order.shipment.events.map((event) => (
+                                <li
+                                  key={event.id}
+                                  className="rounded-[8px] border border-border/70 bg-card/70 px-2.5 py-1.5"
+                                >
+                                  <div className="flex items-center justify-between gap-2">
+                                    <span className="font-medium text-foreground">
+                                      {shipmentEventLabel(event.status)}
+                                    </span>
+                                    <span className="text-[10px] text-muted-foreground tabular-nums">
+                                      {formatDateTime(event.createdAt)}
+                                    </span>
+                                  </div>
+                                  {event.note && (
+                                    <p dir="auto" className="mt-0.5 text-muted-foreground">{event.note}</p>
+                                  )}
+                                </li>
+                              ))}
+                            </ol>
+                          )}
+                          <div className="grid gap-2 sm:grid-cols-[minmax(0,150px)_minmax(0,1fr)_auto]">
+                            <Select
+                              value={eventStatus}
+                              onValueChange={(value) =>
+                                setEventStatus(value as ShipmentEventStatus)
+                              }
+                            >
+                              <SelectTrigger aria-label={t('Shipment event status')}>
+                                <SelectValue />
+                              </SelectTrigger>
+                              <SelectContent>
+                                {SHIPMENT_EVENT_STATUSES.map((status) => (
+                                  <SelectItem key={status} value={status}>
+                                    {shipmentEventLabel(status)}
+                                  </SelectItem>
+                                ))}
+                              </SelectContent>
+                            </Select>
+                            <Input
+                              value={eventNote}
+                              onChange={(event) => setEventNote(event.target.value)}
+                              maxLength={500}
+                              aria-label={t('Shipment event note')}
+                              placeholder={t('Optional note')}
+                              dir="auto"
+                            />
+                            <Button
+                              type="button"
+                              size="sm"
+                              disabled={shipmentEventMutation.isPending}
+                              onClick={() =>
+                                shipmentEventMutation.mutate({
+                                  status: eventStatus,
+                                  note: eventNote.trim(),
+                                })
+                              }
+                            >
+                              {shipmentEventMutation.isPending ? (
+                                <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                              ) : (
+                                <Plus className="h-3.5 w-3.5" />
+                              )}
+                              {t('Add event')}
+                            </Button>
+                          </div>
+                        </div>
                       </div>
                     )}
                     {order.status !== 'pending' && (
@@ -612,6 +964,86 @@ export function OrderDetailDialog({
                       : t('No delivery address — this was a pickup order.')}
                   </p>
                 )}
+              </div>
+
+              <div className="border-t border-border/70 pt-3 sm:col-span-2">
+                <p className="mono-label flex items-center gap-1.5">
+                  <Wallet className="h-3.5 w-3.5" />
+                  {t('Payment')}
+                </p>
+                <p className="mt-1 text-xs text-muted-foreground">
+                  {t('Current: {method} · {status}', {
+                    method: paymentMethodLabel(order.paymentMethod),
+                    status: paymentStatusLabel(order.paymentStatus),
+                  })}
+                </p>
+                <div className="mt-2 grid gap-2 sm:grid-cols-[minmax(0,1fr)_minmax(0,1fr)_auto] sm:items-end">
+                  <div>
+                    <label
+                      htmlFor="order-payment-method"
+                      className="mb-1 block text-[11px] font-medium text-muted-foreground"
+                    >
+                      {t('Payment method')}
+                    </label>
+                    <Select value={paymentMethod || undefined} onValueChange={changePaymentMethod}>
+                      <SelectTrigger
+                        id="order-payment-method"
+                        className="h-9 bg-card"
+                        aria-label={t('Payment method')}
+                      >
+                        <SelectValue placeholder={t('Select payment method')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {PAYMENT_METHODS.map((method) => (
+                          <SelectItem key={method} value={method}>
+                            {paymentMethodLabel(method)}
+                          </SelectItem>
+                        ))}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <div>
+                    <label
+                      htmlFor="order-payment-status"
+                      className="mb-1 block text-[11px] font-medium text-muted-foreground"
+                    >
+                      {t('Payment status')}
+                    </label>
+                    <Select
+                      value={paymentStatus || undefined}
+                      onValueChange={(value) => setPaymentStatus(value as PaymentStatus)}
+                      disabled={!paymentMethod}
+                    >
+                      <SelectTrigger
+                        id="order-payment-status"
+                        className="h-9 bg-card"
+                        aria-label={t('Payment status')}
+                      >
+                        <SelectValue placeholder={t('Select payment status')} />
+                      </SelectTrigger>
+                      <SelectContent>
+                        {paymentStatusOptionsForMethod(paymentMethod, paymentStatus).map(
+                          (status) => (
+                            <SelectItem key={status} value={status}>
+                              {paymentStatusLabel(status)}
+                            </SelectItem>
+                          ),
+                        )}
+                      </SelectContent>
+                    </Select>
+                  </div>
+                  <Button
+                    type="button"
+                    size="sm"
+                    disabled={!paymentMethod || !paymentStatus || paymentMutation.isPending}
+                    onClick={savePayment}
+                  >
+                    {paymentMutation.isPending && (
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                    )}
+                    {t('Save payment')}
+                  </Button>
+                </div>
               </div>
             </div>
 
@@ -632,12 +1064,12 @@ export function OrderDetailDialog({
               </div>
 
               {order.status === 'pending' && itemEditing ? (
-                <div className="space-y-3 rounded-lg border border-border p-3 sm:p-4">
+                <div className="space-y-3 rounded-[10px] border border-border p-3 sm:p-4">
                   <p className="text-xs text-muted-foreground">
                     {t('Existing lines keep their original price and product snapshot; new lines use current catalog prices. Stock is adjusted and logged when you save.')}
                   </p>
                   {itemErrorMessage && (
-                    <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+                    <div className="rounded-[10px] border border-destructive/25 bg-destructive-soft px-3 py-2 text-sm text-destructive">
                       {itemErrorMessage}
                     </div>
                   )}
@@ -651,15 +1083,15 @@ export function OrderDetailDialog({
                         return (
                           <div
                             key={line.key}
-                            className="rounded-[12px] border border-border bg-card/60 p-2.5"
+                            className="rounded-[10px] border border-border bg-card/60 p-2.5"
                           >
                             {entry.existing ? (
                               <div className="flex flex-wrap items-start gap-2">
                                 <div className="min-w-0 flex-1">
-                                  <p className="text-sm font-medium">{line.name}</p>
+                                  <AutoBidi className="text-sm font-medium">{line.name}</AutoBidi>
                                   {line.variantLabel && (
                                     <p className="mt-0.5 text-xs font-medium text-foreground/80">
-                                      {line.variantLabel}
+                                      <AutoBidi>{line.variantLabel}</AutoBidi>
                                     </p>
                                   )}
                                   {line.variantOptions && line.variantOptions.length > 0 && (
@@ -667,15 +1099,16 @@ export function OrderDetailDialog({
                                       {line.variantOptions.map((option) => (
                                         <span
                                           key={`${option.key}:${option.value}`}
-                                          className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
+                                          className="badge inline-block shrink-0 whitespace-nowrap rounded-[6px] border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
                                         >
-                                          {option.name}: {option.value}
+                                          <AutoBidi>{option.name}</AutoBidi>: <AutoBidi>{option.value}</AutoBidi>
                                         </span>
                                       ))}
                                     </div>
                                   )}
-                                  <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">
-                                    {line.sku} · {formatMoney(line.unitPriceCents ?? 0, currency)}{' '}
+                                  <p className="mt-0.5 text-[11px] text-muted-foreground">
+                                    <Ltr className="font-mono">{line.sku}</Ltr> ·{' '}
+                                    <Money cents={line.unitPriceCents ?? 0} currency={currency} />{' '}
                                     {t('each')}
                                   </p>
                                 </div>
@@ -688,9 +1121,10 @@ export function OrderDetailDialog({
                                     inputMode="numeric"
                                     aria-label={t('Quantity for line {count}', { count: index + 1 })}
                                     className="h-9 w-20 text-end"
+                                    dir="ltr"
                                   />
-                                  <span className="w-20 text-end text-sm font-medium">
-                                    {formatMoney(lineTotal, currency)}
+                                  <span className="w-20 text-end text-sm font-medium tabular-nums">
+                                    <Money cents={lineTotal} currency={currency} />
                                   </span>
                                   <Button
                                     type="button"
@@ -745,10 +1179,15 @@ export function OrderDetailDialog({
                                               value={productOption.id}
                                               disabled={!hasActive}
                                             >
-                                              {productOption.name}
-                                              {simple && simpleVariant
-                                                ? ` · ${simpleVariant.sku}`
-                                                : ''}
+                                              <AutoBidi>{productOption.name}</AutoBidi>
+                                              {simple && simpleVariant ? (
+                                                <>
+                                                  {' · '}
+                                                  <Ltr className="font-mono">{simpleVariant.sku}</Ltr>
+                                                </>
+                                              ) : (
+                                                ''
+                                              )}
                                               {outOfStock
                                                 ? ` — ${t('Out of stock')}`
                                                 : simple && simpleVariant
@@ -804,9 +1243,10 @@ export function OrderDetailDialog({
                                       inputMode="numeric"
                                       aria-label={t('Quantity for new line {count}', { count: index + 1 })}
                                       className="h-9 w-20 text-end"
+                                      dir="ltr"
                                     />
-                                    <span className="w-20 text-end text-sm font-medium">
-                                      {variant ? formatMoney(lineTotal, currency) : '—'}
+                                    <span className="w-20 text-end text-sm font-medium tabular-nums">
+                                      {variant ? <Money cents={lineTotal} currency={currency} /> : '—'}
                                     </span>
                                     <Button
                                       type="button"
@@ -830,13 +1270,13 @@ export function OrderDetailDialog({
                                 {variant ? (
                                   <p
                                     className={cn(
-                                      'font-mono text-[11px]',
+                                      'text-[11px]',
                                       variant.stockQty <= 0
                                         ? 'font-semibold text-destructive'
                                         : 'text-muted-foreground',
                                     )}
                                   >
-                                    {variant.sku} ·{' '}
+                                    <Ltr className="font-mono">{variant.sku}</Ltr> ·{' '}
                                     {variant.stockQty <= 0
                                       ? t('Out of stock')
                                       : t('{stock} in stock', { stock: variant.stockQty })}
@@ -856,7 +1296,7 @@ export function OrderDetailDialog({
                         )
                       })}
                       {itemLines.length === 0 && (
-                        <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                        <p className="rounded-[10px] border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
                           <ShoppingCart className="mx-auto mb-1.5 h-4 w-4" />
                           {t('No line items. Add a product to continue.')}
                         </p>
@@ -877,20 +1317,22 @@ export function OrderDetailDialog({
                   <div className="space-y-1.5 border-t border-border/70 pt-3 text-sm">
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-muted-foreground">{t('Items subtotal')}</span>
-                      <span>{formatMoney(itemPreviewSubtotal, currency)}</span>
+                      <span className="tabular-nums"><Money cents={itemPreviewSubtotal} currency={currency} /></span>
                     </div>
                     <div className="flex items-center justify-between gap-4">
                       <span className="text-muted-foreground">{t('Delivery fee')}</span>
-                      <span>
-                        {order.deliveryFeeCents > 0
-                          ? formatMoney(order.deliveryFeeCents, currency)
-                          : t('Free')}
+                      <span className="tabular-nums">
+                        {order.deliveryFeeCents > 0 ? (
+                          <Money cents={order.deliveryFeeCents} currency={currency} />
+                        ) : (
+                          t('Free')
+                        )}
                       </span>
                     </div>
                     <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-1.5">
                       <span className="font-medium">{t('Preview total')}</span>
-                      <span className="text-base font-semibold">
-                        {formatMoney(itemPreviewTotal, currency)}
+                      <span className="text-base font-semibold tabular-nums">
+                        <Money cents={itemPreviewTotal} currency={currency} />
                       </span>
                     </div>
                   </div>
@@ -920,7 +1362,7 @@ export function OrderDetailDialog({
                   </div>
                 </div>
               ) : (
-            <div className="overflow-hidden rounded-lg border border-border">
+            <div className="overflow-hidden rounded-[10px] border border-border">
               <Table>
                 <TableHeader>
                   <TableRow className="hover:bg-transparent">
@@ -934,10 +1376,10 @@ export function OrderDetailDialog({
                   {order.items.map((item) => (
                     <TableRow key={item.id} className="hover:bg-transparent">
                       <TableCell>
-                        <p className="text-sm font-medium">{item.name}</p>
+                        <AutoBidi className="text-sm font-medium">{item.name}</AutoBidi>
                         {item.variantLabel && (
                           <p className="mt-0.5 text-xs font-medium text-foreground/80">
-                            {item.variantLabel}
+                            <AutoBidi>{item.variantLabel}</AutoBidi>
                           </p>
                         )}
                         {item.variantOptions.length > 0 && (
@@ -945,21 +1387,21 @@ export function OrderDetailDialog({
                             {item.variantOptions.map((option) => (
                               <span
                                 key={`${option.key}:${option.value}`}
-                                className="rounded-full border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
+                                className="badge rounded-[6px] border border-border bg-muted/50 px-2 py-0.5 text-[11px] text-muted-foreground"
                               >
-                                {option.name}: {option.value}
+                                <AutoBidi>{option.name}</AutoBidi>: <AutoBidi>{option.value}</AutoBidi>
                               </span>
                             ))}
                           </div>
                         )}
-                        <p className="mt-0.5 font-mono text-[11px] text-muted-foreground">{item.sku}</p>
+                        <Ltr className="mt-0.5 block font-mono text-[11px] text-muted-foreground">{item.sku}</Ltr>
                       </TableCell>
-                      <TableCell className="text-end">{item.quantity}</TableCell>
-                      <TableCell className="text-end text-muted-foreground">
-                        {formatMoney(item.unitPriceCents, currency)}
+                      <TableCell className="text-end tabular-nums">{item.quantity}</TableCell>
+                      <TableCell className="text-end text-muted-foreground tabular-nums">
+                        <Money cents={item.unitPriceCents} currency={currency} />
                       </TableCell>
-                      <TableCell className="text-end font-medium">
-                        {formatMoney(item.unitPriceCents * item.quantity, currency)}
+                      <TableCell className="text-end font-medium tabular-nums">
+                        <Money cents={item.unitPriceCents * item.quantity} currency={currency} />
                       </TableCell>
                     </TableRow>
                   ))}
@@ -969,14 +1411,14 @@ export function OrderDetailDialog({
                 <div className="space-y-1.5 text-sm">
                   <div className="flex items-center justify-between gap-4">
                     <span className="text-muted-foreground">{t('Items subtotal')}</span>
-                    <span>
-                      {formatMoney(
-                        order.items.reduce(
+                    <span className="tabular-nums">
+                      <Money
+                        cents={order.items.reduce(
                           (sum, item) => sum + item.unitPriceCents * item.quantity,
                           0,
-                        ),
-                        currency,
-                      )}
+                        )}
+                        currency={currency}
+                      />
                     </span>
                   </div>
                   {order.deliveryAddress && (
@@ -984,10 +1426,12 @@ export function OrderDetailDialog({
                       <div className="flex items-center justify-between gap-4">
                         <span className="text-muted-foreground">{t('Delivery fee')}</span>
                         <span className="flex items-center gap-1.5">
-                          <span>
-                            {order.deliveryFeeCents > 0
-                              ? formatMoney(order.deliveryFeeCents, currency)
-                              : t('Free')}
+                          <span className="tabular-nums">
+                            {order.deliveryFeeCents > 0 ? (
+                              <Money cents={order.deliveryFeeCents} currency={currency} />
+                            ) : (
+                              t('Free')
+                            )}
                           </span>
                           {order.status === 'pending' && !feeEditing && (
                             <Button
@@ -1059,37 +1503,36 @@ export function OrderDetailDialog({
                   )}
                   <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-1.5">
                     <span className="text-sm font-medium text-muted-foreground">{t('Total')}</span>
-                    <span className="text-base font-semibold">
-                      {formatMoney(order.totalCents, currency)}
+                    <span className="text-base font-semibold tabular-nums">
+                      <Money cents={order.totalCents} currency={currency} />
                     </span>
                   </div>
                   {(order.status === 'completed' ||
                     order.status === 'delivered' ||
                     order.status === 'shipped') && (
-                    <div className="mt-2 space-y-1 rounded-lg border border-border/70 bg-card/60 px-3 py-2">
+                    <div className="mt-2 space-y-1 rounded-[8px] border border-border/70 bg-card/60 px-3 py-2">
                       <div className="flex items-center justify-between gap-4 text-xs">
-                        <span className="text-muted-foreground">{t('Collected from customer')}</span>
-                        <span className="font-medium">
-                          {formatMoney(order.totalCents, currency)}
+                        <span className="text-muted-foreground">{t('Order total')}</span>
+                        <span className="font-medium tabular-nums">
+                          <Money cents={order.totalCents} currency={currency} />
                         </span>
                       </div>
                       <div className="flex items-center justify-between gap-4 text-xs">
                         <span className="text-muted-foreground">{t('Carrier shipping fare')}</span>
-                        <span className="font-medium">
-                          {order.shipment
-                            ? formatMoney(order.shipment.costCents, currency)
-                            : t('Not resolved')}
-                        </span>
-                      </div>
-                      <div className="flex items-center justify-between gap-4 border-t border-border/70 pt-1 text-sm">
-                        <span className="font-medium">{t('Net collected')}</span>
-                        <span className="font-semibold">
-                          {formatMoney(
-                            order.totalCents - (order.shipment?.costCents ?? 0),
-                            currency,
+                        <span className="font-medium tabular-nums">
+                          {order.shipment ? (
+                            <Money
+                              cents={order.shipment.actualCostCents ?? order.shipment.costCents}
+                              currency={currency}
+                            />
+                          ) : (
+                            t('Not resolved')
                           )}
                         </span>
                       </div>
+                      <p className="pt-1 text-[11px] text-muted-foreground">
+                        {t('Carrier costs stay separate from customer sales.')}
+                      </p>
                     </div>
                   )}
                 </div>
@@ -1102,7 +1545,7 @@ export function OrderDetailDialog({
             {order.status === 'pending' && (
               <div className="border-t border-border pt-4">
                 {confirmAction === 'cancelled' ? (
-                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                  <div className="rounded-[10px] border border-destructive/30 bg-destructive-soft p-4">
                     <div className="flex items-start gap-3">
                       <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
                       <div className="flex-1">
@@ -1183,7 +1626,7 @@ export function OrderDetailDialog({
             {order.status === 'processing' && (
               <div className="border-t border-border pt-4">
                 {confirmAction === 'cancelled' ? (
-                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                  <div className="rounded-[10px] border border-destructive/30 bg-destructive-soft p-4">
                     <div className="flex items-start gap-3">
                       <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
                       <div className="flex-1">
@@ -1253,7 +1696,7 @@ export function OrderDetailDialog({
             {order.status === 'shipped' && (
               <div className="border-t border-border pt-4">
                 {confirmAction === 'returned' ? (
-                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                  <div className="rounded-[10px] border border-destructive/30 bg-destructive-soft p-4">
                     <div className="flex items-start gap-3">
                       <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
                       <div className="flex-1">
@@ -1323,7 +1766,7 @@ export function OrderDetailDialog({
             {order.status === 'delivered' && (
               <div className="border-t border-border pt-4">
                 {confirmAction === 'returned' ? (
-                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                  <div className="rounded-[10px] border border-destructive/30 bg-destructive-soft p-4">
                     <div className="flex items-start gap-3">
                       <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
                       <div className="flex-1">
@@ -1359,7 +1802,7 @@ export function OrderDetailDialog({
                   <div className="flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
                     <div className="flex items-start gap-2 text-sm text-muted-foreground">
                       <CheckCircle2 className="mt-0.5 h-4 w-4 shrink-0" />
-                      {t('Order delivered. Complete it to recognize the net collected amount, or mark it returned.')}
+                      {t('Order delivered. Complete it to recognize the sale, or mark it returned.')}
                     </div>
                     <div className="flex shrink-0 flex-wrap gap-2">
                       <Button
@@ -1392,12 +1835,12 @@ export function OrderDetailDialog({
 
             {order.status === 'completed' && (
               <div className="space-y-3 border-t border-border pt-4">
-                <div className="flex items-center gap-2 rounded-lg border border-success/25 bg-success/5 px-4 py-3 text-sm text-success">
+                <div className="flex items-center gap-2 rounded-[10px] border border-success/25 bg-success/5 px-4 py-3 text-sm text-success">
                   <CheckCircle2 className="h-4 w-4 shrink-0" />
                   {t('This order is completed. Stock remains deducted from the catalog.')}
                 </div>
                 {confirmAction === 'returned' ? (
-                  <div className="rounded-lg border border-destructive/30 bg-destructive/5 p-4">
+                  <div className="rounded-[10px] border border-destructive/30 bg-destructive-soft p-4">
                     <div className="flex items-start gap-3">
                       <RotateCcw className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />
                       <div className="flex-1">
@@ -1447,13 +1890,13 @@ export function OrderDetailDialog({
             )}
 
             {order.status === 'cancelled' && (
-              <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2 rounded-[10px] border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
                 <XCircle className="h-4 w-4 shrink-0" />
                 {t('This order was cancelled and its stock was restored.')}
               </div>
             )}
             {order.status === 'returned' && (
-              <div className="flex items-center gap-2 rounded-lg border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
+              <div className="flex items-center gap-2 rounded-[10px] border border-border bg-muted/40 px-4 py-3 text-sm text-muted-foreground">
                 <RotateCcw className="h-4 w-4 shrink-0" />
                 {t('This order was returned and its stock was restored.')}
               </div>

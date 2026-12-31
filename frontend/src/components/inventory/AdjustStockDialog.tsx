@@ -5,6 +5,7 @@ import { api } from '../../lib/api'
 import { formatUnknownError, t } from '../../lib/i18n'
 import type { InventoryItem } from '../../lib/types'
 import { cn } from '../../lib/utils'
+import { AutoBidi, Ltr, RichText } from '../Bidi'
 import { Field } from '../shared'
 import { Button } from '../ui/button'
 import {
@@ -58,11 +59,17 @@ export function AdjustStockDialog({
       void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
       toast({
         title: t('Stock adjusted'),
-        description: t('{name} now has {stock} units in stock. Logged as “{reason}”.', {
-          name: `${item.productName}${item.variantLabel ? ` · ${item.variantLabel}` : ''}`,
-          stock: item.stockQty + Number(delta),
-          reason: t(reason),
-        }),
+        description: (
+          <RichText
+            template={t('{name} now has {stock} units in stock. Logged as “{reason}”.')}
+            params={{
+              name: `${item.productName}${item.variantLabel ? ` · ${item.variantLabel}` : ''}`,
+              stock: item.stockQty + Number(delta),
+              reason: t(reason),
+            }}
+            auto={['name', 'reason']}
+          />
+        ),
         variant: 'success',
       })
       onOpenChange(false)
@@ -83,28 +90,33 @@ export function AdjustStockDialog({
         <DialogHeader>
           <DialogTitle>{t('Adjust stock')}</DialogTitle>
           <DialogDescription>
-            {item.productName}
-            {item.variantLabel ? ` · ${item.variantLabel}` : ''} ·{' '}
-            <span className="font-mono">{item.sku}</span>
+            <AutoBidi>{item.productName}</AutoBidi>
+            {item.variantLabel && (
+              <>
+                {' · '}
+                <AutoBidi>{item.variantLabel}</AutoBidi>
+              </>
+            )}{' '}
+            · <Ltr className="font-mono">{item.sku}</Ltr>
           </DialogDescription>
         </DialogHeader>
         <div className="space-y-4">
           {errorMessage && (
-            <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <div className="rounded-[10px] border border-destructive/25 bg-destructive-soft px-3 py-2 text-sm text-destructive">
               {errorMessage}
             </div>
           )}
-          <div className="flex items-center justify-between rounded-lg border border-border bg-muted/40 px-4 py-3">
+          <div className="flex items-center justify-between rounded-[8px] border border-border bg-muted/40 px-4 py-3">
             <div>
-              <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('Current stock')}</p>
-              <p className="mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em]">{item.stockQty}</p>
+              <p className="mono-label">{t('Current stock')}</p>
+              <p className="mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em] tabular-nums">{item.stockQty}</p>
             </div>
             <div className="text-end">
-              <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">{t('New stock')}</p>
+              <p className="mono-label">{t('New stock')}</p>
               <p
                 className={cn(
-                  'mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em]',
-                  validNumber && projected < 0 ? 'text-destructive' : 'text-primary',
+                  'mt-1 font-display text-[1.85rem] font-semibold leading-none tracking-[-0.04em] tabular-nums',
+                  validNumber && projected < 0 ? 'text-destructive' : 'text-foreground',
                 )}
               >
                 {validNumber ? projected : item.stockQty}
@@ -126,6 +138,7 @@ export function AdjustStockDialog({
               placeholder={t('e.g. 10 or -3')}
               inputMode="numeric"
               autoFocus
+              dir="ltr"
             />
           </Field>
           <div className="flex flex-wrap gap-2">
@@ -162,6 +175,7 @@ export function AdjustStockDialog({
               onChange={(e) => setNote(e.target.value)}
               placeholder={t('e.g. Supplier delivery #104')}
               maxLength={500}
+              dir="auto"
             />
           </Field>
         </div>

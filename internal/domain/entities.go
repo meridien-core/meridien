@@ -55,6 +55,49 @@ const (
 	OrderStatusReturned   OrderStatus = "returned"
 )
 
+// Payment methods and statuses tracked on an order. Empty values represent
+// legacy orders created before payment tracking or intentionally unknown
+// payment details.
+const (
+	PaymentMethodCOD      = "cod"
+	PaymentMethodCash     = "cash"
+	PaymentMethodInstapay = "instapay"
+	PaymentMethodWallet   = "wallet"
+	PaymentMethodCard     = "card"
+)
+
+const (
+	PaymentStatusUnpaid       = "unpaid"
+	PaymentStatusPaid         = "paid"
+	PaymentStatusCODCollected = "cod_collected"
+	PaymentStatusSettled      = "settled"
+	PaymentStatusRefunded     = "refunded"
+)
+
+// ValidPaymentMethod reports whether method is one of the supported customer
+// payment methods.
+func ValidPaymentMethod(method string) bool {
+	switch method {
+	case PaymentMethodCOD, PaymentMethodCash, PaymentMethodInstapay,
+		PaymentMethodWallet, PaymentMethodCard:
+		return true
+	default:
+		return false
+	}
+}
+
+// ValidPaymentStatus reports whether status is one of the supported order
+// payment states.
+func ValidPaymentStatus(status string) bool {
+	switch status {
+	case PaymentStatusUnpaid, PaymentStatusPaid, PaymentStatusCODCollected,
+		PaymentStatusSettled, PaymentStatusRefunded:
+		return true
+	default:
+		return false
+	}
+}
+
 // Order is a customer order with its line items snapshotted at checkout.
 // DeliveryAddress is an immutable snapshot captured when the address is chosen.
 type Order struct {
@@ -66,6 +109,9 @@ type Order struct {
 	TotalCents           int64
 	DeliveryFeeCents     int64
 	Status               OrderStatus
+	PaymentMethod        string
+	PaymentStatus        string
+	PaymentUpdatedAt     time.Time
 	Notes                string
 	ShippingMethod       string
 	ShippingProviderCode string
@@ -152,6 +198,8 @@ type OrderItemUpdate struct {
 type PlaceOrderCommand struct {
 	CustomerID           string
 	Notes                string
+	PaymentMethod        string
+	PaymentStatus        string
 	Lines                []OrderLine
 	DeliveryAddress      *OrderAddressRequest
 	DeliveryFeeCents     int64
@@ -334,7 +382,9 @@ type StockMovement struct {
 
 // Overview aggregates the headline metrics shown on the dashboard.
 type Overview struct {
-	TotalRevenueCents int64
+	GrossSalesCents   int64
+	UnsettledCODCents int64
+	CarrierCostCents  int64
 	TotalOrders       int
 	PendingOrders     int
 	ProcessingOrders  int
@@ -349,11 +399,11 @@ type Overview struct {
 	LowStockThreshold int
 }
 
-// RevenuePoint is a single bucket in the revenue time series.
+// RevenuePoint is a single bucket in the gross-sales time series.
 type RevenuePoint struct {
-	Date         string // YYYY-MM-DD (UTC)
-	RevenueCents int64
-	OrderCount   int
+	Date            string // YYYY-MM-DD (UTC)
+	GrossSalesCents int64
+	OrderCount      int
 }
 
 // Settings is the single local business profile configuration.

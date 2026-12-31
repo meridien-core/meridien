@@ -462,7 +462,8 @@ func TestSettingsAnalyticsAndExport(t *testing.T) {
 	if err != nil {
 		t.Fatalf("overview after order: %v", err)
 	}
-	if overview.TotalOrders != 1 || overview.PendingOrders != 1 || overview.TotalRevenueCents != 0 {
+	if overview.TotalOrders != 1 || overview.PendingOrders != 1 || overview.GrossSalesCents != 0 ||
+		overview.UnsettledCODCents != 0 || overview.CarrierCostCents != 0 {
 		t.Fatalf("unexpected overview after order: %+v", overview)
 	}
 
@@ -470,7 +471,7 @@ func TestSettingsAnalyticsAndExport(t *testing.T) {
 	if err != nil || len(series) != 7 {
 		t.Fatalf("revenue series: len=%d err=%v", len(series), err)
 	}
-	if series[6].RevenueCents != 0 || series[6].OrderCount != 0 {
+	if series[6].GrossSalesCents != 0 || series[6].OrderCount != 0 {
 		t.Fatalf("pending orders should not be revenue yet, got %+v", series[6])
 	}
 
@@ -488,7 +489,7 @@ func TestSettingsAnalyticsAndExport(t *testing.T) {
 		t.Fatalf("cancel order: %v", err)
 	}
 	overview, _ = f.analyticsSvc.Overview(ctx, 3)
-	if overview.TotalRevenueCents != 0 || overview.CancelledOrders != 1 {
+	if overview.GrossSalesCents != 0 || overview.CancelledOrders != 1 {
 		t.Fatalf("cancelled order should not count as revenue: %+v", overview)
 	}
 
@@ -2360,7 +2361,7 @@ func TestMigrationUnifiedOrderLifecycle(t *testing.T) {
 	}
 }
 
-func TestCompletedOrderRevenueNetsCarrierShippingCost(t *testing.T) {
+func TestCompletedOrderMetricsSplitGrossSalesAndCarrierCost(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture(t)
 	f.createProduct(t, "NET-1", "Net Widget", 1000, 10)
@@ -2400,18 +2401,19 @@ func TestCompletedOrderRevenueNetsCarrierShippingCost(t *testing.T) {
 	if err != nil {
 		t.Fatalf("overview: %v", err)
 	}
-	if overview.TotalRevenueCents != 2100 || overview.CompletedOrders != 1 ||
+	if overview.GrossSalesCents != 2500 || overview.CarrierCostCents != 400 || overview.UnsettledCODCents != 0 ||
+		overview.CompletedOrders != 1 ||
 		overview.TotalOrders != 1 || overview.PendingOrders != 0 ||
 		overview.ProcessingOrders != 0 || overview.ShippedOrders != 0 ||
 		overview.DeliveredOrders != 0 || overview.ReturnedOrders != 0 {
-		t.Fatalf("completed revenue should be 2500 - 400 carrier cost: %+v", overview)
+		t.Fatalf("completed metrics should separate gross sales 2500 and carrier cost 400: %+v", overview)
 	}
 	series, err := f.analyticsSvc.RevenueSeries(ctx, 7)
 	if err != nil || len(series) != 7 {
 		t.Fatalf("revenue series: len=%d err=%v", len(series), err)
 	}
-	if series[6].RevenueCents != 2100 || series[6].OrderCount != 1 {
-		t.Fatalf("series should recognize only completed net revenue: %+v", series[6])
+	if series[6].GrossSalesCents != 2500 || series[6].OrderCount != 1 {
+		t.Fatalf("series should recognize gross sales for delivered/completed orders: %+v", series[6])
 	}
 }
 

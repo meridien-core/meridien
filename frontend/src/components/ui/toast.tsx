@@ -14,13 +14,13 @@ type ToastVariant = 'default' | 'success' | 'error'
 
 interface ToastItem {
   id: number
-  title: string
-  description?: string
+  title: ReactNode
+  description?: ReactNode
   variant: ToastVariant
 }
 
 interface ToastContextValue {
-  toast: (input: { title: string; description?: string; variant?: ToastVariant }) => void
+  toast: (input: { title: ReactNode; description?: ReactNode; variant?: ToastVariant }) => void
 }
 
 const ToastContext = createContext<ToastContextValue | null>(null)
@@ -53,7 +53,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           <div
             key={item.id}
             className={cn(
-              'toast-item pointer-events-auto flex items-start gap-3 rounded-[16px] border border-border bg-popover p-4 text-popover-foreground shadow-[var(--shadow)]',
+              'toast-item pointer-events-auto flex items-start gap-3 rounded-[10px] border border-border bg-popover p-4 text-popover-foreground shadow-[var(--shadow)]',
               item.variant === 'success' && 'border-success/30',
               item.variant === 'error' && 'border-destructive/30',
             )}
@@ -61,7 +61,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
           >
             {item.variant === 'success' && <CheckCircle2 className="mt-0.5 h-5 w-5 shrink-0 text-success" />}
             {item.variant === 'error' && <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-destructive" />}
-            {item.variant === 'default' && <Info className="mt-0.5 h-5 w-5 shrink-0 text-primary" />}
+            {item.variant === 'default' && <Info className="mt-0.5 h-5 w-5 shrink-0 text-muted-foreground" />}
             <div className="min-w-0 flex-1">
               <p className="text-sm font-semibold leading-tight">{item.title}</p>
               {item.description && (
@@ -73,7 +73,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
             <button
               type="button"
               onClick={() => dismiss(item.id)}
-              className="rounded-md p-1 text-muted-foreground transition hover:bg-accent hover:text-foreground"
+              className="rounded-[6px] p-1 text-muted-foreground transition hover:bg-accent hover:text-foreground"
               aria-label={t('Dismiss notification')}
             >
               <X className="h-3.5 w-3.5" />

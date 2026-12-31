@@ -39,7 +39,19 @@ MERIDIEN_DB_PATH=/tmp/meridien-smoke/meridien.sqlite ./build/bin/meridien-core
       Inventory.
 - [ ] On **New order**, add/search a customer, add a geographic delivery
       address, and confirm the default delivery fee is pre-filled when set.
-- [ ] Place the order; stock decrements once and the total includes the fee.
+- [ ] Select Cash on delivery, place the order; stock decrements once, the total
+      includes the fee, and the order shows COD / Unpaid.
+- [ ] Resolve shipping, record a tracking/AWB number and optional actual carrier
+      cost, then mark shipped. Open the order and confirm the shipment history
+      contains prepared and shipped entries.
+- [ ] Add a manual shipment event (for example In transit with a note); order
+      status stays unchanged and the event appears in the timeline.
+- [ ] Search the Shipping queue and Orders page by tracking number.
+- [ ] Move the COD order through Delivered; payment becomes COD collected and it
+      appears in COD awaiting settlement. Settle it alone and in bulk; it leaves
+      the queue and the dashboard unsettled COD drops to zero.
+- [ ] Confirm the dashboard shows gross sales, unsettled COD, and carrier costs
+      as separate cards and the chart reflects gross sales.
 - [ ] Complete then cancel a second test order; stock is restored exactly once.
 - [ ] Restart the app and confirm products, customers, orders and stock persist.
 
@@ -57,6 +69,8 @@ MERIDIEN_DB_PATH=/tmp/meridien-smoke/meridien.sqlite ./build/bin/meridien-core
       of an older Meridien ERP database.
 - [ ] Launch once: existing products, customers, addresses and orders remain,
       and a legacy USD default is migrated to EGP while custom settings persist.
+- [ ] Legacy orders keep empty payment method/status and never appear in the COD
+      settlement queue; existing resolved shipments gain a prepared event.
 - [ ] Launch a second time: no migration errors and data is unchanged.
 
 Automated coverage for the binding layer and legacy upgrade lives in

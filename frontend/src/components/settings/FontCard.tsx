@@ -19,7 +19,7 @@ export function FontCard() {
               )}
             </CardDescription>
           </div>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
             <Type className="h-5 w-5" />
           </div>
         </div>
@@ -36,9 +36,9 @@ export function FontCard() {
                 aria-label={t(option.label)}
                 onClick={() => setFont(option.value)}
                 className={cn(
-                  'flex flex-col gap-2.5 rounded-[14px] border px-4 py-3.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
+                  'flex flex-col gap-2.5 rounded-[10px] border px-4 py-3.5 text-start transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
                   active
-                    ? 'border-primary bg-primary/5 text-foreground'
+                    ? 'border-foreground/25 bg-muted/40 text-foreground'
                     : 'border-border bg-card hover:border-foreground/35 hover:bg-muted/40',
                 )}
               >
@@ -48,7 +48,7 @@ export function FontCard() {
                     className={cn(
                       'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
                       active
-                        ? 'border-primary bg-primary text-primary-foreground'
+                        ? 'border-foreground bg-foreground text-background'
                         : 'border-border text-transparent',
                     )}
                   >

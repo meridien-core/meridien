@@ -199,6 +199,9 @@ function makeOrder(): Order {
     totalCents: 11500,
     deliveryFeeCents: 1500,
     status: 'processing',
+    paymentMethod: '',
+    paymentStatus: '',
+    paymentUpdatedAt: '',
     notes: '',
     items: [],
     deliveryAddress: {

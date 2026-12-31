@@ -38,6 +38,19 @@ export function formatMoneyCompact(cents: number, currency: string): string {
   }
 }
 
+/** Formats cents as compact axis numbers without a repeating currency symbol. */
+export function formatChartNumberCompact(cents: number): string {
+  try {
+    return new Intl.NumberFormat(localeForLanguage(getLanguage()), {
+      notation: 'compact',
+      maximumFractionDigits: 1,
+      numberingSystem: 'latn',
+    }).format(cents / 100)
+  } catch {
+    return `${(cents / 100).toFixed(0)}`
+  }
+}
+
 /** Parses a major-unit decimal string into integer cents without floats. */
 export function parseMoneyToCents(input: string): number | null {
   const cleaned = input.trim().replace(/\s/g, '').replace(',', '.')

@@ -28,7 +28,7 @@ export const TableRow = forwardRef<HTMLTableRowElement, HTMLAttributes<HTMLTable
   ({ className, ...props }, ref) => (
     <tr
       ref={ref}
-      className={cn('border-b border-border/70 transition-colors hover:bg-muted/50', className)}
+      className={cn('h-12 border-b border-border/70 transition-colors hover:bg-muted/40', className)}
       {...props}
     />
   ),
@@ -40,7 +40,7 @@ export const TableHead = forwardRef<HTMLTableCellElement, ThHTMLAttributes<HTMLT
     <th
       ref={ref}
       className={cn(
-        'h-11 px-4 font-mono text-[0.66rem] font-semibold uppercase tracking-[0.09em] text-muted-foreground',
+        'table-head rtl-reset h-10 px-4 text-start font-mono text-[0.66rem] font-semibold uppercase tracking-[0.09em] text-muted-foreground',
         className,
       )}
       {...props}
@@ -51,7 +51,7 @@ TableHead.displayName = 'TableHead'
 
 export const TableCell = forwardRef<HTMLTableCellElement, TdHTMLAttributes<HTMLTableCellElement>>(
   ({ className, ...props }, ref) => (
-    <td ref={ref} className={cn('px-4 py-3 align-middle', className)} {...props} />
+    <td ref={ref} className={cn('px-4 py-2 align-middle', className)} {...props} />
   ),
 )
 TableCell.displayName = 'TableCell'

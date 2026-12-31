@@ -21,6 +21,9 @@ vi.mock('../../lib/api', () => ({
     listProducts: vi.fn(),
     listCountries: vi.fn(),
     getCountryPack: vi.fn(),
+    updateShipmentDetails: vi.fn(),
+    recordShipmentEvent: vi.fn(),
+    updateOrderPayment: vi.fn(),
   },
 }))
 
@@ -105,6 +108,9 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
     totalCents: 2000,
     deliveryFeeCents: 0,
     status: 'pending',
+    paymentMethod: '',
+    paymentStatus: '',
+    paymentUpdatedAt: '',
     notes: '',
     items: [
       {
@@ -149,6 +155,9 @@ beforeEach(() => {
     }
   })
   vi.mocked(mockedApi.updateOrderAddress).mockResolvedValue(makeOrder())
+  vi.mocked(mockedApi.updateShipmentDetails).mockResolvedValue(makeOrder())
+  vi.mocked(mockedApi.recordShipmentEvent).mockResolvedValue(makeOrder())
+  vi.mocked(mockedApi.updateOrderPayment).mockResolvedValue(makeOrder())
 })
 
 describe('OrderDetailDialog item editing', () => {
@@ -307,6 +316,119 @@ describe('OrderDetailDialog address editing', () => {
           postalCode: '',
         },
         attributes: {},
+      })
+    })
+  })
+})
+
+describe('OrderDetailDialog post-shipment and payment controls', () => {
+  function makeShippedCODOrder(overrides: Partial<Order> = {}): Order {
+    return makeOrder({
+      status: 'delivered',
+      paymentMethod: 'cod',
+      paymentStatus: 'cod_collected',
+      paymentUpdatedAt: '2026-01-02T00:00:00Z',
+      shipment: {
+        id: 'ship-1',
+        orderId: 'order-1',
+        providerCode: 'bosta',
+        providerName: 'Bosta',
+        regionId: 'r1',
+        regionName: 'Cairo',
+        regionNameAr: 'القاهرة',
+        zoneId: 'z1',
+        zoneName: 'Nasr City',
+        zoneNameAr: 'مدينة نصر',
+        areaId: '',
+        areaName: '',
+        areaNameAr: '',
+        costCents: 4000,
+        actualCostCents: 3500,
+        trackingNumber: 'AWB-123',
+        events: [
+          {
+            id: 'ev-1',
+            status: 'prepared',
+            note: '',
+            createdAt: '2026-01-02T00:00:00Z',
+          },
+        ],
+        address: makeOrder().deliveryAddress!,
+        resolvedAt: '2026-01-02T00:00:00Z',
+        createdAt: '2026-01-02T00:00:00Z',
+        updatedAt: '2026-01-02T00:00:00Z',
+      },
+      ...overrides,
+    })
+  }
+
+  it('updates tracking and actual carrier cost on a resolved shipment', async () => {
+    const user = userEvent.setup()
+    const shipmentOrder = makeShippedCODOrder()
+    vi.mocked(mockedApi.getOrder).mockResolvedValue(shipmentOrder)
+    vi.mocked(mockedApi.updateShipmentDetails).mockResolvedValue(
+      makeShippedCODOrder(),
+    )
+    renderWithProviders(<OrderDetailDialog orderId="order-1" currency="USD" onOpenChange={() => {}} />)
+
+    await screen.findByText('Shipment history')
+    const tracking = screen.getByLabelText('Tracking / AWB')
+    const actualCost = screen.getByLabelText('Actual carrier cost (USD)')
+    expect(tracking).toHaveValue('AWB-123')
+    expect(actualCost).toHaveValue('35.00')
+
+    await user.clear(tracking)
+    await user.type(tracking, 'AWB-777')
+    await user.clear(actualCost)
+    await user.type(actualCost, '36.00')
+    await user.click(screen.getByRole('button', { name: 'Save shipment details' }))
+
+    await waitFor(() => {
+      expect(mockedApi.updateShipmentDetails).toHaveBeenCalledWith('order-1', {
+        trackingNumber: 'AWB-777',
+        actualCostCents: 3600,
+      })
+    })
+  })
+
+  it('appends manual shipment progress events to the timeline', async () => {
+    const user = userEvent.setup()
+    const shipmentOrder = makeShippedCODOrder({ status: 'shipped' })
+    vi.mocked(mockedApi.getOrder).mockResolvedValue(shipmentOrder)
+    vi.mocked(mockedApi.recordShipmentEvent).mockResolvedValue(shipmentOrder)
+    renderWithProviders(<OrderDetailDialog orderId="order-1" currency="USD" onOpenChange={() => {}} />)
+
+    await screen.findByText('Shipment history')
+    expect(screen.getByText('Prepared')).toBeInTheDocument()
+    await user.type(screen.getByLabelText('Shipment event note'), 'Arrived at hub')
+    await user.click(screen.getByRole('button', { name: 'Add event' }))
+
+    await waitFor(() => {
+      expect(mockedApi.recordShipmentEvent).toHaveBeenCalledWith('order-1', {
+        status: 'in_transit',
+        note: 'Arrived at hub',
+      })
+    })
+  })
+
+  it('updates payment method and status from the order detail dialog', async () => {
+    const user = userEvent.setup()
+    const shipmentOrder = makeShippedCODOrder()
+    vi.mocked(mockedApi.getOrder).mockResolvedValue(shipmentOrder)
+    vi.mocked(mockedApi.updateOrderPayment).mockResolvedValue(
+      makeShippedCODOrder({ paymentStatus: 'settled' }),
+    )
+    renderWithProviders(<OrderDetailDialog orderId="order-1" currency="USD" onOpenChange={() => {}} />)
+
+    await screen.findByText(/Current: Cash on delivery · COD collected/)
+    await user.click(screen.getByLabelText('Payment status'))
+    await user.click(await screen.findByRole('option', { name: 'Settled' }))
+    await user.click(screen.getByRole('button', { name: 'Save payment' }))
+
+    await waitFor(() => {
+      expect(mockedApi.updateOrderPayment).toHaveBeenCalledWith('order-1', {
+        paymentMethod: 'cod',
+        paymentStatus: 'settled',
       })
     })
   })

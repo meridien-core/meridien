@@ -44,6 +44,9 @@ const orderSelect = `
 		o.shipping_area_name,
 		o.shipping_area_name_ar,
 		o.status,
+		o.payment_method,
+		o.payment_status,
+		o.payment_updated_at,
 		o.notes,
 		o.created_at,
 		o.updated_at,
@@ -81,6 +84,9 @@ func scanOrder(row rowScanner) (*domain.Order, error) {
 		o             domain.Order
 		customerID    sql.NullString
 		status        string
+		paymentMethod string
+		paymentStatus string
+		paymentRaw    string
 		createdRaw    string
 		updatedRaw    string
 		addrLabel     sql.NullString
@@ -108,7 +114,7 @@ func scanOrder(row rowScanner) (*domain.Order, error) {
 		&o.ShippingRegionID, &o.ShippingRegionName, &o.ShippingRegionNameAr,
 		&o.ShippingZoneID, &o.ShippingZoneName, &o.ShippingZoneNameAr,
 		&o.ShippingAreaID, &o.ShippingAreaName, &o.ShippingAreaNameAr,
-		&status, &o.Notes,
+		&status, &paymentMethod, &paymentStatus, &paymentRaw, &o.Notes,
 		&createdRaw, &updatedRaw, &o.ItemCount,
 		&addrLabel, &addrLine1, &addrLine2,
 		&addrCountry, &addrCountryN, &addrCountryAr,
@@ -121,6 +127,9 @@ func scanOrder(row rowScanner) (*domain.Order, error) {
 	}
 	o.CustomerID = nullStringValue(customerID)
 	o.Status = domain.OrderStatus(status)
+	o.PaymentMethod = paymentMethod
+	o.PaymentStatus = paymentStatus
+	o.PaymentUpdatedAt = parseTime(paymentRaw)
 	o.CreatedAt = parseTime(createdRaw)
 	o.UpdatedAt = parseTime(updatedRaw)
 	if addrLine1.Valid {
@@ -248,6 +257,7 @@ func loadOrderShipment(ctx context.Context, q DBTX, orderID string) (*domain.Ord
 	var (
 		shipment    domain.OrderShipment
 		addressRaw  string
+		actualCost  sql.NullInt64
 		resolvedRaw string
 		createdRaw  string
 		updatedRaw  string
@@ -257,19 +267,25 @@ func loadOrderShipment(ctx context.Context, q DBTX, orderID string) (*domain.Ord
 			region_id, region_name, region_name_ar,
 			zone_id, zone_name, zone_name_ar,
 			area_id, area_name, area_name_ar,
-			cost_cents, address_json, resolved_at, created_at, updated_at
+			cost_cents, actual_cost_cents, tracking_number,
+			address_json, resolved_at, created_at, updated_at
 		FROM order_shipments WHERE order_id = ?`, orderID).Scan(
 		&shipment.ID, &shipment.OrderID, &shipment.ProviderCode, &shipment.ProviderName,
 		&shipment.RegionID, &shipment.RegionName, &shipment.RegionNameAr,
 		&shipment.ZoneID, &shipment.ZoneName, &shipment.ZoneNameAr,
 		&shipment.AreaID, &shipment.AreaName, &shipment.AreaNameAr,
-		&shipment.CostCents, &addressRaw, &resolvedRaw, &createdRaw, &updatedRaw,
+		&shipment.CostCents, &actualCost, &shipment.TrackingNumber,
+		&addressRaw, &resolvedRaw, &createdRaw, &updatedRaw,
 	)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil
 	}
 	if err != nil {
 		return nil, fmt.Errorf("load order shipment: %w", err)
+	}
+	if actualCost.Valid {
+		value := actualCost.Int64
+		shipment.ActualCostCents = &value
 	}
 	if strings.TrimSpace(addressRaw) != "" {
 		if err := json.Unmarshal([]byte(addressRaw), &shipment.Address); err != nil {
@@ -282,7 +298,43 @@ func loadOrderShipment(ctx context.Context, q DBTX, orderID string) (*domain.Ord
 	shipment.ResolvedAt = parseTime(resolvedRaw)
 	shipment.CreatedAt = parseTime(createdRaw)
 	shipment.UpdatedAt = parseTime(updatedRaw)
+	events, err := loadShipmentEvents(ctx, q, shipment.ID)
+	if err != nil {
+		return nil, err
+	}
+	shipment.Events = events
 	return &shipment, nil
+}
+
+func loadShipmentEvents(ctx context.Context, q DBTX, shipmentID string) ([]domain.ShipmentEvent, error) {
+	rows, err := q.QueryContext(ctx, `
+		SELECT id, shipment_id, order_id, status, note, created_at
+		FROM shipment_events
+		WHERE shipment_id = ?
+		ORDER BY created_at ASC, id ASC`, shipmentID)
+	if err != nil {
+		return nil, fmt.Errorf("list shipment events: %w", err)
+	}
+	defer rows.Close()
+	events := make([]domain.ShipmentEvent, 0)
+	for rows.Next() {
+		var (
+			event      domain.ShipmentEvent
+			createdRaw string
+		)
+		if err := rows.Scan(
+			&event.ID, &event.ShipmentID, &event.OrderID, &event.Status,
+			&event.Note, &createdRaw,
+		); err != nil {
+			return nil, fmt.Errorf("scan shipment event: %w", err)
+		}
+		event.CreatedAt = parseTime(createdRaw)
+		events = append(events, event)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate shipment events: %w", err)
+	}
+	return events, nil
 }
 
 func (r *OrderRepository) List(ctx context.Context, query, status string, limit, offset int) ([]domain.Order, int, error) {
@@ -293,9 +345,13 @@ func (r *OrderRepository) List(ctx context.Context, query, status string, limit,
 		args = append(args, status)
 	}
 	if query != "" {
-		where += ` AND (lower(o.id) LIKE ? OR lower(COALESCE(c.name, '')) LIKE ?)`
+		where += ` AND (lower(o.id) LIKE ? OR lower(COALESCE(c.name, '')) LIKE ?
+			OR EXISTS (
+				SELECT 1 FROM order_shipments ts
+				WHERE ts.order_id = o.id AND lower(ts.tracking_number) LIKE ?
+			))`
 		like := "%" + strings.ToLower(query) + "%"
-		args = append(args, like, like)
+		args = append(args, like, like, like)
 	}
 
 	var total int
@@ -430,10 +486,17 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 		}
 
 		orderID := uuid.NewString()
+		paymentUpdatedAt := time.Time{}
+		if cmd.PaymentMethod != "" {
+			paymentUpdatedAt = now
+		}
 		order := &domain.Order{
 			ID:                   orderID,
 			CustomerID:           customerID,
 			Status:               domain.OrderStatusPending,
+			PaymentMethod:        cmd.PaymentMethod,
+			PaymentStatus:        cmd.PaymentStatus,
+			PaymentUpdatedAt:     paymentUpdatedAt,
 			Notes:                strings.TrimSpace(cmd.Notes),
 			Items:                make([]domain.OrderItem, 0, len(cmd.Lines)),
 			TotalCents:           cmd.DeliveryFeeCents,
@@ -540,16 +603,23 @@ func (r *OrderRepository) PlaceOrder(ctx context.Context, cmd domain.PlaceOrderC
 
 		if _, err := tx.ExecContext(ctx, `
 			INSERT INTO orders (
-				id, customer_id, total_cents, delivery_fee_cents, status, notes,
+				id, customer_id, total_cents, delivery_fee_cents, status,
+				payment_method, payment_status, payment_updated_at, notes,
 				shipping_method, shipping_provider_code, shipping_provider_name,
 				shipping_region_id, shipping_region_name, shipping_region_name_ar,
 				shipping_zone_id, shipping_zone_name, shipping_zone_name_ar,
 				shipping_area_id, shipping_area_name, shipping_area_name_ar,
 				created_at, updated_at
 			)
-			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+			VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 			order.ID, nullableString(order.CustomerID), order.TotalCents, order.DeliveryFeeCents,
-			string(order.Status), order.Notes,
+			string(order.Status), order.PaymentMethod, order.PaymentStatus,
+			func() string {
+				if order.PaymentUpdatedAt.IsZero() {
+					return ""
+				}
+				return nowRaw
+			}(), order.Notes,
 			order.ShippingMethod, order.ShippingProviderCode, order.ShippingProviderName,
 			order.ShippingRegionID, order.ShippingRegionName, order.ShippingRegionNameAr,
 			order.ShippingZoneID, order.ShippingZoneName, order.ShippingZoneNameAr,
@@ -800,15 +870,22 @@ func (r *OrderRepository) SetShipment(ctx context.Context, shipment *domain.Orde
 					region_id, region_name, region_name_ar,
 					zone_id, zone_name, zone_name_ar,
 					area_id, area_name, area_name_ar,
-					cost_cents, address_json, resolved_at, created_at, updated_at
-				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+					cost_cents, actual_cost_cents, tracking_number,
+					address_json, resolved_at, created_at, updated_at
+				) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
 				shipmentID, shipment.OrderID, shipment.ProviderCode, shipment.ProviderName,
 				shipment.RegionID, shipment.RegionName, shipment.RegionNameAr,
 				shipment.ZoneID, shipment.ZoneName, shipment.ZoneNameAr,
 				shipment.AreaID, shipment.AreaName, shipment.AreaNameAr,
-				shipment.CostCents, string(addressRaw), nowRaw, nowRaw, nowRaw,
+				shipment.CostCents, nullableInt64Ptr(shipment.ActualCostCents),
+				strings.TrimSpace(shipment.TrackingNumber),
+				string(addressRaw), nowRaw, nowRaw, nowRaw,
 			); err != nil {
 				return fmt.Errorf("create order shipment: %w", err)
+			}
+			if err := insertShipmentEventTx(ctx, tx, shipmentID, shipment.OrderID,
+				domain.ShipmentEventPrepared, "", nowRaw); err != nil {
+				return err
 			}
 		} else if err != nil {
 			return fmt.Errorf("load existing order shipment: %w", err)
@@ -819,13 +896,16 @@ func (r *OrderRepository) SetShipment(ctx context.Context, shipment *domain.Orde
 					region_id = ?, region_name = ?, region_name_ar = ?,
 					zone_id = ?, zone_name = ?, zone_name_ar = ?,
 					area_id = ?, area_name = ?, area_name_ar = ?,
-					cost_cents = ?, address_json = ?, resolved_at = ?, updated_at = ?
+					cost_cents = ?, actual_cost_cents = ?, tracking_number = ?,
+					address_json = ?, resolved_at = ?, updated_at = ?
 				WHERE order_id = ?`,
 				shipment.ProviderCode, shipment.ProviderName,
 				shipment.RegionID, shipment.RegionName, shipment.RegionNameAr,
 				shipment.ZoneID, shipment.ZoneName, shipment.ZoneNameAr,
 				shipment.AreaID, shipment.AreaName, shipment.AreaNameAr,
-				shipment.CostCents, string(addressRaw), nowRaw, nowRaw, shipment.OrderID,
+				shipment.CostCents, nullableInt64Ptr(shipment.ActualCostCents),
+				strings.TrimSpace(shipment.TrackingNumber),
+				string(addressRaw), nowRaw, nowRaw, shipment.OrderID,
 			); err != nil {
 				return fmt.Errorf("update order shipment: %w", err)
 			}
@@ -901,9 +981,34 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 			}
 		}
 
-		if _, err := tx.ExecContext(ctx,
-			`UPDATE orders SET status = ?, updated_at = ? WHERE id = ?`,
-			string(status), nowRaw, id,
+		paymentStatus := order.PaymentStatus
+		paymentUpdatedRaw := ""
+		if !order.PaymentUpdatedAt.IsZero() {
+			paymentUpdatedRaw = formatTime(order.PaymentUpdatedAt)
+		}
+		paymentChanged := false
+		if order.PaymentMethod == domain.PaymentMethodCOD &&
+			(status == domain.OrderStatusDelivered || status == domain.OrderStatusCompleted) &&
+			paymentStatus == domain.PaymentStatusUnpaid {
+			paymentStatus = domain.PaymentStatusCODCollected
+			paymentChanged = true
+		}
+		if (status == domain.OrderStatusCancelled || status == domain.OrderStatusReturned) &&
+			(paymentStatus == domain.PaymentStatusPaid ||
+				paymentStatus == domain.PaymentStatusCODCollected ||
+				paymentStatus == domain.PaymentStatusSettled) {
+			paymentStatus = domain.PaymentStatusRefunded
+			paymentChanged = true
+		}
+		if paymentChanged {
+			paymentUpdatedRaw = nowRaw
+		}
+
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE orders
+			SET status = ?, payment_status = ?, payment_updated_at = ?, updated_at = ?
+			WHERE id = ?`,
+			string(status), paymentStatus, paymentUpdatedRaw, nowRaw, id,
 		); err != nil {
 			return fmt.Errorf("update order status: %w", err)
 		}
@@ -914,6 +1019,22 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 		); err != nil {
 			return fmt.Errorf("record order status change: %w", err)
 		}
+		if order.Shipment != nil {
+			eventStatus := ""
+			switch status {
+			case domain.OrderStatusShipped:
+				eventStatus = domain.ShipmentEventShipped
+			case domain.OrderStatusDelivered:
+				eventStatus = domain.ShipmentEventDelivered
+			case domain.OrderStatusReturned:
+				eventStatus = domain.ShipmentEventReturned
+			}
+			if eventStatus != "" {
+				if err := insertShipmentEventTx(ctx, tx, order.Shipment.ID, id, eventStatus, "", nowRaw); err != nil {
+					return err
+				}
+			}
+		}
 
 		updated, err = getOrderByID(ctx, tx, id, true)
 		return err
@@ -922,6 +1043,214 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 		return nil, err
 	}
 	return updated, nil
+}
+
+// UpdateShipmentDetails records the carrier tracking/AWB reference and the
+// final carrier cost on an already resolved shipment. Passing a nil actual
+// cost clears the override and falls back to the frozen zone estimate.
+func (r *OrderRepository) UpdateShipmentDetails(ctx context.Context, orderID, trackingNumber string, actualCostCents *int64) (*domain.Order, error) {
+	trackingNumber = strings.TrimSpace(trackingNumber)
+	if len(trackingNumber) > 255 {
+		return nil, fmt.Errorf("%w: tracking number must be at most 255 characters", domain.ErrInvalidShipping)
+	}
+	if actualCostCents != nil && *actualCostCents < 0 {
+		return nil, fmt.Errorf("%w: actual carrier cost cannot be negative", domain.ErrInvalidShipping)
+	}
+	var updated *domain.Order
+	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
+		order, err := getOrderByID(ctx, tx, orderID, false)
+		if err != nil {
+			return err
+		}
+		if order.Shipment == nil || order.Shipment.ResolvedAt.IsZero() {
+			return fmt.Errorf("%w: resolve shipping before updating shipment details", domain.ErrInvalidShipping)
+		}
+		nowRaw := formatTime(time.Now().UTC())
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE order_shipments
+			SET tracking_number = ?, actual_cost_cents = ?, updated_at = ?
+			WHERE id = ?`,
+			trackingNumber, nullableInt64Ptr(actualCostCents), nowRaw, order.Shipment.ID,
+		); err != nil {
+			return fmt.Errorf("update shipment details: %w", err)
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE orders SET updated_at = ? WHERE id = ?`, nowRaw, orderID,
+		); err != nil {
+			return fmt.Errorf("touch order shipment details: %w", err)
+		}
+		updated, err = getOrderByID(ctx, tx, orderID, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// RecordShipmentEvent appends a carrier progress event to the shipment
+// timeline. Order status remains the authoritative lifecycle state and is not
+// changed by manual shipment events.
+func (r *OrderRepository) RecordShipmentEvent(ctx context.Context, orderID, status, note string) (*domain.Order, error) {
+	status = strings.ToLower(strings.TrimSpace(status))
+	note = strings.TrimSpace(note)
+	if !domain.ValidShipmentEventStatus(status) {
+		return nil, fmt.Errorf("%w: unknown shipment event status %q", domain.ErrInvalidShipping, status)
+	}
+	if len(note) > 500 {
+		return nil, fmt.Errorf("%w: shipment event note must be at most 500 characters", domain.ErrInvalidShipping)
+	}
+	var updated *domain.Order
+	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
+		order, err := getOrderByID(ctx, tx, orderID, false)
+		if err != nil {
+			return err
+		}
+		if order.Shipment == nil || order.Shipment.ResolvedAt.IsZero() {
+			return fmt.Errorf("%w: resolve shipping before recording shipment events", domain.ErrInvalidShipping)
+		}
+		nowRaw := formatTime(time.Now().UTC())
+		if err := insertShipmentEventTx(ctx, tx, order.Shipment.ID, orderID, status, note, nowRaw); err != nil {
+			return err
+		}
+		if _, err := tx.ExecContext(ctx,
+			`UPDATE orders SET updated_at = ? WHERE id = ?`, nowRaw, orderID,
+		); err != nil {
+			return fmt.Errorf("touch order shipment event: %w", err)
+		}
+		updated, err = getOrderByID(ctx, tx, orderID, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// SetPayment records the customer payment method and collection state. It is
+// available after placement so legacy or corrected orders can be classified
+// without rewriting order totals.
+func (r *OrderRepository) SetPayment(ctx context.Context, orderID, method, status string) (*domain.Order, error) {
+	method = strings.ToLower(strings.TrimSpace(method))
+	status = strings.ToLower(strings.TrimSpace(status))
+	if !domain.ValidPaymentMethod(method) {
+		return nil, fmt.Errorf("%w: unknown payment method %q", domain.ErrInvalidOrder, method)
+	}
+	if !domain.ValidPaymentStatus(status) {
+		return nil, fmt.Errorf("%w: unknown payment status %q", domain.ErrInvalidOrder, status)
+	}
+	if (status == domain.PaymentStatusCODCollected || status == domain.PaymentStatusSettled) &&
+		method != domain.PaymentMethodCOD {
+		return nil, fmt.Errorf("%w: payment status %q requires cash on delivery", domain.ErrInvalidOrder, status)
+	}
+	var updated *domain.Order
+	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
+		if _, err := getOrderByID(ctx, tx, orderID, false); err != nil {
+			return err
+		}
+		nowRaw := formatTime(time.Now().UTC())
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE orders
+			SET payment_method = ?, payment_status = ?, payment_updated_at = ?, updated_at = ?
+			WHERE id = ?`, method, status, nowRaw, nowRaw, orderID,
+		); err != nil {
+			return fmt.Errorf("update order payment: %w", err)
+		}
+		var err error
+		updated, err = getOrderByID(ctx, tx, orderID, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// SettleCOD marks one delivered/completed cash-on-delivery order as settled by
+// the carrier. Orders already settled or not eligible are rejected explicitly.
+func (r *OrderRepository) SettleCOD(ctx context.Context, orderID string) (*domain.Order, error) {
+	var updated *domain.Order
+	err := r.store.WithTx(ctx, func(tx *sql.Tx) error {
+		order, err := getOrderByID(ctx, tx, orderID, false)
+		if err != nil {
+			return err
+		}
+		if order.PaymentMethod != domain.PaymentMethodCOD {
+			return fmt.Errorf("%w: order %s is not cash on delivery", domain.ErrInvalidOrder, orderID)
+		}
+		if order.Status != domain.OrderStatusDelivered && order.Status != domain.OrderStatusCompleted {
+			return fmt.Errorf("%w: order %s is not delivered or completed", domain.ErrInvalidOrder, orderID)
+		}
+		if order.PaymentStatus != domain.PaymentStatusUnpaid &&
+			order.PaymentStatus != domain.PaymentStatusCODCollected {
+			return fmt.Errorf("%w: order %s is %s and cannot be settled", domain.ErrInvalidOrder, orderID, order.PaymentStatus)
+		}
+		nowRaw := formatTime(time.Now().UTC())
+		if _, err := tx.ExecContext(ctx, `
+			UPDATE orders
+			SET payment_status = ?, payment_updated_at = ?, updated_at = ?
+			WHERE id = ?`, domain.PaymentStatusSettled, nowRaw, nowRaw, orderID,
+		); err != nil {
+			return fmt.Errorf("settle COD order: %w", err)
+		}
+		updated, err = getOrderByID(ctx, tx, orderID, true)
+		return err
+	})
+	if err != nil {
+		return nil, err
+	}
+	return updated, nil
+}
+
+// ListAwaitingSettlement returns delivered/completed COD orders whose cash has
+// not yet been marked settled. Legacy orders with empty payment fields are
+// intentionally excluded.
+func (r *OrderRepository) ListAwaitingSettlement(ctx context.Context) ([]domain.Order, error) {
+	rows, err := r.store.db.QueryContext(ctx, orderSelect+`
+		WHERE o.payment_method = 'cod'
+		  AND o.status IN ('delivered', 'completed')
+		  AND o.payment_status IN ('unpaid', 'cod_collected')
+		ORDER BY o.updated_at DESC, o.id DESC`)
+	if err != nil {
+		return nil, fmt.Errorf("list awaiting settlement: %w", err)
+	}
+	defer rows.Close()
+	orders := make([]domain.Order, 0)
+	for rows.Next() {
+		o, err := scanOrder(rows)
+		if err != nil {
+			return nil, fmt.Errorf("scan awaiting settlement order: %w", err)
+		}
+		orders = append(orders, *o)
+	}
+	if err := rows.Err(); err != nil {
+		return nil, fmt.Errorf("iterate awaiting settlement orders: %w", err)
+	}
+	if err := rows.Close(); err != nil {
+		return nil, fmt.Errorf("close awaiting settlement orders: %w", err)
+	}
+	if err := attachOrderDetails(ctx, r.store.db, orders, false); err != nil {
+		return nil, fmt.Errorf("load awaiting settlement details: %w", err)
+	}
+	return orders, nil
+}
+
+func insertShipmentEventTx(ctx context.Context, tx *sql.Tx, shipmentID, orderID, status, note, createdAt string) error {
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO shipment_events (id, shipment_id, order_id, status, note, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`,
+		uuid.NewString(), shipmentID, orderID, status, note, createdAt,
+	); err != nil {
+		return fmt.Errorf("record shipment event: %w", err)
+	}
+	return nil
+}
+
+func nullableInt64Ptr(value *int64) any {
+	if value == nil {
+		return nil
+	}
+	return *value
 }
 
 func orderTransitionAllowed(from, to domain.OrderStatus) bool {

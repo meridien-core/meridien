@@ -22,7 +22,7 @@ export function ThemeCard() {
               {t('Choose a light or dark appearance. The choice is saved on this device and applies immediately.')}
             </CardDescription>
           </div>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
             {theme === 'dark' ? <Moon className="h-5 w-5" /> : <Sun className="h-5 w-5" />}
           </div>
         </div>
@@ -39,21 +39,21 @@ export function ThemeCard() {
                 aria-pressed={active}
                 onClick={() => setTheme(option.value)}
                 className={cn(
-                  'flex items-center justify-between gap-3 rounded-[14px] border px-4 py-3.5 text-start text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
+                  'flex items-center justify-between gap-3 rounded-[10px] border px-4 py-3.5 text-start text-sm font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring/30',
                   active
-                    ? 'border-primary bg-primary/5 text-foreground'
+                    ? 'border-foreground/25 bg-muted/40 text-foreground'
                     : 'border-border bg-card text-muted-foreground hover:border-foreground/35 hover:bg-muted/40 hover:text-foreground',
                 )}
               >
                 <span className="flex items-center gap-2.5">
-                  <Icon className={cn('h-4 w-4', active ? 'text-primary' : 'text-muted-foreground')} />
+                  <Icon className={cn('h-4 w-4', active ? 'text-foreground' : 'text-muted-foreground')} />
                   {t(option.label)}
                 </span>
                 <span
                   className={cn(
                     'flex h-5 w-5 shrink-0 items-center justify-center rounded-full border',
                     active
-                      ? 'border-primary bg-primary text-primary-foreground'
+                      ? 'border-foreground bg-foreground text-background'
                       : 'border-border text-transparent',
                   )}
                 >

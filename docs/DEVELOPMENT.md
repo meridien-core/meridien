@@ -118,7 +118,8 @@ launch.
 Backups use SQLite's `VACUUM INTO`, producing a consistent standalone database
 file. Backup and export files are written atomically through a temporary
 sibling file and rename. CSV export includes one row per order with its ID,
-timestamp, status, customer, item count, total, currency and notes.
+timestamp, status, customer, item count, total, currency, notes, payment
+method/status, tracking number and carrier costs.
 
 ## Localization implementation
 
@@ -240,10 +241,28 @@ confirmation. See **Settings → Shipping** to choose the default carrier, manag
 company availability or import custom normalized zoning JSON.
 
 The dedicated Shipping queue loads processing orders, supports resolving carrier
-destinations, marking ready orders shipped individually or in bulk, and
-exporting selected or all resolved orders as CSV or offline-generated Excel
-manifests. See [SHIPPING_RESEARCH.md](SHIPPING_RESEARCH.md) for the research
-notes, design decisions, dataset details and licensing caveats.
+destinations, marking ready orders shipped individually or in bulk, searching by
+tracking/AWB or order/customer, marking COD orders settled, and exporting
+selected or all resolved orders as CSV or offline-generated Excel manifests.
+Resolved shipments store an optional tracking/AWB reference and actual carrier
+cost override (`actual_cost_cents`); the dashboard carrier-cost metric uses that
+actual cost when present and otherwise falls back to the frozen zone cost.
+
+Shipment progress is an append-only `shipment_events` timeline (`prepared`,
+`shipped`, `in_transit`, `out_for_delivery`, `delivered`, `failed_attempt`,
+`returned`). Resolving a shipment writes `prepared`; order status transitions
+write `shipped`, `delivered`, and `returned`; manual carrier updates append
+events without changing the authoritative order status.
+
+Payment state lives on the order (`payment_method`: `cod`, `cash`, `instapay`,
+`wallet`, `card`; `payment_status`: `unpaid`, `paid`, `cod_collected`,
+`settled`, `refunded`). Orders placed with a method but no explicit status
+derive `unpaid` for COD and `paid` for other methods. Delivered/completed COD
+orders move from `unpaid` to `cod_collected`; cancelled or returned paid,
+collected, or settled orders become `refunded`. Legacy orders keep empty payment
+fields and are never treated as COD. See
+[SHIPPING_RESEARCH.md](SHIPPING_RESEARCH.md) for the research notes, design
+decisions, dataset details and licensing caveats.
 
 ## Correctness properties
 

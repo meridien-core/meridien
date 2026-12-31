@@ -53,7 +53,11 @@ func TestOrdersCSVHeaderAndEscaping(t *testing.T) {
 	if row[7] != "deliver, \"upstairs\"\nring bell" {
 		t.Fatalf("notes not preserved: %q", row[7])
 	}
-	if rows[0][len(rows[0])-1] != "Delivery Fee" || row[len(row)-1] != "2.50" {
+	if rows[0][12] != "Delivery Fee" || row[12] != "2.50" {
 		t.Fatalf("delivery fee column missing: header=%v row=%v", rows[0], row)
+	}
+	if rows[0][13] != "Payment Method" || rows[0][14] != "Payment Status" ||
+		rows[0][15] != "Tracking Number" || rows[0][16] != "Actual Carrier Cost" {
+		t.Fatalf("payment/tracking columns missing: %v", rows[0])
 	}
 }

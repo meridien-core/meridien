@@ -5,10 +5,6 @@ export type Theme = 'light' | 'dark'
 const STORAGE_KEY = 'meridien-theme'
 const listeners = new Set<() => void>()
 
-function prefersDark(): boolean {
-  return typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-color-scheme: dark)').matches
-}
-
 function readStored(): Theme {
   try {
     const stored = window.localStorage.getItem(STORAGE_KEY)
@@ -16,7 +12,8 @@ function readStored(): Theme {
   } catch {
     // localStorage can be unavailable in privacy-restricted contexts
   }
-  return prefersDark() ? 'dark' : 'light'
+  // Warm stone Light Mode is the default for new installs, regardless of OS preference.
+  return 'light'
 }
 
 let current: Theme = readStored()

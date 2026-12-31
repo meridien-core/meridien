@@ -117,29 +117,83 @@ type ShippingAddressResolution struct {
 	HasPrice       bool
 }
 
+// Shipment event statuses written to the append-only fulfillment timeline.
+// Order status remains the authoritative state; these events add carrier
+// progress detail such as in-transit scans and failed delivery attempts.
+const (
+	ShipmentEventPrepared       = "prepared"
+	ShipmentEventShipped        = "shipped"
+	ShipmentEventInTransit      = "in_transit"
+	ShipmentEventOutForDelivery = "out_for_delivery"
+	ShipmentEventDelivered      = "delivered"
+	ShipmentEventFailedAttempt  = "failed_attempt"
+	ShipmentEventReturned       = "returned"
+)
+
+// ValidShipmentEventStatus reports whether status is a supported manual
+// shipment event. Prepared/shipped/delivered/returned are normally written by
+// order lifecycle actions; manual events cover carrier progress updates.
+func ValidShipmentEventStatus(status string) bool {
+	switch status {
+	case ShipmentEventPrepared, ShipmentEventShipped, ShipmentEventInTransit,
+		ShipmentEventOutForDelivery, ShipmentEventDelivered,
+		ShipmentEventFailedAttempt, ShipmentEventReturned:
+		return true
+	default:
+		return false
+	}
+}
+
+// ShipmentEvent is one immutable entry in an order's shipment timeline.
+type ShipmentEvent struct {
+	ID         string
+	ShipmentID string
+	OrderID    string
+	Status     string
+	Note       string
+	CreatedAt  time.Time
+}
+
 // OrderShipment is the frozen shipping assignment for an order. It stores the
 // carrier destination, carrier zone cost snapshot and a full address snapshot
 // so later dataset/address/price changes never rewrite historical shipments.
 // CostCents is internal carrier cost, separate from the order delivery fee.
+// ActualCostCents optionally records the final courier charge when it differs
+// from the frozen zone estimate.
 type OrderShipment struct {
-	ID           string
-	OrderID      string
-	ProviderCode string
-	ProviderName string
-	RegionID     string
-	RegionName   string
-	RegionNameAr string
-	ZoneID       string
-	ZoneName     string
-	ZoneNameAr   string
-	AreaID       string
-	AreaName     string
-	AreaNameAr   string
-	CostCents    int64
-	Address      OrderAddress
-	ResolvedAt   time.Time
-	CreatedAt    time.Time
-	UpdatedAt    time.Time
+	ID              string
+	OrderID         string
+	ProviderCode    string
+	ProviderName    string
+	RegionID        string
+	RegionName      string
+	RegionNameAr    string
+	ZoneID          string
+	ZoneName        string
+	ZoneNameAr      string
+	AreaID          string
+	AreaName        string
+	AreaNameAr      string
+	CostCents       int64
+	ActualCostCents *int64
+	TrackingNumber  string
+	Address         OrderAddress
+	ResolvedAt      time.Time
+	CreatedAt       time.Time
+	UpdatedAt       time.Time
+	Events          []ShipmentEvent
+}
+
+// EffectiveCostCents returns the final carrier cost when recorded, falling
+// back to the frozen zone cost snapshot before an actual charge is entered.
+func (s *OrderShipment) EffectiveCostCents() int64 {
+	if s == nil {
+		return 0
+	}
+	if s.ActualCostCents != nil {
+		return *s.ActualCostCents
+	}
+	return s.CostCents
 }
 
 // ShippingImportArea is one area/district row in a normalized dataset import.

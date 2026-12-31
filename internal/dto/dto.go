@@ -381,6 +381,9 @@ type OrderDTO struct {
 	ShippingAreaName     string            `json:"shippingAreaName"`
 	ShippingAreaNameAr   string            `json:"shippingAreaNameAr"`
 	Status               string            `json:"status"`
+	PaymentMethod        string            `json:"paymentMethod"`
+	PaymentStatus        string            `json:"paymentStatus"`
+	PaymentUpdatedAt     string            `json:"paymentUpdatedAt"`
 	Notes                string            `json:"notes"`
 	Items                []OrderItemDTO    `json:"items"`
 	DeliveryAddress      *OrderAddressDTO  `json:"deliveryAddress"`
@@ -436,6 +439,9 @@ func OrderFromDomain(o domain.Order) OrderDTO {
 		ShippingAreaName:     o.ShippingAreaName,
 		ShippingAreaNameAr:   o.ShippingAreaNameAr,
 		Status:               string(o.Status),
+		PaymentMethod:        o.PaymentMethod,
+		PaymentStatus:        o.PaymentStatus,
+		PaymentUpdatedAt:     formatTime(o.PaymentUpdatedAt),
 		Notes:                o.Notes,
 		Items:                items,
 		DeliveryAddress:      OrderAddressFromDomain(o.DeliveryAddress),
@@ -466,6 +472,8 @@ type OrderLineInput struct {
 type PlaceOrderInput struct {
 	CustomerID           string             `json:"customerId"`
 	Notes                string             `json:"notes"`
+	PaymentMethod        string             `json:"paymentMethod"`
+	PaymentStatus        string             `json:"paymentStatus"`
 	Lines                []OrderLineInput   `json:"lines"`
 	DeliveryAddress      *OrderAddressInput `json:"deliveryAddress"`
 	DeliveryFeeCents     int64              `json:"deliveryFeeCents"`
@@ -735,7 +743,9 @@ func LowStockItemsFromDomain(items []domain.LowStockItem) []LowStockItemDTO {
 }
 
 type OverviewDTO struct {
-	TotalRevenueCents int64 `json:"totalRevenueCents"`
+	GrossSalesCents   int64 `json:"grossSalesCents"`
+	UnsettledCODCents int64 `json:"unsettledCodCents"`
+	CarrierCostCents  int64 `json:"carrierCostCents"`
 	TotalOrders       int   `json:"totalOrders"`
 	PendingOrders     int   `json:"pendingOrders"`
 	ProcessingOrders  int   `json:"processingOrders"`
@@ -752,7 +762,9 @@ type OverviewDTO struct {
 
 func OverviewFromDomain(o domain.Overview) OverviewDTO {
 	return OverviewDTO{
-		TotalRevenueCents: o.TotalRevenueCents,
+		GrossSalesCents:   o.GrossSalesCents,
+		UnsettledCODCents: o.UnsettledCODCents,
+		CarrierCostCents:  o.CarrierCostCents,
 		TotalOrders:       o.TotalOrders,
 		PendingOrders:     o.PendingOrders,
 		ProcessingOrders:  o.ProcessingOrders,
@@ -769,9 +781,9 @@ func OverviewFromDomain(o domain.Overview) OverviewDTO {
 }
 
 type RevenuePointDTO struct {
-	Date         string `json:"date"`
-	RevenueCents int64  `json:"revenueCents"`
-	OrderCount   int    `json:"orderCount"`
+	Date            string `json:"date"`
+	GrossSalesCents int64  `json:"grossSalesCents"`
+	OrderCount      int    `json:"orderCount"`
 }
 
 type SettingsDTO struct {

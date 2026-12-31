@@ -22,7 +22,7 @@ import (
 )
 
 // appVersion is overridden at release time via -ldflags "-X main.appVersion=...".
-var appVersion = "0.1.0"
+var appVersion = "0.2.0"
 
 // App is the Wails-bound facade. Every exported method is callable from the
 // frontend via window.go.main.App.<Method>.
@@ -341,6 +341,8 @@ func (a *App) PlaceOrder(input dto.PlaceOrderInput) (dto.OrderDTO, error) {
 	order, err := a.erp.PlaceOrder(ctx, domain.PlaceOrderCommand{
 		CustomerID:           input.CustomerID,
 		Notes:                input.Notes,
+		PaymentMethod:        input.PaymentMethod,
+		PaymentStatus:        input.PaymentStatus,
 		Lines:                lines,
 		DeliveryAddress:      dto.OrderAddressRequestFromInput(input.DeliveryAddress),
 		DeliveryFeeCents:     input.DeliveryFeeCents,
@@ -626,9 +628,9 @@ func (a *App) GetRevenueSeries(days int) ([]dto.RevenuePointDTO, error) {
 	out := make([]dto.RevenuePointDTO, 0, len(series))
 	for _, p := range series {
 		out = append(out, dto.RevenuePointDTO{
-			Date:         p.Date,
-			RevenueCents: p.RevenueCents,
-			OrderCount:   p.OrderCount,
+			Date:            p.Date,
+			GrossSalesCents: p.GrossSalesCents,
+			OrderCount:      p.OrderCount,
 		})
 	}
 	return out, nil
@@ -1059,26 +1061,106 @@ func (a *App) ShipOrder(orderID string, input dto.ShipOrderInput) (dto.OrderDTO,
 		return dto.OrderDTO{}, domain.Encode(fmt.Errorf("%w: shipping requires a delivery address", domain.ErrInvalidShipping))
 	}
 	shipment := &domain.OrderShipment{
-		OrderID:      order.ID,
-		ProviderCode: dest.ProviderCode,
-		ProviderName: dest.ProviderName,
-		RegionID:     dest.RegionID,
-		RegionName:   dest.RegionName,
-		RegionNameAr: dest.RegionNameAr,
-		ZoneID:       dest.ZoneID,
-		ZoneName:     dest.ZoneName,
-		ZoneNameAr:   dest.ZoneNameAr,
-		AreaID:       dest.AreaID,
-		AreaName:     dest.AreaName,
-		AreaNameAr:   dest.AreaNameAr,
-		CostCents:    dest.PriceCents,
-		Address:      *address,
+		OrderID:         order.ID,
+		ProviderCode:    dest.ProviderCode,
+		ProviderName:    dest.ProviderName,
+		RegionID:        dest.RegionID,
+		RegionName:      dest.RegionName,
+		RegionNameAr:    dest.RegionNameAr,
+		ZoneID:          dest.ZoneID,
+		ZoneName:        dest.ZoneName,
+		ZoneNameAr:      dest.ZoneNameAr,
+		AreaID:          dest.AreaID,
+		AreaName:        dest.AreaName,
+		AreaNameAr:      dest.AreaNameAr,
+		CostCents:       dest.PriceCents,
+		ActualCostCents: input.ActualCostCents,
+		TrackingNumber:  input.TrackingNumber,
+		Address:         *address,
 	}
 	updated, err := a.erp.ShipOrder(ctx, shipment)
 	if err != nil {
 		return dto.OrderDTO{}, domain.Encode(err)
 	}
 	return dto.OrderFromDomain(*updated), nil
+}
+
+// UpdateShipmentDetails stores the tracking/AWB reference and optional final
+// carrier cost on a resolved shipment without changing customer totals.
+func (a *App) UpdateShipmentDetails(orderID string, input dto.ShipmentDetailsInput) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	order, err := a.erp.UpdateShipmentDetails(ctx, orderID, input.TrackingNumber, input.ActualCostCents)
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+// RecordShipmentEvent appends a manual carrier progress event to an order's
+// append-only shipment timeline.
+func (a *App) RecordShipmentEvent(orderID string, input dto.ShipmentEventInput) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	order, err := a.erp.RecordShipmentEvent(ctx, orderID, input.Status, input.Note)
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+// UpdateOrderPayment sets the payment method and collection state on an order.
+func (a *App) UpdateOrderPayment(orderID string, input dto.OrderPaymentInput) (dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	order, err := a.erp.UpdateOrderPayment(ctx, orderID, input.PaymentMethod, input.PaymentStatus)
+	if err != nil {
+		return dto.OrderDTO{}, domain.Encode(err)
+	}
+	return dto.OrderFromDomain(*order), nil
+}
+
+// ListAwaitingSettlement returns delivered/completed COD orders awaiting
+// carrier settlement.
+func (a *App) ListAwaitingSettlement() ([]dto.OrderDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	orders, err := a.erp.ListAwaitingSettlement(ctx)
+	if err != nil {
+		return nil, domain.Encode(err)
+	}
+	return dto.OrdersFromDomain(orders), nil
+}
+
+// SettleCODOrders marks selected COD orders settled and reports per-order skips.
+func (a *App) SettleCODOrders(ids []string) (dto.UpdateOrdersStatusResultDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.UpdateOrdersStatusResultDTO{}, domain.Encode(err)
+	}
+	updated, skipped, err := a.erp.SettleCODOrders(ctx, ids)
+	if err != nil {
+		return dto.UpdateOrdersStatusResultDTO{}, domain.Encode(err)
+	}
+	result := dto.UpdateOrdersStatusResultDTO{
+		Updated: dto.OrdersFromDomain(updated),
+		Skipped: make([]dto.SkippedOrderStatusDTO, 0, len(skipped)),
+	}
+	for _, item := range skipped {
+		result.Skipped = append(result.Skipped, dto.SkippedOrderStatusDTO{
+			OrderID: item.OrderID,
+			Reason:  item.Reason,
+		})
+	}
+	return result, nil
 }
 
 // ─── Country address data ───────────────────────────────────────────────────

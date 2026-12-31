@@ -229,7 +229,8 @@ func TestAppBindingEndToEndFlow(t *testing.T) {
 	}
 
 	overview, err := app.GetOverview()
-	if err != nil || overview.TotalOrders != 1 || overview.TotalRevenueCents != 0 ||
+	if err != nil || overview.TotalOrders != 1 || overview.GrossSalesCents != 0 ||
+		overview.UnsettledCODCents != 0 || overview.CarrierCostCents != 0 ||
 		overview.PendingOrders != 1 ||
 		overview.TotalCustomers != 1 || overview.TotalProducts != 1 {
 		t.Fatalf("GetOverview pending: %+v, %v", overview, err)
@@ -245,7 +246,7 @@ func TestAppBindingEndToEndFlow(t *testing.T) {
 		t.Fatalf("UpdateOrderStatus: %+v, %v", completed, err)
 	}
 	overview, err = app.GetOverview()
-	if err != nil || overview.TotalRevenueCents != 11500 || overview.CompletedOrders != 1 {
+	if err != nil || overview.GrossSalesCents != 11500 || overview.CompletedOrders != 1 {
 		t.Fatalf("GetOverview completed: %+v, %v", overview, err)
 	}
 

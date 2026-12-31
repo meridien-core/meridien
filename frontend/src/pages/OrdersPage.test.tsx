@@ -50,6 +50,9 @@ function makeOrder(id: string, status: OrderStatus, name = 'Dana'): Order {
     totalCents: 11500,
     deliveryFeeCents: 1500,
     status,
+    paymentMethod: '',
+    paymentStatus: '',
+    paymentUpdatedAt: '',
     notes: '',
     items: [],
     deliveryAddress: {

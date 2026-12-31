@@ -36,11 +36,11 @@ import {
   AddressLocationFields,
   useCountryData,
 } from '../components/address/AddressLocationFields'
+import { AutoBidi, Ltr, Money, RichText } from '../components/Bidi'
 import { OrderDetailDialog } from '../components/orders/OrderDetailDialog'
 import { EmptyState, ErrorState, Field, LoadingState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { Card } from '../components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -111,16 +111,13 @@ function AddressEditorCard({
   return (
     <div
       className={cn(
-        'space-y-3 rounded-[14px] border bg-card/70 p-3.5 sm:p-4',
-        address.isDefault ? 'border-primary/35' : 'border-border',
+        'space-y-3 rounded-[10px] border border-border bg-card/70 p-3.5 sm:p-4',
+        address.isDefault && 'bg-muted/30',
       )}
     >
       <div className="flex items-center gap-2">
         <div
-          className={cn(
-            'flex h-8 w-8 shrink-0 items-center justify-center rounded-[10px]',
-            address.isDefault ? 'bg-primary/12 text-primary' : 'bg-muted text-muted-foreground',
-          )}
+          className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground"
         >
           <Icon className="h-4 w-4" />
         </div>
@@ -131,6 +128,7 @@ function AddressEditorCard({
           maxLength={100}
           aria-label={t('Address label')}
           className="h-9"
+          dir="auto"
         />
         <Button
           type="button"
@@ -141,7 +139,7 @@ function AddressEditorCard({
           title={address.isDefault ? t('Default address') : t('Make default address')}
           aria-label={address.isDefault ? t('Default address') : t('Make default address')}
           aria-pressed={address.isDefault}
-          className={cn(address.isDefault && 'text-primary')}
+          className={cn(address.isDefault && 'text-foreground')}
         >
           <Star className={cn('h-3.5 w-3.5', address.isDefault && 'fill-current')} />
           <span className="hidden sm:inline">{address.isDefault ? t('Default') : t('Set default')}</span>
@@ -160,9 +158,7 @@ function AddressEditorCard({
       </div>
 
       <div>
-        <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-          {t('Location')}
-        </p>
+        <p className="mono-label mb-2">{t('Location')}</p>
         <AddressLocationFields
           value={address.location}
           onChange={(location) => onChange({ location })}
@@ -179,6 +175,7 @@ function AddressEditorCard({
           onChange={(e) => onChange({ line1: e.target.value })}
           placeholder={t('Street, building, apartment…')}
           maxLength={255}
+          dir="auto"
         />
       </Field>
       <Field
@@ -192,6 +189,7 @@ function AddressEditorCard({
           onChange={(e) => onChange({ line2: e.target.value })}
           placeholder={t('e.g. Next to the central pharmacy')}
           maxLength={255}
+          dir="auto"
         />
       </Field>
 
@@ -306,7 +304,13 @@ function CustomerFormDialog({
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       toast({
         title: customer ? t('Customer updated') : t('Customer added'),
-        description: t('{name} has been saved.', { name: saved.name }),
+        description: (
+          <RichText
+            template={t('{name} has been saved.')}
+            params={{ name: saved.name }}
+            auto={['name']}
+          />
+        ),
         variant: 'success',
       })
       onOpenChange(false)
@@ -356,15 +360,15 @@ function CustomerFormDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-5">
           {errorMessage && (
-            <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <div className="rounded-[10px] border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {errorMessage}
             </div>
           )}
 
           <section className="space-y-4">
             <div>
-              <p className="kicker mb-2">{t('Identity')}</p>
-              <div className="inline-flex rounded-full border border-border bg-muted/50 p-1">
+              <p className="mono-label mb-2">{t('Identity')}</p>
+              <div className="inline-flex rounded-[8px] border border-border bg-muted p-1">
                 {(
                   [
                     { value: 'individual', label: t('Individual'), icon: User },
@@ -380,9 +384,9 @@ function CustomerFormDialog({
                       onClick={() => setType(option.value)}
                       aria-pressed={active}
                       className={cn(
-                        'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                        'inline-flex items-center gap-1.5 rounded-[6px] px-3.5 py-1.5 text-xs font-semibold transition-colors',
                         active
-                          ? 'bg-card text-foreground shadow-sm'
+                          ? 'bg-card text-foreground'
                           : 'text-muted-foreground hover:text-foreground',
                       )}
                     >
@@ -404,12 +408,13 @@ function CustomerFormDialog({
                 placeholder={type === 'business' ? t('e.g. Meridien Goods Co.') : t('e.g. Ada Lovelace')}
                 maxLength={255}
                 autoFocus
+                dir="auto"
               />
             </Field>
           </section>
 
           <section className="space-y-3">
-            <p className="kicker">{t('Contact')}</p>
+            <p className="mono-label">{t('Contact')}</p>
             <div className="grid gap-4 sm:grid-cols-2">
               <Field label={t('Phone')} htmlFor="customer-phone" hint={t('Optional.')}>
                 <Input
@@ -418,6 +423,7 @@ function CustomerFormDialog({
                   onChange={(e) => setPhone(e.target.value)}
                   placeholder="+1 555 0100"
                   maxLength={50}
+                  dir="ltr"
                 />
               </Field>
               <Field label={t('Second phone')} htmlFor="customer-phone2" hint={t('Optional.')}>
@@ -427,6 +433,7 @@ function CustomerFormDialog({
                   onChange={(e) => setPhone2(e.target.value)}
                   placeholder="+1 555 0101"
                   maxLength={50}
+                  dir="ltr"
                 />
               </Field>
               <Field label={t('Email')} htmlFor="customer-email" hint={t('Optional.')} className="sm:col-span-2">
@@ -437,6 +444,7 @@ function CustomerFormDialog({
                   onChange={(e) => setEmail(e.target.value)}
                   placeholder="ada@example.com"
                   maxLength={255}
+                  dir="ltr"
                 />
               </Field>
             </div>
@@ -445,7 +453,7 @@ function CustomerFormDialog({
           <section className="space-y-3">
             <div className="flex flex-wrap items-end justify-between gap-2">
               <div>
-                <p className="kicker">{t('Addresses')}</p>
+                <p className="mono-label">{t('Addresses')}</p>
                 <p className="mt-1 text-xs text-muted-foreground">
                   {t('Optional — a customer can have zero or many addresses.')}
                 </p>
@@ -460,7 +468,7 @@ function CustomerFormDialog({
               <button
                 type="button"
                 onClick={addAddress}
-                className="flex w-full items-center justify-center gap-2 rounded-[14px] border border-dashed border-border bg-muted/20 px-4 py-5 text-sm font-medium text-muted-foreground transition hover:border-primary/40 hover:bg-primary/5 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
+                className="flex w-full items-center justify-center gap-2 rounded-[10px] border border-dashed border-border bg-muted/20 px-4 py-5 text-sm font-medium text-muted-foreground transition hover:border-foreground hover:bg-muted/60 hover:text-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40"
               >
                 <Plus className="h-4 w-4" />
                 {t('Add an address')}
@@ -491,7 +499,7 @@ function CustomerFormDialog({
           </section>
 
           <section className="space-y-3">
-            <p className="kicker">{t('Notes')}</p>
+            <p className="mono-label">{t('Notes')}</p>
             <Field label={t('Notes')} htmlFor="customer-notes" hint={t('Optional preferences or delivery details.')}>
               <Textarea
                 id="customer-notes"
@@ -499,6 +507,7 @@ function CustomerFormDialog({
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder={t('e.g. Prefers pickup after 5pm')}
                 rows={3}
+                dir="auto"
               />
             </Field>
           </section>
@@ -539,12 +548,12 @@ function AddressDisplay({
   return (
     <div
       className={cn(
-        'rounded-[14px] border bg-card/70 p-3.5',
-        address.isDefault ? 'border-primary/35' : 'border-border',
+        'rounded-[10px] border border-border bg-card/70 p-3.5',
+        address.isDefault && 'bg-muted/30',
       )}
     >
       <div className="mb-2 flex flex-wrap items-center gap-2">
-        {address.label && <Badge>{address.label}</Badge>}
+        {address.label && <Badge variant="secondary"><AutoBidi>{address.label}</AutoBidi></Badge>}
         {address.isDefault && (
           <Badge variant="secondary">
             <Star className="h-3 w-3 fill-current" />
@@ -552,8 +561,8 @@ function AddressDisplay({
           </Badge>
         )}
       </div>
-      <p className="text-sm font-medium leading-relaxed">{address.line1}</p>
-      {address.line2 && <p className="mt-0.5 text-sm text-muted-foreground">{address.line2}</p>}
+      <p dir="auto" className="text-sm font-medium leading-relaxed">{address.line1}</p>
+      {address.line2 && <p dir="auto" className="mt-0.5 text-sm text-muted-foreground">{address.line2}</p>}
       {locationText && (
         <p className="mt-1 text-xs font-medium text-muted-foreground">{locationText}</p>
       )}
@@ -562,7 +571,7 @@ function AddressDisplay({
           {attributeRows.map(({ def, value }) => (
             <div key={def.id} className="min-w-0">
               <dt className="text-muted-foreground">{def.name}</dt>
-              <dd className="break-words font-medium text-foreground">{value}</dd>
+              <dd dir="auto" className="break-words font-medium text-foreground">{value}</dd>
             </div>
           ))}
         </dl>
@@ -603,8 +612,8 @@ function CustomerDetailDialog({
         <DialogContent className="max-w-3xl">
           <DialogHeader>
             <div className="flex flex-wrap items-center gap-2">
-              <DialogTitle>{customer.name}</DialogTitle>
-              <Badge variant={customer.type === 'business' ? 'default' : 'secondary'}>
+              <DialogTitle><AutoBidi>{customer.name}</AutoBidi></DialogTitle>
+              <Badge variant="secondary">
                 {customer.type === 'business' ? (
                   <Building2 className="h-3 w-3" />
                 ) : (
@@ -622,30 +631,30 @@ function CustomerDetailDialog({
 
           <div className="grid gap-4">
             {(customer.phone || customer.phone2 || customer.email) && (
-              <div className="grid gap-2 rounded-[14px] border border-border p-3.5 text-sm sm:grid-cols-2">
+              <div className="grid gap-2 rounded-[10px] border border-border p-3.5 text-sm sm:grid-cols-2">
                 {customer.phone && (
                   <p className="flex items-center gap-2">
                     <Phone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <span>{customer.phone}</span>
+                    <Ltr className="tabular-nums">{customer.phone}</Ltr>
                   </p>
                 )}
                 {customer.phone2 && (
                   <p className="flex items-center gap-2">
                     <Phone className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <span>{customer.phone2}</span>
+                    <Ltr className="tabular-nums">{customer.phone2}</Ltr>
                   </p>
                 )}
                 {customer.email && (
                   <p className="flex items-center gap-2 break-all sm:col-span-2">
                     <Mail className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                    <span>{customer.email}</span>
+                    <Ltr>{customer.email}</Ltr>
                   </p>
                 )}
               </div>
             )}
 
             <div>
-              <p className="kicker mb-2">{t('Addresses')}</p>
+              <p className="mono-label mb-2">{t('Addresses')}</p>
               {customer.addresses.length === 0 ? (
                 <p className="text-sm text-muted-foreground">{t('No addresses on file.')}</p>
               ) : (
@@ -659,15 +668,15 @@ function CustomerDetailDialog({
 
             {customer.notes && (
               <div>
-                <p className="kicker mb-2">{t('Notes')}</p>
-                <p className="whitespace-pre-wrap rounded-[14px] border border-border p-3.5 text-sm leading-relaxed text-muted-foreground">
+                <p className="mono-label mb-2">{t('Notes')}</p>
+                <p dir="auto" className="whitespace-pre-wrap rounded-[10px] border border-border p-3.5 text-sm leading-relaxed text-muted-foreground">
                   {customer.notes}
                 </p>
               </div>
             )}
 
             <div>
-              <p className="kicker mb-2">{t('Order history')}</p>
+              <p className="mono-label mb-2">{t('Order history')}</p>
               {ordersQuery.isLoading ? (
                 <LoadingState label={t('Loading orders…')} />
               ) : ordersQuery.isError ? (
@@ -676,12 +685,12 @@ function CustomerDetailDialog({
                   onRetry={() => void ordersQuery.refetch()}
                 />
               ) : orders.length === 0 ? (
-                <div className="rounded-[14px] border border-dashed border-border py-7 text-center text-sm text-muted-foreground">
+                <div className="rounded-[10px] border border-dashed border-border py-7 text-center text-sm text-muted-foreground">
                   <ShoppingBag className="mx-auto mb-2 h-5 w-5" />
                   {t('This customer has no linked orders yet. Walk-in orders can be assigned to a customer from the Orders page.')}
                 </div>
               ) : (
-                <div className="overflow-hidden rounded-[14px] border border-border">
+                <div className="overflow-hidden rounded-[10px] border border-border">
                   <Table>
                     <TableHeader>
                       <TableRow className="hover:bg-transparent">
@@ -695,17 +704,17 @@ function CustomerDetailDialog({
                     <TableBody>
                       {orders.map((order) => (
                         <TableRow key={order.id} className="hover:bg-transparent">
-                          <TableCell className="font-mono text-xs font-semibold">
-                            #{shortId(order.id)}
+                          <TableCell>
+                            <Ltr className="font-mono text-xs font-semibold">{`#${shortId(order.id)}`}</Ltr>
                           </TableCell>
-                          <TableCell className="text-sm text-muted-foreground">
+                          <TableCell className="whitespace-nowrap text-sm text-muted-foreground tabular-nums">
                             {formatDateTime(order.createdAt)}
                           </TableCell>
                           <TableCell>
                             <StatusBadge status={order.status} />
                           </TableCell>
-                          <TableCell className="text-end text-sm font-medium">
-                            {formatMoney(order.totalCents, currency)}
+                          <TableCell className="text-end text-sm font-medium tabular-nums">
+                            <Money cents={order.totalCents} currency={currency} />
                           </TableCell>
                           <TableCell className="text-end">
                             <Button
@@ -763,7 +772,6 @@ export default function CustomersPage() {
     <div>
       <PageHeader
         title={t('Customers')}
-        description={t('Track the people and businesses you sell to, with multiple addresses and custom fields. Customers are optional at checkout.')}
         actions={
           <Button
             onClick={() => {
@@ -777,28 +785,29 @@ export default function CustomersPage() {
         }
       />
 
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="relative w-full sm:w-80">
-            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-            <Input
-              value={search}
-              onChange={(e) => setSearch(e.target.value)}
-              placeholder={t('Search name, phone, address or landmark…')}
-              className="ps-9"
-            />
-          </div>
-          <Button
-            variant="outline"
-            size="icon"
-            title={t('Refresh customers')}
-            aria-label={t('Refresh customers')}
-            onClick={() => void customersQuery.refetch()}
-          >
-            <RefreshCw className={cn('h-4 w-4', customersQuery.isFetching && 'animate-spin')} />
-          </Button>
+      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="relative w-full sm:w-80">
+          <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+          <Input
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            placeholder={t('Search name, phone, address or landmark…')}
+            className="ps-9"
+            dir="auto"
+          />
         </div>
+        <Button
+          variant="outline"
+          size="icon"
+          title={t('Refresh customers')}
+          aria-label={t('Refresh customers')}
+          onClick={() => void customersQuery.refetch()}
+        >
+          <RefreshCw className={cn('h-4 w-4', customersQuery.isFetching && 'animate-spin')} />
+        </Button>
+      </div>
 
+      <div className="overflow-hidden rounded-[10px] border border-border bg-card">
         {customersQuery.isLoading ? (
           <div className="space-y-3 p-5">
             {Array.from({ length: 5 }).map((_, i) => (
@@ -851,19 +860,24 @@ export default function CustomersPage() {
                   <TableRow key={customer.id}>
                     <TableCell>
                       <div className="flex items-center gap-3">
-                        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-primary/10 text-xs font-semibold text-primary">
+                        <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-muted text-xs font-semibold text-foreground">
                           {initials(customer.name)}
                         </div>
                         <div className="min-w-0">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <p className="truncate text-sm font-medium">{customer.name}</p>
-                            <Badge variant={customer.type === 'business' ? 'default' : 'outline'}>
+                            <AutoBidi className="truncate text-sm font-medium">{customer.name}</AutoBidi>
+                            <Badge variant="secondary">
                               {customer.type === 'business' ? t('Business') : t('Individual')}
                             </Badge>
                           </div>
-                          <p className="text-[11px] text-muted-foreground">
+                          <p className="text-[11px] leading-tight text-muted-foreground">
                             {t('Added {date}', { date: formatDate(customer.createdAt) })}
-                            {customer.notes ? ` · ${customer.notes}` : ''}
+                            {customer.notes && (
+                              <>
+                                {' · '}
+                                <AutoBidi>{customer.notes}</AutoBidi>
+                              </>
+                            )}
                           </p>
                         </div>
                       </div>
@@ -873,19 +887,19 @@ export default function CustomersPage() {
                         {customer.email && (
                           <p className="flex items-center gap-1.5">
                             <Mail className="h-3 w-3 shrink-0" />
-                            <span className="truncate">{customer.email}</span>
+                            <Ltr className="truncate">{customer.email}</Ltr>
                           </p>
                         )}
                         {customer.phone && (
                           <p className="flex items-center gap-1.5">
                             <Phone className="h-3 w-3 shrink-0" />
-                            <span>{customer.phone}</span>
+                            <Ltr className="tabular-nums">{customer.phone}</Ltr>
                           </p>
                         )}
                         {customer.phone2 && (
                           <p className="flex items-center gap-1.5">
                             <Phone className="h-3 w-3 shrink-0" />
-                            <span>{customer.phone2}</span>
+                            <Ltr className="tabular-nums">{customer.phone2}</Ltr>
                           </p>
                         )}
                         {!customer.email && !customer.phone && !customer.phone2 && <span>—</span>}
@@ -896,13 +910,22 @@ export default function CustomersPage() {
                         <div className="max-w-[240px] text-xs">
                           <p className="flex items-center gap-1.5 text-foreground">
                             <MapPin className="h-3 w-3 shrink-0 text-muted-foreground" />
-                            <span className="truncate font-medium">{address.line1}</span>
+                            <span className="truncate font-medium">
+                              <AutoBidi>{address.line1}</AutoBidi>
+                            </span>
                           </p>
                           <p className="mt-0.5 truncate text-muted-foreground">
-                            {[address.label, address.line2].filter(Boolean).join(' · ') ||
-                              (customer.addresses.length > 1
-                                ? t('{count} addresses', { count: customer.addresses.length })
-                                : '')}
+                            {address.label || address.line2 ? (
+                              <>
+                                {address.label && <AutoBidi>{address.label}</AutoBidi>}
+                                {address.label && address.line2 && ' · '}
+                                {address.line2 && <AutoBidi>{address.line2}</AutoBidi>}
+                              </>
+                            ) : customer.addresses.length > 1 ? (
+                              t('{count} addresses', { count: customer.addresses.length })
+                            ) : (
+                              ''
+                            )}
                           </p>
                         </div>
                       ) : (
@@ -920,7 +943,7 @@ export default function CustomersPage() {
                           : t('View {count} orders for {name}', { count: customer.orderCount, name: customer.name })}
                       >
                         <ShoppingBag className="h-3.5 w-3.5" />
-                        {customer.orderCount}
+                        <span className="tabular-nums">{customer.orderCount}</span>
                       </Button>
                     </TableCell>
                     <TableCell>
@@ -954,7 +977,7 @@ export default function CustomersPage() {
             </TableBody>
           </Table>
         )}
-      </Card>
+      </div>
 
       {formOpen && (
         <CustomerFormDialog

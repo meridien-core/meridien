@@ -31,6 +31,8 @@ vi.mock('../lib/api', () => ({
     shipOrder: vi.fn(),
     updateOrdersStatus: vi.fn(),
     exportShippingOrders: vi.fn(),
+    listAwaitingSettlement: vi.fn(),
+    settleCODOrders: vi.fn(),
   },
 }))
 
@@ -110,6 +112,9 @@ const shipment: OrderShipment = {
   areaName: '',
   areaNameAr: '',
   costCents: 4000,
+  actualCostCents: null,
+  trackingNumber: '',
+  events: [],
   address: deliveryAddress,
   resolvedAt: '2026-01-02T00:00:00Z',
   createdAt: '',
@@ -125,6 +130,9 @@ function makeOrder(overrides: Partial<Order> = {}): Order {
     totalCents: 11500,
     deliveryFeeCents: 1500,
     status: 'processing',
+    paymentMethod: 'cod',
+    paymentStatus: 'unpaid',
+    paymentUpdatedAt: '',
     notes: '',
     items: [],
     deliveryAddress,
@@ -214,6 +222,8 @@ beforeEach(() => {
     skipped: [],
   }))
   vi.mocked(mockedApi.exportShippingOrders).mockResolvedValue('/tmp/ready-to-ship.csv')
+  vi.mocked(mockedApi.listAwaitingSettlement).mockResolvedValue([])
+  vi.mocked(mockedApi.settleCODOrders).mockResolvedValue({ updated: [], skipped: [] })
 })
 
 describe('ShippingPage', () => {
@@ -242,7 +252,7 @@ describe('ShippingPage', () => {
 
     await user.click(screen.getByRole('button', { name: 'Shipped · 1' }))
     expect(await screen.findByText('Omar')).toBeInTheDocument()
-    expect(screen.getByText(/Carrier cost \(internal\):.*40\.00/)).toBeInTheDocument()
+    expect(screen.getByText('Carrier cost (internal):').closest('p')).toHaveTextContent(/40\.00/)
 
     await user.click(screen.getByRole('button', { name: 'All · 3' }))
     expect(await screen.findByText('Dana')).toBeInTheDocument()
@@ -371,4 +381,84 @@ describe('ShippingPage', () => {
     ).toBeInTheDocument()
   })
 
+  it('searches shipping orders by tracking number and shows tracking and actual cost', async () => {
+    const user = userEvent.setup()
+    const tracked = makeOrder({
+      id: 'order-tracked',
+      customerName: 'Salma',
+      status: 'shipped',
+      shipment: {
+        ...shipment,
+        orderId: 'order-tracked',
+        trackingNumber: 'AWB-555',
+        actualCostCents: 4500,
+      },
+    })
+    mockedApi.listOrders.mockImplementation(async (query, status) => {
+      if (status === 'shipped' && query === 'AWB-555') {
+        return { orders: [tracked], total: 1 }
+      }
+      if (status === 'processing') {
+        return { orders: [], total: 0 }
+      }
+      if (status === 'shipped') {
+        return { orders: [], total: 0 }
+      }
+      return { orders: [], total: 0 }
+    })
+
+    renderWithProviders(<ShippingPage />)
+    await screen.findByRole('heading', { name: 'Shipping' })
+    await user.type(screen.getByLabelText('Search shipping queue'), 'AWB-555')
+
+    await waitFor(() => {
+      expect(mockedApi.listOrders).toHaveBeenCalledWith('AWB-555', 'shipped', 200, 0)
+    })
+    await user.click(screen.getByRole('button', { name: 'Shipped · 1' }))
+    expect(await screen.findByText('Salma')).toBeInTheDocument()
+    expect(screen.getByText('Tracking / AWB:').closest('p')).toHaveTextContent(/AWB-555/)
+    expect(screen.getByText('Actual carrier cost:').closest('p')).toHaveTextContent(/45\.00/)
+  })
+
+  it('bulk settles selected COD orders from the awaiting-settlement queue', async () => {
+    const user = userEvent.setup()
+    const awaiting = makeOrder({
+      id: 'cod1-order',
+      customerName: 'Hassan',
+      status: 'delivered',
+      paymentMethod: 'cod',
+      paymentStatus: 'cod_collected',
+      totalCents: 8000,
+    })
+    const secondAwaiting = makeOrder({
+      id: 'cod2-order',
+      customerName: 'Mona',
+      status: 'completed',
+      paymentMethod: 'cod',
+      paymentStatus: 'cod_collected',
+      totalCents: 6000,
+    })
+    mockedApi.listAwaitingSettlement.mockResolvedValue([awaiting, secondAwaiting])
+    mockedApi.settleCODOrders.mockResolvedValue({
+      updated: [
+        { ...awaiting, paymentStatus: 'settled' },
+        { ...secondAwaiting, paymentStatus: 'settled' },
+      ],
+      skipped: [],
+    })
+
+    renderWithProviders(<ShippingPage />)
+    expect(await screen.findByText('COD awaiting settlement')).toBeInTheDocument()
+    expect(await screen.findByText('Hassan')).toBeInTheDocument()
+    expect(screen.getByText('Mona')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('checkbox', { name: 'Select COD order COD1-ORD' }))
+    const settleButtons = screen.getAllByRole('button', { name: 'Mark settled' })
+    expect(settleButtons[0]).toBeEnabled()
+    await user.click(settleButtons[0])
+
+    await waitFor(() => {
+      expect(mockedApi.settleCODOrders).toHaveBeenCalledWith(['cod1-order'])
+    })
+  })
 })

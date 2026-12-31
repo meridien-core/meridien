@@ -87,7 +87,7 @@ describe('localization', () => {
 
   it('has Arabic translations for every navigation and settings entry', () => {
     const keys = [
-      ...NAV_ITEMS.flatMap((item) => [item.label, item.description]),
+      ...NAV_ITEMS.flatMap((item) => [item.label]),
       ...SETTINGS_CATEGORIES.flatMap((category) => [category.label, category.description]),
     ]
     for (const key of keys) {
@@ -134,7 +134,7 @@ describe('localization', () => {
 
     setLanguage('ar')
     const arText = formatUnknownError(new Error(wire))
-    expect(arText).toContain('المخزون غير كافٍ')
+    expect(arText).toContain('المخزون غير كافي')
     expect(arText).toContain('SKU-1')
     expect(arText).not.toContain('requested')
     expect(arText).not.toMatch(/[٠-٩]/)

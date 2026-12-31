@@ -17,9 +17,16 @@ import { useEffect, useMemo, useState, type FormEvent } from 'react'
 import { api } from '../lib/api'
 import { invalidateOrderData } from '../lib/invalidate'
 import { formatUnknownError, t, useLanguage } from '../lib/i18n'
-import type { Customer, CustomerType, Product } from '../lib/types'
+import type { Customer, CustomerType, PaymentMethod, Product } from '../lib/types'
+import {
+  derivedPaymentStatus,
+  PAYMENT_METHODS,
+  paymentMethodLabel,
+  paymentStatusLabel,
+} from '../lib/payment'
 import { centsToInput, cn, formatMoney, parseMoneyToCents, shortId } from '../lib/utils'
 import { formatLocation } from '../lib/address'
+import { AutoBidi, Ltr, Money, RichText } from '../components/Bidi'
 import { Field, LoadingState, ErrorState, PageHeader } from '../components/shared'
 import { DeliveryFeeControl } from '../components/orders/DeliveryFeeControl'
 import { activeVariants, choicesForOption, resolveVariant } from '../components/orders/orderLines'
@@ -95,12 +102,13 @@ function ProductSearchPicker({
           placeholder={t('Search products by name, description or SKU…')}
           className="ps-8"
           aria-label={t('Search products for line {count}', { count: lineNumber })}
+          dir="auto"
         />
         <ChevronDown className="pointer-events-none absolute end-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
       </div>
       {open && (
         <div
-          className="mt-1 max-h-64 overflow-y-auto rounded-[12px] border border-border bg-card p-1 shadow-[var(--shadow-soft)]"
+          className="mt-1 max-h-64 overflow-y-auto rounded-[10px] border border-border bg-card p-1 shadow-[var(--shadow)]"
           role="listbox"
           aria-label={t('Product results')}
           onMouseDown={(event) => event.preventDefault()}
@@ -132,23 +140,34 @@ function ProductSearchPicker({
                     setSearch('')
                   }}
                   className={cn(
-                    'flex w-full items-start justify-between gap-3 rounded-lg px-3 py-2 text-start text-sm transition-colors hover:bg-muted',
-                    isSelected && 'bg-primary/5',
+                    'flex w-full items-start justify-between gap-3 rounded-[6px] px-3 py-2 text-start text-sm transition-colors hover:bg-muted',
+                    isSelected && 'bg-muted/60',
                   )}
                 >
                   <span className="min-w-0">
                     <span className="flex items-center gap-1.5 font-medium">
-                      {isSelected && <Check className="h-3.5 w-3.5 text-primary" />}
-                      <span className="truncate">{product.name}</span>
+                      {isSelected && <Check className="h-3.5 w-3.5 text-foreground" />}
+                      <AutoBidi className="truncate">{product.name}</AutoBidi>
                     </span>
-                    <span className="mt-0.5 block truncate font-mono text-[10px] text-muted-foreground">
-                      {simple && simpleVariant
-                        ? `${simpleVariant.sku} · ${formatMoney(simpleVariant.priceCents, currency)} · ${t('{stock} in stock', { stock: simpleVariant.stockQty })}`
-                        : `${active.length === 1 ? t('{count} variant', { count: active.length }) : t('{count} variants', { count: active.length })} · ${t('{stock} in stock', { stock: totalStock })}`}
+                    <span className="mt-0.5 block truncate text-[10px] text-muted-foreground">
+                      {simple && simpleVariant ? (
+                        <>
+                          <Ltr className="font-mono">{simpleVariant.sku}</Ltr> ·{' '}
+                          <Money cents={simpleVariant.priceCents} currency={currency} /> ·{' '}
+                          {t('{stock} in stock', { stock: simpleVariant.stockQty })}
+                        </>
+                      ) : (
+                        <>
+                          {active.length === 1
+                            ? t('{count} variant', { count: active.length })
+                            : t('{count} variants', { count: active.length })}{' '}
+                          · {t('{stock} in stock', { stock: totalStock })}
+                        </>
+                      )}
                     </span>
                   </span>
                   {soldOut && (
-                    <span className="shrink-0 rounded-full bg-destructive/10 px-2 py-0.5 text-[10px] font-semibold text-destructive">
+                    <span className="badge inline-block shrink-0 whitespace-nowrap rounded-[6px] bg-destructive-soft px-2 py-0.5 text-[10px] font-semibold text-destructive">
                       {t('Out of stock')}
                     </span>
                   )}
@@ -164,7 +183,7 @@ function ProductSearchPicker({
 
 function StepLabel({ step }: { step: number }) {
   return (
-    <p className="mb-1 text-[11px] font-semibold uppercase tracking-wider text-primary">
+    <p className="mono-label mb-1">
       {t('Step {count}', { count: step })}
     </p>
   )
@@ -225,6 +244,7 @@ export default function NewOrderPage({
     defaultDeliveryFeeCents > 0 ? centsToInput(defaultDeliveryFeeCents) : '',
   )
   const [notes, setNotes] = useState('')
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>('cod')
   const [lines, setLines] = useState<LineDraft[]>(() => [newLine()])
   const [localError, setLocalError] = useState('')
 
@@ -330,7 +350,13 @@ export default function NewOrderPage({
       applyCustomer(saved.id, nextList)
       toast({
         title: t('Customer added'),
-        description: t('{name} is selected for this order.', { name: saved.name }),
+        description: (
+          <RichText
+            template={t('{name} is selected for this order.')}
+            params={{ name: saved.name }}
+            auto={['name']}
+          />
+        ),
         variant: 'success',
       })
     },
@@ -394,6 +420,8 @@ export default function NewOrderPage({
       const payload: import('../lib/types').PlaceOrderInput = {
         customerId: customerId === WALK_IN ? '' : customerId,
         notes: notes.trim(),
+        paymentMethod,
+        paymentStatus: derivedPaymentStatus(paymentMethod),
         lines: parsedLines.map((entry) => ({ sku: entry.variant!.sku, quantity: entry.qty })),
         deliveryAddress: selectionToInput(addressSelection),
         deliveryFeeCents,
@@ -407,17 +435,31 @@ export default function NewOrderPage({
       invalidateOrderData(queryClient)
       void queryClient.invalidateQueries({ queryKey: ['customers'] })
       toast({
-        title: t('Order #{id} placed', { id: shortId(order.id) }),
+        title: (
+          <RichText
+            template={t('Order #{id} placed')}
+            params={{ id: shortId(order.id) }}
+            ltr={['id']}
+          />
+        ),
         description:
-          order.itemCount === 1
-            ? t('{count} item · {total}', {
+          order.itemCount === 1 ? (
+            <RichText
+              template={t('{count} item · {total}')}
+              params={{
                 count: order.itemCount,
-                total: formatMoney(order.totalCents, currency),
-              })
-            : t('{count} items · {total}', {
+                total: <Money cents={order.totalCents} currency={currency} />,
+              }}
+            />
+          ) : (
+            <RichText
+              template={t('{count} items · {total}')}
+              params={{
                 count: order.itemCount,
-                total: formatMoney(order.totalCents, currency),
-              }),
+                total: <Money cents={order.totalCents} currency={currency} />,
+              }}
+            />
+          ),
         variant: 'success',
       })
       onPlaced(order.id)
@@ -478,10 +520,9 @@ export default function NewOrderPage({
     <form onSubmit={handleSubmit} className="space-y-5">
       <PageHeader
         title={t('New order')}
-        description={t('Build the whole order on one page — choose or add a customer, add a delivery address and search the catalog without leaving this screen.')}
         actions={
           <Button type="button" variant="outline" onClick={onBack}>
-            <ArrowLeft className="h-4 w-4 rtl:rotate-180" />
+            <ArrowLeft className="h-4 w-4" />
             {t('Back to orders')}
           </Button>
         }
@@ -490,7 +531,7 @@ export default function NewOrderPage({
       {errorMessage && (
         <div
           role="alert"
-          className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive"
+          className="rounded-[10px] border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive"
         >
           {errorMessage}
         </div>
@@ -540,10 +581,11 @@ export default function NewOrderPage({
                   placeholder={t('Search customers by name, phone, email or address…')}
                   className="ps-9"
                   aria-label={t('Search customers')}
+                  dir="auto"
                 />
                 {customerPickerOpen && (
                   <div
-                    className="mt-1 max-h-72 overflow-y-auto rounded-[12px] border border-border bg-card p-1 shadow-[var(--shadow-soft)]"
+                    className="mt-1 max-h-72 overflow-y-auto rounded-[10px] border border-border bg-card p-1 shadow-[var(--shadow)]"
                     role="listbox"
                     aria-label={t('Customer results')}
                     onMouseDown={(event) => event.preventDefault()}
@@ -554,11 +596,11 @@ export default function NewOrderPage({
                       aria-selected={customerId === WALK_IN}
                       onClick={() => applyCustomer(WALK_IN)}
                       className={cn(
-                        'flex w-full items-center gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-muted',
-                        customerId === WALK_IN && 'bg-primary/5',
+                        'flex w-full items-center gap-2 rounded-[6px] px-3 py-2 text-start text-sm hover:bg-muted',
+                        customerId === WALK_IN && 'bg-muted/60',
                       )}
                     >
-                      {customerId === WALK_IN && <Check className="h-3.5 w-3.5 text-primary" />}
+                      {customerId === WALK_IN && <Check className="h-3.5 w-3.5 text-foreground" />}
                       <span className="font-medium">{t('Walk-in customer')}</span>
                       <span className="text-xs text-muted-foreground">{t('Anonymous sale')}</span>
                     </button>
@@ -575,17 +617,20 @@ export default function NewOrderPage({
                           aria-selected={customerId === customer.id}
                           onClick={() => applyCustomer(customer.id)}
                           className={cn(
-                            'flex w-full items-start gap-2 rounded-lg px-3 py-2 text-start text-sm hover:bg-muted',
-                            customerId === customer.id && 'bg-primary/5',
+                            'flex w-full items-start gap-2 rounded-[6px] px-3 py-2 text-start text-sm hover:bg-muted',
+                            customerId === customer.id && 'bg-muted/60',
                           )}
                         >
                           {customerId === customer.id && (
-                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-primary" />
+                            <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-foreground" />
                           )}
                           <span className="min-w-0">
-                            <span className="block truncate font-medium">{customer.name}</span>
+                            <AutoBidi className="block truncate font-medium">{customer.name}</AutoBidi>
                             <span className="block truncate text-xs text-muted-foreground">
-                              {[customer.phone, customer.email].filter(Boolean).join(' · ') || t('No contact details')}
+                              {customer.phone && <Ltr className="tabular-nums">{customer.phone}</Ltr>}
+                              {customer.phone && customer.email && ' · '}
+                              {customer.email && <Ltr>{customer.email}</Ltr>}
+                              {!customer.phone && !customer.email && t('No contact details')}
                               {customer.addresses.length > 0
                                 ? ` · ${customer.addresses.length === 1 ? t('{count} address', { count: customer.addresses.length }) : t('{count} addresses', { count: customer.addresses.length })}`
                                 : ''}
@@ -599,12 +644,15 @@ export default function NewOrderPage({
               </div>
 
               {selectedCustomer ? (
-                <div className="flex flex-wrap items-center gap-2 rounded-[12px] border border-primary/25 bg-primary/5 px-3 py-2 text-xs">
-                  <User className="h-3.5 w-3.5 text-primary" />
-                  <span className="font-semibold text-foreground">{selectedCustomer.name}</span>
+                <div className="flex flex-wrap items-center gap-2 rounded-[10px] border border-border bg-muted/40 px-3 py-2 text-xs">
+                  <User className="h-3.5 w-3.5 text-muted-foreground" />
+                  <AutoBidi className="font-semibold text-foreground">{selectedCustomer.name}</AutoBidi>
                   {selectedCustomer.type === 'business' && <Building2 className="h-3.5 w-3.5 text-muted-foreground" />}
                   <span className="text-muted-foreground">
-                    {[selectedCustomer.phone, selectedCustomer.email].filter(Boolean).join(' · ') || t('No contact details')}
+                    {selectedCustomer.phone && <Ltr className="tabular-nums">{selectedCustomer.phone}</Ltr>}
+                    {selectedCustomer.phone && selectedCustomer.email && ' · '}
+                    {selectedCustomer.email && <Ltr>{selectedCustomer.email}</Ltr>}
+                    {!selectedCustomer.phone && !selectedCustomer.email && t('No contact details')}
                   </span>
                   <button
                     type="button"
@@ -615,16 +663,16 @@ export default function NewOrderPage({
                   </button>
                 </div>
               ) : (
-                <p className="rounded-[12px] border border-dashed border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+                <p className="rounded-[10px] border border-dashed border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
                   {t('Walk-in customer — optional. Search above to link this order to a customer.')}
                 </p>
               )}
 
               {newCustomerOpen && (
-                <div className="space-y-3 rounded-[14px] border border-border bg-muted/20 p-3.5">
+                <div className="space-y-3 rounded-[10px] border border-border bg-muted/20 p-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-semibold">{t('New customer')}</p>
-                    <div className="inline-flex rounded-full border border-border bg-card p-1">
+                    <div className="inline-flex rounded-[8px] border border-border bg-muted p-1">
                       {(
                         [
                           { value: 'individual', label: t('Individual'), icon: User },
@@ -640,8 +688,8 @@ export default function NewOrderPage({
                             onClick={() => setNewCustomerType(option.value)}
                             aria-pressed={active}
                             className={cn(
-                              'inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-semibold transition-colors',
-                              active ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:text-foreground',
+                              'inline-flex items-center gap-1.5 rounded-[6px] px-3 py-1 text-xs font-semibold transition-colors',
+                              active ? 'bg-card text-foreground' : 'text-muted-foreground hover:text-foreground',
                             )}
                           >
                             <Icon className="h-3 w-3" />
@@ -663,6 +711,7 @@ export default function NewOrderPage({
                         onChange={(event) => setNewCustomerName(event.target.value)}
                         placeholder={newCustomerType === 'business' ? t('e.g. Meridien Goods Co.') : t('e.g. Ada Lovelace')}
                         maxLength={255}
+                        dir="auto"
                       />
                     </Field>
                     <Field label={t('Phone')} htmlFor="new-order-customer-phone" hint={t('Optional.')}>
@@ -671,6 +720,7 @@ export default function NewOrderPage({
                         value={newCustomerPhone}
                         onChange={(event) => setNewCustomerPhone(event.target.value)}
                         maxLength={50}
+                        dir="ltr"
                       />
                     </Field>
                     <Field label={t('Second phone')} htmlFor="new-order-customer-phone2" hint={t('Optional.')}>
@@ -679,6 +729,7 @@ export default function NewOrderPage({
                         value={newCustomerPhone2}
                         onChange={(event) => setNewCustomerPhone2(event.target.value)}
                         maxLength={50}
+                        dir="ltr"
                       />
                     </Field>
                     <Field label={t('Email')} htmlFor="new-order-customer-email" hint={t('Optional.')}>
@@ -688,6 +739,7 @@ export default function NewOrderPage({
                         value={newCustomerEmail}
                         onChange={(event) => setNewCustomerEmail(event.target.value)}
                         maxLength={255}
+                        dir="ltr"
                       />
                     </Field>
                     <Field label={t('Notes')} htmlFor="new-order-customer-notes" hint={t('Optional.')} className="sm:col-span-2">
@@ -697,6 +749,7 @@ export default function NewOrderPage({
                         onChange={(event) => setNewCustomerNotes(event.target.value)}
                         rows={2}
                         placeholder={t('e.g. Prefers pickup after 5pm')}
+                        dir="auto"
                       />
                     </Field>
                   </div>
@@ -730,7 +783,7 @@ export default function NewOrderPage({
                     {t('Pick a saved address, add a new one with built-in governorate/city data, or leave empty for pickup.')}
                   </p>
                 </div>
-                <MapPin className="h-5 w-5 shrink-0 text-primary" />
+                <MapPin className="h-5 w-5 shrink-0 text-muted-foreground" />
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
@@ -794,7 +847,7 @@ export default function NewOrderPage({
                   onRetry={() => void productsQuery.refetch()}
                 />
               ) : products.length === 0 ? (
-                <div className="rounded-lg border border-dashed border-border bg-muted/30 px-4 py-8 text-center text-sm text-muted-foreground">
+                <div className="rounded-[10px] border border-dashed border-border bg-muted/30 px-4 py-8 text-center text-sm text-muted-foreground">
                   <ShoppingBag className="mx-auto mb-2 h-5 w-5" />
                   {t('No active products available. Add a product to the catalog first.')}
                 </div>
@@ -808,7 +861,7 @@ export default function NewOrderPage({
                     return (
                       <div
                         key={line.key}
-                        className="rounded-[14px] border border-border bg-card/60 p-3"
+                        className="rounded-[10px] border border-border bg-card/60 p-3"
                       >
                         <div className="mb-2 flex items-center justify-between gap-2">
                           <span className="text-xs font-semibold text-muted-foreground">
@@ -880,22 +933,23 @@ export default function NewOrderPage({
                               }
                               inputMode="numeric"
                               aria-label={t('Quantity for line {count}', { count: index + 1 })}
+                              dir="ltr"
                             />
                           </div>
                           <div className="flex min-w-[110px] flex-1 flex-col items-end justify-center">
-                            <span className="text-sm font-medium">
-                              {variant ? formatMoney(lineTotal, currency) : '—'}
+                            <span className="text-sm font-medium tabular-nums">
+                              {variant ? <Money cents={lineTotal} currency={currency} /> : '—'}
                             </span>
                             {variant && (
                               <span
                                 className={cn(
-                                  'max-w-full truncate font-mono text-[10px]',
+                                  'max-w-full truncate text-[10px]',
                                   variant.stockQty <= 0
                                     ? 'font-semibold text-destructive'
                                     : 'text-muted-foreground',
                                 )}
                               >
-                                {variant.sku} ·{' '}
+                                <Ltr className="font-mono">{variant.sku}</Ltr> ·{' '}
                                 {variant.stockQty <= 0
                                   ? t('Out of stock')
                                   : t('{stock} in stock', { stock: variant.stockQty })}
@@ -915,7 +969,7 @@ export default function NewOrderPage({
                     )
                   })}
                   {lines.length === 0 && (
-                    <p className="rounded-lg border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
+                    <p className="rounded-[10px] border border-dashed border-border px-3 py-4 text-center text-xs text-muted-foreground">
                       {t('No line items. Add a product to continue.')}
                     </p>
                   )}
@@ -934,7 +988,7 @@ export default function NewOrderPage({
                 </p>
               </div>
             </CardHeader>
-            <CardContent>
+            <CardContent className="space-y-4">
               <Field label={t('Order notes')} htmlFor="order-notes" hint={t('Optional note saved with the order.')}>
                 <Textarea
                   id="order-notes"
@@ -943,8 +997,41 @@ export default function NewOrderPage({
                   placeholder={t('e.g. Deliver after 5pm')}
                   maxLength={500}
                   rows={2}
+                  dir="auto"
                 />
               </Field>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <Field label={t('Payment method')} htmlFor="order-payment-method">
+                  <Select
+                    value={paymentMethod}
+                    onValueChange={(value) => setPaymentMethod(value as PaymentMethod)}
+                  >
+                    <SelectTrigger id="order-payment-method" aria-label={t('Payment method')}>
+                      <SelectValue />
+                    </SelectTrigger>
+                    <SelectContent>
+                      {PAYMENT_METHODS.map((method) => (
+                        <SelectItem key={method} value={method}>
+                          {paymentMethodLabel(method)}
+                        </SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                </Field>
+                <div>
+                  <p className="mb-1.5 text-xs font-medium text-muted-foreground">
+                    {t('Payment status')}
+                  </p>
+                  <div className="flex h-9 items-center rounded-[8px] border border-border bg-muted/30 px-3 text-sm font-medium">
+                    {paymentStatusLabel(derivedPaymentStatus(paymentMethod))}
+                  </div>
+                  <p className="mt-1.5 text-[11px] text-muted-foreground">
+                    {paymentMethod === 'cod'
+                      ? t('COD orders start unpaid and become collected when delivered or completed.')
+                      : t('Non-COD orders are recorded as paid unless changed later.')}
+                  </p>
+                </div>
+              </div>
             </CardContent>
           </Card>
         </div>
@@ -957,23 +1044,29 @@ export default function NewOrderPage({
             <CardContent className="space-y-3">
               <div className="flex items-center justify-between gap-4 text-sm">
                 <span className="text-muted-foreground">{t('Items subtotal')}</span>
-                <span>{formatMoney(previewSubtotal, currency)}</span>
+                <span className="tabular-nums"><Money cents={previewSubtotal} currency={currency} /></span>
               </div>
               <div className="flex items-center justify-between gap-4 text-sm">
                 <span className="text-muted-foreground">{t('Delivery fee')}</span>
-                <span>
-                  {!hasDeliveryAddress
-                    ? t('Pickup')
-                    : chargeDeliveryFee
-                      ? parsedDeliveryFee === null
-                        ? '—'
-                        : formatMoney(deliveryFeeCents, currency)
-                      : t('Free')}
+                <span className="tabular-nums">
+                  {!hasDeliveryAddress ? (
+                    t('Pickup')
+                  ) : chargeDeliveryFee ? (
+                    parsedDeliveryFee === null ? (
+                      '—'
+                    ) : (
+                      <Money cents={deliveryFeeCents} currency={currency} />
+                    )
+                  ) : (
+                    t('Free')
+                  )}
                 </span>
               </div>
               <div className="flex items-center justify-between gap-4 border-t border-border pt-3">
                 <span className="text-sm font-medium">{t('Estimated total')}</span>
-                <span className="text-xl font-semibold">{formatMoney(previewTotal, currency)}</span>
+                <span className="text-xl font-semibold tabular-nums">
+                  <Money cents={previewTotal} currency={currency} />
+                </span>
               </div>
               <p className="text-xs leading-relaxed text-muted-foreground">
                 {t('Final prices, stock checks and totals are confirmed by the server when the order is placed.')}

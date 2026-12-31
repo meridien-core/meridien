@@ -24,6 +24,8 @@ func shippingFixtureOrder() domain.Order {
 		TotalCents:       11500,
 		DeliveryFeeCents: 1500,
 		Status:           domain.OrderStatusProcessing,
+		PaymentMethod:    domain.PaymentMethodCOD,
+		PaymentStatus:    domain.PaymentStatusCODCollected,
 		Notes:            "Call, \"upstairs\"\nring bell",
 		CreatedAt:        created,
 		DeliveryAddress: &domain.OrderAddress{
@@ -35,17 +37,19 @@ func shippingFixtureOrder() domain.Order {
 			},
 		},
 		Shipment: &domain.OrderShipment{
-			OrderID:      "order-ready-1",
-			ProviderCode: "bosta",
-			ProviderName: "Bosta",
-			RegionID:     "r1",
-			RegionName:   "Cairo",
-			ZoneID:       "z1",
-			ZoneName:     "Nasr City",
-			AreaID:       "a1",
-			AreaName:     "Zone 1",
-			CostCents:    4200,
-			ResolvedAt:   resolved,
+			OrderID:         "order-ready-1",
+			ProviderCode:    "bosta",
+			ProviderName:    "Bosta",
+			RegionID:        "r1",
+			RegionName:      "Cairo",
+			ZoneID:          "z1",
+			ZoneName:        "Nasr City",
+			AreaID:          "a1",
+			AreaName:        "Zone 1",
+			CostCents:       4200,
+			ActualCostCents: func() *int64 { v := int64(4500); return &v }(),
+			TrackingNumber:  "AWB-12345",
+			ResolvedAt:      resolved,
 			Address: domain.OrderAddress{
 				Line1: "5 Confirmed Street",
 				Line2: "Apt 3",
@@ -84,9 +88,11 @@ func TestShippingCSVUsesSnapshotAndSharedColumns(t *testing.T) {
 		t.Fatalf("expected header + 1 row, got %d", len(rows))
 	}
 	header := rows[0]
-	if len(header) != 23 || header[0] != "Order ID" || header[5] != "Address Line 1" ||
+	if len(header) != 27 || header[0] != "Order ID" || header[5] != "Address Line 1" ||
 		header[12] != "Customer Delivery Fee" || header[14] != "Carrier Provider" ||
-		header[18] != "Carrier Cost" || header[22] != "Items" {
+		header[18] != "Carrier Cost" || header[22] != "Items" ||
+		header[23] != "Tracking Number" || header[24] != "Actual Carrier Cost" ||
+		header[25] != "Payment Method" || header[26] != "Payment Status" {
 		t.Fatalf("unexpected shipping header: %v", header)
 	}
 	row := rows[1]
@@ -106,8 +112,10 @@ func TestShippingCSVUsesSnapshotAndSharedColumns(t *testing.T) {
 		t.Fatalf("carrier snapshot columns: %v", row[14:20])
 	}
 	if row[20] != "Call, \"upstairs\"\nring bell" || row[21] != "1" ||
-		row[22] != "2 x Widget (Large; Color: Red) [SHIP-1]" {
-		t.Fatalf("notes/items columns: %v", row[20:])
+		row[22] != "2 x Widget (Large; Color: Red) [SHIP-1]" ||
+		row[23] != "AWB-12345" || row[24] != "45.00" ||
+		row[25] != "cod" || row[26] != "cod_collected" {
+		t.Fatalf("notes/items/tracking columns: %v", row[20:])
 	}
 }
 
@@ -159,7 +167,7 @@ func TestShippingXLSXProducesValidWorkbookWithSameRows(t *testing.T) {
 	for _, want := range []string{
 		`r="A1" s="1"`, "Order ID", "Carrier Cost",
 		`r="E2"`, "Dana &amp; Co", "+20 100 555 0100",
-		"5 Confirmed Street", "42.00", "2 x Widget (Large; Color: Red) [SHIP-1]",
+		"5 Confirmed Street", "42.00", "2 x Widget (Large; Color: Red) [SHIP-1]", "AWB-12345", "45.00",
 		"Call, &#34;upstairs&#34;&#xA;ring bell",
 	} {
 		if !strings.Contains(sheet, want) {

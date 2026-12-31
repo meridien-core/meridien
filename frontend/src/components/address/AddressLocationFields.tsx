@@ -9,6 +9,7 @@ import {
   isLegacyLocation,
   localizedName,
 } from '../../lib/address'
+import { AutoBidi } from '../Bidi'
 import { Field } from '../shared'
 import { Input } from '../ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
@@ -138,7 +139,7 @@ export function AddressLocationFields({
   return (
     <div className="space-y-3">
       {legacy && (
-        <p className="rounded-[12px] border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs leading-relaxed text-foreground">
+        <p className="rounded-[8px] border border-warning/30 bg-warning-soft px-3 py-2 text-xs leading-relaxed text-foreground">
           {t('This is a legacy address. Choose a country and location below to upgrade it, or keep the existing text as-is.')}
         </p>
       )}
@@ -151,8 +152,10 @@ export function AddressLocationFields({
             <SelectContent>
               {countries.map((country) => (
                 <SelectItem key={country.code} value={country.code}>
-                  {localizedName(country.names, language)}
-                  {localizedName(country.names, language) !== country.code ? ` (${country.code})` : ''}
+                  <AutoBidi>
+                    {localizedName(country.names, language)}
+                    {localizedName(country.names, language) !== country.code ? ` (${country.code})` : ''}
+                  </AutoBidi>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -171,7 +174,7 @@ export function AddressLocationFields({
             <SelectContent>
               {(pack?.regions ?? []).map((entry) => (
                 <SelectItem key={entry.id} value={entry.id}>
-                  {localizedName(entry.names, language)}
+                  <AutoBidi>{localizedName(entry.names, language)}</AutoBidi>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -190,7 +193,7 @@ export function AddressLocationFields({
             <SelectContent>
               {(region?.cities ?? []).map((entry) => (
                 <SelectItem key={entry.id} value={entry.id}>
-                  {localizedName(entry.names, language)}
+                  <AutoBidi>{localizedName(entry.names, language)}</AutoBidi>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -227,6 +230,7 @@ export function AddressLocationFields({
               }
               placeholder={t('e.g. Maadi, Zamalek, Downtown')}
               maxLength={120}
+              dir="auto"
             />
           </Field>
         )}
@@ -241,6 +245,7 @@ export function AddressLocationFields({
               }
               placeholder={t('Type the area / district')}
               maxLength={120}
+              dir="auto"
             />
           </Field>
         )}
@@ -252,6 +257,7 @@ export function AddressLocationFields({
             onChange={(e) => onChange({ ...value, postalCode: e.target.value })}
             placeholder={t('e.g. 11511')}
             maxLength={20}
+            dir="ltr"
           />
         </Field>
 
@@ -261,6 +267,7 @@ export function AddressLocationFields({
               id={`${idPrefix}-legacy`}
               value={[value.cityName, value.areaName].filter(Boolean).join(' · ')}
               readOnly
+              dir="auto"
             />
           </Field>
         )}

@@ -104,6 +104,9 @@ function placedOrder(customerId: string): Order {
     totalCents: 1000,
     deliveryFeeCents: 0,
     status: 'pending',
+    paymentMethod: 'cod',
+    paymentStatus: 'unpaid',
+    paymentUpdatedAt: '',
     notes: '',
     items: [],
     deliveryAddress: null,
@@ -149,7 +152,7 @@ describe('NewOrderPage', () => {
       <NewOrderPage currency="USD" onBack={() => {}} onPlaced={onPlaced} />,
     )
 
-    await screen.findByText(/Build the whole order on one page/i)
+    await screen.findByRole('heading', { name: /New order/i })
 
     await user.click(screen.getByRole('button', { name: /^New customer$/i }))
     await user.type(screen.getByLabelText(/Full name/), 'Layla Hassan')
@@ -171,7 +174,7 @@ describe('NewOrderPage', () => {
       })
     })
     await waitFor(() => {
-      expect(screen.getByText('Layla Hassan')).toBeInTheDocument()
+      expect(screen.getAllByText('Layla Hassan').length).toBeGreaterThan(0)
     })
 
     const productSearch = screen.getByLabelText('Search products for line 1')
@@ -186,6 +189,8 @@ describe('NewOrderPage', () => {
       expect(mockedApi.placeOrder).toHaveBeenCalledWith({
         customerId: 'c-new',
         notes: '',
+        paymentMethod: 'cod',
+        paymentStatus: 'unpaid',
         lines: [{ sku: 'WID-1', quantity: 1 }],
         deliveryAddress: null,
         deliveryFeeCents: 0,
@@ -204,7 +209,7 @@ describe('NewOrderPage', () => {
         onPlaced={() => {}}
       />,
     )
-    await screen.findByText(/Build the whole order on one page/i)
+    await screen.findByRole('heading', { name: /New order/i })
 
     await user.click(screen.getByRole('button', { name: /New address/i }))
     await user.click(await screen.findByLabelText(/Governorate/))
@@ -227,7 +232,7 @@ describe('NewOrderPage', () => {
         onPlaced={() => {}}
       />,
     )
-    await screen.findByText(/Build the whole order on one page/i)
+    await screen.findByRole('heading', { name: /New order/i })
     expect(screen.queryByText('Standard')).not.toBeInTheDocument()
     expect(screen.queryByLabelText(/Shipping company/i)).not.toBeInTheDocument()
 
@@ -250,6 +255,8 @@ describe('NewOrderPage', () => {
       expect(mockedApi.placeOrder).toHaveBeenCalledWith({
         customerId: '',
         notes: '',
+        paymentMethod: 'cod',
+        paymentStatus: 'unpaid',
         lines: [{ sku: 'WID-1', quantity: 1 }],
         deliveryAddress: {
           addressId: '',
@@ -282,7 +289,7 @@ describe('NewOrderPage', () => {
     renderWithProviders(
       <NewOrderPage currency="EGP" onBack={() => {}} onPlaced={() => {}} />,
     )
-    await screen.findByText(/Build the whole order on one page/i)
+    await screen.findByRole('heading', { name: /New order/i })
 
     await user.click(screen.getByRole('button', { name: /New address/i }))
     await user.click(await screen.findByLabelText(/Governorate/))
@@ -315,7 +322,7 @@ describe('NewOrderPage', () => {
     renderWithProviders(
       <NewOrderPage currency="USD" onBack={() => {}} onPlaced={onPlaced} />,
     )
-    await screen.findByText(/Build the whole order on one page/i)
+    await screen.findByRole('heading', { name: /New order/i })
 
     const customerSearch = screen.getByLabelText('Search customers')
     await user.click(customerSearch)
@@ -342,6 +349,8 @@ describe('NewOrderPage', () => {
       expect(mockedApi.placeOrder).toHaveBeenCalledWith({
         customerId: 'c1',
         notes: '',
+        paymentMethod: 'cod',
+        paymentStatus: 'unpaid',
         lines: [{ sku: 'WID-1', quantity: 1 }],
         deliveryAddress: {
           addressId: '',
@@ -362,6 +371,36 @@ describe('NewOrderPage', () => {
           },
           attributes: {},
         },
+        deliveryFeeCents: 0,
+      })
+    })
+  })
+
+  it('places non-COD orders as paid with the selected payment method', async () => {
+    const user = userEvent.setup()
+    renderWithProviders(
+      <NewOrderPage currency="EGP" onBack={() => {}} onPlaced={() => {}} />,
+    )
+    await screen.findByRole('heading', { name: /New order/i })
+
+    const productSearch = await screen.findByLabelText('Search products for line 1')
+    await user.click(productSearch)
+    await user.type(productSearch, 'wid')
+    await user.click(await screen.findByRole('option', { name: /Widget/ }))
+
+    await user.click(screen.getByLabelText('Payment method'))
+    await user.click(await screen.findByRole('option', { name: 'Cash' }))
+    expect(screen.getByText('Paid')).toBeInTheDocument()
+    await user.click(screen.getAllByRole('button', { name: 'Place order' })[0])
+
+    await waitFor(() => {
+      expect(mockedApi.placeOrder).toHaveBeenCalledWith({
+        customerId: '',
+        notes: '',
+        paymentMethod: 'cash',
+        paymentStatus: 'paid',
+        lines: [{ sku: 'WID-1', quantity: 1 }],
+        deliveryAddress: null,
         deliveryFeeCents: 0,
       })
     })

@@ -26,6 +26,7 @@ import {
   Trash2,
 } from 'lucide-react'
 import { Fragment, useMemo, useState, type FormEvent } from 'react'
+import { AutoBidi, Ltr, Money, RichText } from '../components/Bidi'
 import {
   EmptyState,
   ErrorState,
@@ -47,7 +48,6 @@ import {
 } from '../components/ui/alert-dialog'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
-import { Card } from '../components/ui/card'
 import {
   Dialog,
   DialogContent,
@@ -65,7 +65,7 @@ import { useDebouncedValue } from '../lib/hooks'
 import type { PageKey, Product, ProductOptionInput, ProductVariantInput } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { formatUnknownError, t } from '../lib/i18n'
-import { centsToInput, cn, formatDateTime, formatMoney, parseMoneyToCents, shortId } from '../lib/utils'
+import { centsToInput, cn, formatDateTime, parseMoneyToCents, shortId } from '../lib/utils'
 
 function SortButton({
   label,
@@ -83,7 +83,7 @@ function SortButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground',
+        'sort-button inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground',
         align === 'right' && 'justify-end',
       )}
     >
@@ -442,9 +442,20 @@ function ProductFormDialog({
       toast({
         title: product ? t('Product updated') : t('Product added'),
         description:
-          saved.variants.length === 1
-            ? t('{name} ({sku}) has been saved.', { name: saved.name, sku: saved.variants[0].sku })
-            : t('{name} with {count} variants has been saved.', { name: saved.name, count: saved.variants.length }),
+          saved.variants.length === 1 ? (
+            <RichText
+              template={t('{name} ({sku}) has been saved.')}
+              params={{ name: saved.name, sku: saved.variants[0].sku }}
+              auto={['name']}
+              ltr={['sku']}
+            />
+          ) : (
+            <RichText
+              template={t('{name} with {count} variants has been saved.')}
+              params={{ name: saved.name, count: saved.variants.length }}
+              auto={['name']}
+            />
+          ),
         variant: 'success',
       })
       onOpenChange(false)
@@ -474,7 +485,7 @@ function ProductFormDialog({
         </DialogHeader>
         <form onSubmit={handleSubmit} className="space-y-4">
           {errorMessage && (
-            <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+            <div className="rounded-[10px] border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
               {errorMessage}
             </div>
           )}
@@ -487,6 +498,7 @@ function ProductFormDialog({
                 placeholder={t('e.g. Cotton T-Shirt')}
                 maxLength={255}
                 autoFocus
+                dir="auto"
               />
             </Field>
             <div className="flex items-end pb-1">
@@ -495,7 +507,7 @@ function ProductFormDialog({
                   type="checkbox"
                   checked={isActive}
                   onChange={(e) => setIsActive(e.target.checked)}
-                  className="h-4 w-4 rounded border-input accent-[var(--primary)]"
+                  className="h-4 w-4 rounded-[6px] border-input accent-[var(--primary)]"
                 />
                 {t('Product is active and available for sale')}
               </label>
@@ -508,10 +520,11 @@ function ProductFormDialog({
               onChange={(e) => setDescription(e.target.value)}
               placeholder={t('Short description…')}
               rows={2}
+              dir="auto"
             />
           </Field>
 
-          <section className="space-y-3 rounded-[14px] border border-border bg-muted/20 p-3.5">
+          <section className="space-y-3 rounded-[10px] border border-border bg-muted/20 p-3.5">
             <div className="flex flex-wrap items-start justify-between gap-2">
               <div>
                 <p className="text-sm font-medium">{t('Options and variants')}</p>
@@ -542,13 +555,14 @@ function ProductFormDialog({
                 {optionDrafts.map((opt, index) => (
                   <div
                     key={opt.key}
-                    className="grid gap-2 rounded-[12px] border border-border bg-card/70 p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_auto]"
+                    className="grid gap-2 rounded-[8px] border border-border bg-card/70 p-2.5 sm:grid-cols-[minmax(0,1fr)_minmax(0,1.7fr)_auto]"
                   >
                     <Input
                       value={opt.name}
                       aria-label={t('Option {count} name', { count: index + 1 })}
                       placeholder={t('Option name, e.g. Color')}
                       maxLength={100}
+                      dir="auto"
                       onChange={(e) => {
                         const nextName = e.target.value
                         setOptionDrafts((current) =>
@@ -563,6 +577,7 @@ function ProductFormDialog({
                       value={opt.valuesText}
                       aria-label={t('Option {count} values', { count: index + 1 })}
                       placeholder={t('Values, comma separated: Red, Blue')}
+                      dir="auto"
                       onChange={(e) => {
                         const nextValues = e.target.value
                         setOptionDrafts((current) =>
@@ -636,7 +651,7 @@ function ProductFormDialog({
           </section>
 
           {!hasOptions ? (
-            <section className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5">
+            <section className="space-y-3 rounded-[10px] border border-border bg-card/70 p-3.5">
               <p className="text-sm font-medium">{t('Product details')}</p>
               <div className="grid gap-4 sm:grid-cols-3">
                 <Field label={t('SKU')} htmlFor="product-sku" hint={t('Unique code used to identify the product.')}>
@@ -646,6 +661,7 @@ function ProductFormDialog({
                     onChange={(e) => patchSimpleDraft({ sku: e.target.value })}
                     placeholder={t('e.g. WIDGET-001')}
                     maxLength={100}
+                    dir="ltr"
                   />
                 </Field>
                 <Field label={t('Price ({currency})', { currency })} htmlFor="product-price" hint={t('Up to 2 decimal places.')}>
@@ -655,6 +671,7 @@ function ProductFormDialog({
                     onChange={(e) => patchSimpleDraft({ price: e.target.value })}
                     placeholder="0.00"
                     inputMode="decimal"
+                    dir="ltr"
                   />
                 </Field>
                 <Field
@@ -668,12 +685,13 @@ function ProductFormDialog({
                     onChange={(e) => patchSimpleDraft({ stock: e.target.value })}
                     inputMode="numeric"
                     placeholder="0"
+                    dir="ltr"
                   />
                 </Field>
               </div>
             </section>
           ) : (
-            <section className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5">
+            <section className="space-y-3 rounded-[10px] border border-border bg-card/70 p-3.5">
               <div>
                 <p className="text-sm font-medium">{t('Variants')}</p>
                 <p className="mt-0.5 text-xs text-muted-foreground">
@@ -700,6 +718,7 @@ function ProductFormDialog({
                     }}
                     placeholder={t('e.g. TS')}
                     maxLength={60}
+                    dir="ltr"
                   />
                 </Field>
                 <Field
@@ -716,6 +735,7 @@ function ProductFormDialog({
                     }}
                     placeholder="0.00"
                     inputMode="decimal"
+                    dir="ltr"
                   />
                 </Field>
               </div>
@@ -730,9 +750,9 @@ function ProductFormDialog({
               )}
 
               {combinations.length > 0 && (
-                <div className="overflow-x-auto rounded-[12px] border border-border bg-card">
+                <div className="overflow-x-auto rounded-[8px] border border-border bg-card">
                   <div className="min-w-[640px]">
-                    <div className="grid grid-cols-[minmax(120px,1.1fr)_minmax(130px,1.2fr)_100px_110px_58px_36px] gap-2 border-b border-border bg-muted/40 px-3 py-2 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+                    <div className="grid grid-cols-[minmax(120px,1.1fr)_minmax(130px,1.2fr)_100px_110px_58px_36px] gap-2 border-b border-border bg-muted/40 px-3 py-2 rtl-reset text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
                       <span>{t('Variant')}</span>
                       <span>{t('SKU')}</span>
                       <span>{t('Price')}</span>
@@ -760,7 +780,7 @@ function ProductFormDialog({
                               aria-label={t('SKU for {label}', { label: combo.label })}
                               placeholder="SKU"
                               maxLength={100}
-                              className="h-8 font-mono text-xs"
+                              className="h-8 font-mono text-xs" dir="ltr"
                             />
                             <Input
                               value={draft.price}
@@ -771,6 +791,7 @@ function ProductFormDialog({
                               placeholder="0.00"
                               inputMode="decimal"
                               className="h-8"
+                              dir="ltr"
                             />
                             <Input
                               value={draft.stock}
@@ -778,6 +799,7 @@ function ProductFormDialog({
                               aria-label={isEditing ? t('Stock for {label}', { label: combo.label }) : t('Opening stock for {label}', { label: combo.label })}
                               inputMode="numeric"
                               className="h-8"
+                              dir="ltr"
                             />
                             <label className="flex items-center justify-center">
                               <input
@@ -787,7 +809,7 @@ function ProductFormDialog({
                                   patchComboDraft(combo, { isActive: e.target.checked })
                                 }
                                 aria-label={t('Active for {label}', { label: combo.label })}
-                                className="h-4 w-4 rounded border-input accent-[var(--primary)]"
+                                className="h-4 w-4 rounded-[6px] border-input accent-[var(--primary)]"
                               />
                             </label>
                             <Button
@@ -846,13 +868,17 @@ function ProductFormDialog({
   )
 }
 
-function priceSummary(product: Product, currency: string): string {
-  if (product.variants.length === 0) return '—'
+function PriceSummary({ product, currency }: { product: Product; currency: string }) {
+  if (product.variants.length === 0) return <>—</>
   const prices = product.variants.map((variant) => variant.priceCents)
   const min = Math.min(...prices)
   const max = Math.max(...prices)
-  if (min === max) return formatMoney(min, currency)
-  return `${formatMoney(min, currency)} – ${formatMoney(max, currency)}`
+  if (min === max) return <Money cents={min} currency={currency} />
+  return (
+    <>
+      <Money cents={min} currency={currency} /> – <Money cents={max} currency={currency} />
+    </>
+  )
 }
 
 export default function ProductsPage({
@@ -889,7 +915,17 @@ export default function ProductsPage({
       void queryClient.invalidateQueries({ queryKey: ['overview'] })
       void queryClient.invalidateQueries({ queryKey: ['low-stock'] })
       void queryClient.invalidateQueries({ queryKey: ['stock-movements'] })
-      toast({ title: t('Product archived'), description: t('{name} was removed from the catalog.', { name: product.name }), variant: 'success' })
+      toast({
+        title: t('Product archived'),
+        description: (
+          <RichText
+            template={t('{name} was removed from the catalog.')}
+            params={{ name: product.name }}
+            auto={['name']}
+          />
+        ),
+        variant: 'success',
+      })
     },
     onError: (error) => {
       toast({ title: t('Could not archive product'), description: formatUnknownError(error), variant: 'error' })
@@ -928,26 +964,31 @@ export default function ProductsPage({
                   onClick={() => toggleExpanded(product.id)}
                   aria-label={expanded ? t('Collapse {name}', { name: product.name }) : t('Expand {name}', { name: product.name })}
                   aria-expanded={expanded}
-                  className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:border-primary/40 hover:text-foreground"
+                  className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-[6px] border border-border text-muted-foreground transition-colors hover:border-foreground hover:text-foreground"
                 >
                   {expanded ? (
                     <ChevronDown className="h-3.5 w-3.5" />
                   ) : (
-                    <ChevronRight className="h-3.5 w-3.5 rtl:rotate-180" />
+                    <ChevronRight className="h-3.5 w-3.5" />
                   )}
                 </button>
               ) : (
                 <span className="mt-0.5 h-6 w-6 shrink-0" />
               )}
               <div className="min-w-0">
-                <p className="truncate font-medium text-foreground">{product.name}</p>
+                <AutoBidi className="truncate font-medium text-foreground">{product.name}</AutoBidi>
                 {product.description && (
-                  <p className="mt-0.5 truncate text-xs text-muted-foreground">{product.description}</p>
+                  <p dir="auto" className="mt-0.5 truncate text-xs leading-tight text-muted-foreground">{product.description}</p>
                 )}
                 {product.options.length > 0 && (
                   <p className="mt-1 flex flex-wrap items-center gap-1 text-[11px] text-muted-foreground">
                     <Layers className="h-3 w-3" />
-                    {product.options.map((option) => option.name).join(' · ')}
+                    {product.options.map((option, index) => (
+                      <Fragment key={option.name}>
+                        {index > 0 && ' · '}
+                        <AutoBidi>{option.name}</AutoBidi>
+                      </Fragment>
+                    ))}
                   </p>
                 )}
               </div>
@@ -968,18 +1009,18 @@ export default function ProductsPage({
         cell: ({ row }) => {
           const variants = row.original.variants
           if (variants.length === 1) {
-            return <span className="font-mono text-xs font-semibold">{variants[0].sku}</span>
+            return <Ltr className="font-mono text-xs font-semibold">{variants[0].sku}</Ltr>
           }
           return (
             <div>
-              <span className="text-sm font-medium">{t('{count} variants', { count: variants.length })}</span>
-              <p className="font-mono text-[11px] text-muted-foreground">
+              <span className="block text-sm font-medium">{t('{count} variants', { count: variants.length })}</span>
+              <Ltr className="mt-0.5 block font-mono text-[11px] text-muted-foreground">
                 {variants
                   .slice(0, 2)
                   .map((variant) => variant.sku)
                   .join(', ')}
                 {variants.length > 2 ? '…' : ''}
-              </p>
+              </Ltr>
             </div>
           )
         },
@@ -999,8 +1040,8 @@ export default function ProductsPage({
           </div>
         ),
         cell: ({ row }) => (
-          <div className="whitespace-nowrap text-end font-medium">
-            {priceSummary(row.original, currency)}
+          <div className="whitespace-nowrap text-end font-medium tabular-nums">
+            <PriceSummary product={row.original} currency={currency} />
           </div>
         ),
       },
@@ -1085,7 +1126,6 @@ export default function ProductsPage({
     <div>
       <PageHeader
         title={t('Products')}
-        description={t('Manage your catalog, variants, SKUs and pricing. Stock levels and audit history live in Inventory; stock stays editable while editing a product.')}
         actions={
           <div className="flex flex-wrap items-center gap-2">
             {onNavigate && (
@@ -1107,39 +1147,40 @@ export default function ProductsPage({
         }
       />
 
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-border p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="relative w-full sm:w-72">
-              <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-              <Input
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('Search product, variant or SKU…')}
-                className="ps-9"
-              />
-            </div>
-            <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-              <input
-                type="checkbox"
-                checked={includeInactive}
-                onChange={(e) => setIncludeInactive(e.target.checked)}
-                className="h-4 w-4 rounded border-input accent-[var(--primary)]"
-              />
-              {t('Show inactive products')}
-            </label>
+      <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+          <div className="relative w-full sm:w-72">
+            <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder={t('Search product, variant or SKU…')}
+              className="ps-9"
+              dir="auto"
+            />
           </div>
-          <Button
-            variant="outline"
-            size="icon"
-            title={t('Refresh products')}
-            aria-label={t('Refresh products')}
-            onClick={() => void productsQuery.refetch()}
-          >
-            <RefreshCw className={cn('h-4 w-4', productsQuery.isFetching && 'animate-spin')} />
-          </Button>
+          <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+            <input
+              type="checkbox"
+              checked={includeInactive}
+              onChange={(e) => setIncludeInactive(e.target.checked)}
+              className="h-4 w-4 rounded-[6px] border-input accent-[var(--primary)]"
+            />
+            {t('Show inactive products')}
+          </label>
         </div>
+        <Button
+          variant="outline"
+          size="icon"
+          title={t('Refresh products')}
+          aria-label={t('Refresh products')}
+          onClick={() => void productsQuery.refetch()}
+        >
+          <RefreshCw className={cn('h-4 w-4', productsQuery.isFetching && 'animate-spin')} />
+        </Button>
+      </div>
 
+      <div className="overflow-hidden rounded-[10px] border border-border bg-card">
         {productsQuery.isLoading ? (
           <div className="space-y-3 p-5">
             {Array.from({ length: 5 }).map((_, i) => (
@@ -1207,8 +1248,9 @@ export default function ProductsPage({
                         <TableCell colSpan={columns.length} className="p-0">
                           <div className="space-y-2 px-4 py-3">
                             <div className="flex items-center justify-between gap-2">
-                              <p className="text-xs font-semibold uppercase tracking-wider text-muted-foreground">
-                                {product.name} variants
+                              <p className="mono-label flex items-center gap-1.5">
+                                <AutoBidi>{product.name}</AutoBidi>
+                                <span>· {t('{count} variants', { count: product.variants.length })}</span>
                               </p>
                               <Button
                                 type="button"
@@ -1223,17 +1265,17 @@ export default function ProductsPage({
                               {product.variants.map((variant) => (
                                 <div
                                   key={variant.id}
-                                  className="flex items-center justify-between gap-3 rounded-[12px] border border-border bg-card px-3 py-2.5"
+                                  className="flex items-center justify-between gap-3 border-b border-border/70 px-1 py-2 last:border-b-0"
                                 >
                                   <div className="min-w-0">
                                     <div className="flex flex-wrap items-center gap-1.5">
-                                      <p className="truncate text-sm font-medium">
+                                      <AutoBidi className="truncate text-sm font-medium">
                                         {variant.label || t('Default')}
-                                      </p>
+                                      </AutoBidi>
                                       {!variant.isActive && <Badge variant="outline">{t('Inactive')}</Badge>}
                                     </div>
-                                    <p className="font-mono text-[11px] text-muted-foreground">
-                                      {variant.sku} · {formatMoney(variant.priceCents, currency)}
+                                    <p className="text-[11px] leading-tight text-muted-foreground">
+                                      <Ltr className="font-mono">{variant.sku}</Ltr> · <Money cents={variant.priceCents} currency={currency} />
                                     </p>
                                   </div>
                                   <div className="flex shrink-0 items-center gap-2">
@@ -1252,7 +1294,7 @@ export default function ProductsPage({
             </TableBody>
           </Table>
         )}
-      </Card>
+      </div>
 
       {formOpen && (
         <ProductFormDialog

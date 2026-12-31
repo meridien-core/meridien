@@ -173,25 +173,35 @@ type ShippingZonePriceInput struct {
 	PriceCents   int64  `json:"priceCents"`
 }
 
+type ShipmentEventDTO struct {
+	ID        string `json:"id"`
+	Status    string `json:"status"`
+	Note      string `json:"note"`
+	CreatedAt string `json:"createdAt"`
+}
+
 type OrderShipmentDTO struct {
-	ID           string          `json:"id"`
-	OrderID      string          `json:"orderId"`
-	ProviderCode string          `json:"providerCode"`
-	ProviderName string          `json:"providerName"`
-	RegionID     string          `json:"regionId"`
-	RegionName   string          `json:"regionName"`
-	RegionNameAr string          `json:"regionNameAr"`
-	ZoneID       string          `json:"zoneId"`
-	ZoneName     string          `json:"zoneName"`
-	ZoneNameAr   string          `json:"zoneNameAr"`
-	AreaID       string          `json:"areaId"`
-	AreaName     string          `json:"areaName"`
-	AreaNameAr   string          `json:"areaNameAr"`
-	CostCents    int64           `json:"costCents"`
-	Address      OrderAddressDTO `json:"address"`
-	ResolvedAt   string          `json:"resolvedAt"`
-	CreatedAt    string          `json:"createdAt"`
-	UpdatedAt    string          `json:"updatedAt"`
+	ID              string             `json:"id"`
+	OrderID         string             `json:"orderId"`
+	ProviderCode    string             `json:"providerCode"`
+	ProviderName    string             `json:"providerName"`
+	RegionID        string             `json:"regionId"`
+	RegionName      string             `json:"regionName"`
+	RegionNameAr    string             `json:"regionNameAr"`
+	ZoneID          string             `json:"zoneId"`
+	ZoneName        string             `json:"zoneName"`
+	ZoneNameAr      string             `json:"zoneNameAr"`
+	AreaID          string             `json:"areaId"`
+	AreaName        string             `json:"areaName"`
+	AreaNameAr      string             `json:"areaNameAr"`
+	CostCents       int64              `json:"costCents"`
+	ActualCostCents *int64             `json:"actualCostCents"`
+	TrackingNumber  string             `json:"trackingNumber"`
+	Address         OrderAddressDTO    `json:"address"`
+	Events          []ShipmentEventDTO `json:"events"`
+	ResolvedAt      string             `json:"resolvedAt"`
+	CreatedAt       string             `json:"createdAt"`
+	UpdatedAt       string             `json:"updatedAt"`
 }
 
 func OrderShipmentFromDomain(s *domain.OrderShipment) *OrderShipmentDTO {
@@ -199,25 +209,37 @@ func OrderShipmentFromDomain(s *domain.OrderShipment) *OrderShipmentDTO {
 		return nil
 	}
 	address := OrderAddressFromDomain(&s.Address)
+	events := make([]ShipmentEventDTO, 0, len(s.Events))
+	for _, event := range s.Events {
+		events = append(events, ShipmentEventDTO{
+			ID:        event.ID,
+			Status:    event.Status,
+			Note:      event.Note,
+			CreatedAt: formatTime(event.CreatedAt),
+		})
+	}
 	return &OrderShipmentDTO{
-		ID:           s.ID,
-		OrderID:      s.OrderID,
-		ProviderCode: s.ProviderCode,
-		ProviderName: s.ProviderName,
-		RegionID:     s.RegionID,
-		RegionName:   s.RegionName,
-		RegionNameAr: s.RegionNameAr,
-		ZoneID:       s.ZoneID,
-		ZoneName:     s.ZoneName,
-		ZoneNameAr:   s.ZoneNameAr,
-		AreaID:       s.AreaID,
-		AreaName:     s.AreaName,
-		AreaNameAr:   s.AreaNameAr,
-		CostCents:    s.CostCents,
-		Address:      *address,
-		ResolvedAt:   formatTime(s.ResolvedAt),
-		CreatedAt:    formatTime(s.CreatedAt),
-		UpdatedAt:    formatTime(s.UpdatedAt),
+		ID:              s.ID,
+		OrderID:         s.OrderID,
+		ProviderCode:    s.ProviderCode,
+		ProviderName:    s.ProviderName,
+		RegionID:        s.RegionID,
+		RegionName:      s.RegionName,
+		RegionNameAr:    s.RegionNameAr,
+		ZoneID:          s.ZoneID,
+		ZoneName:        s.ZoneName,
+		ZoneNameAr:      s.ZoneNameAr,
+		AreaID:          s.AreaID,
+		AreaName:        s.AreaName,
+		AreaNameAr:      s.AreaNameAr,
+		CostCents:       s.CostCents,
+		ActualCostCents: s.ActualCostCents,
+		TrackingNumber:  s.TrackingNumber,
+		Address:         *address,
+		Events:          events,
+		ResolvedAt:      formatTime(s.ResolvedAt),
+		CreatedAt:       formatTime(s.CreatedAt),
+		UpdatedAt:       formatTime(s.UpdatedAt),
 	}
 }
 
@@ -267,11 +289,28 @@ func ShippingAddressResolutionFromDomain(r *domain.ShippingAddressResolution) Sh
 }
 
 type ShipOrderInput struct {
-	ProviderCode string           `json:"providerCode"`
-	RegionID     string           `json:"regionId"`
-	ZoneID       string           `json:"zoneId"`
-	AreaID       string           `json:"areaId"`
-	Address      *OrderAddressDTO `json:"address"`
+	ProviderCode    string           `json:"providerCode"`
+	RegionID        string           `json:"regionId"`
+	ZoneID          string           `json:"zoneId"`
+	AreaID          string           `json:"areaId"`
+	Address         *OrderAddressDTO `json:"address"`
+	TrackingNumber  string           `json:"trackingNumber"`
+	ActualCostCents *int64           `json:"actualCostCents"`
+}
+
+type ShipmentDetailsInput struct {
+	TrackingNumber  string `json:"trackingNumber"`
+	ActualCostCents *int64 `json:"actualCostCents"`
+}
+
+type ShipmentEventInput struct {
+	Status string `json:"status"`
+	Note   string `json:"note"`
+}
+
+type OrderPaymentInput struct {
+	PaymentMethod string `json:"paymentMethod"`
+	PaymentStatus string `json:"paymentStatus"`
 }
 
 func OrderAddressFromDTO(dto OrderAddressDTO) domain.OrderAddress {

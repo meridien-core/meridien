@@ -9,22 +9,14 @@ import { Label } from './ui/label'
 
 export function PageHeader({
   title,
-  description,
   actions,
 }: {
   title: string
-  description?: string
   actions?: ReactNode
 }) {
   return (
-    <div className="mb-7 flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-      <div className="min-w-0">
-        <span className="kicker mb-3">{t('Meridien Core')}</span>
-        <h1 className="display text-[clamp(2.1rem,4vw,2.9rem)] font-semibold leading-[1.02] tracking-[-0.045em] text-foreground">
-          {title}
-        </h1>
-        {description && <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">{description}</p>}
-      </div>
+    <div className="mb-5 flex flex-col justify-between gap-3 sm:flex-row sm:items-center">
+      <h1 className="display text-2xl font-semibold tracking-[-0.025em] text-foreground">{title}</h1>
       {actions && <div className="flex shrink-0 flex-wrap items-center gap-2">{actions}</div>}
     </div>
   )
@@ -45,7 +37,7 @@ export function EmptyState({
 }) {
   return (
     <div className={cn('flex flex-col items-center justify-center px-6 py-14 text-center', className)}>
-      <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full border border-border bg-card text-muted-foreground">
+      <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-[8px] border border-border bg-card text-muted-foreground">
         <Icon className="h-5 w-5" />
       </div>
       <h3 className="text-sm font-semibold text-foreground">{title}</h3>
@@ -67,7 +59,7 @@ export function LoadingState({ label = t('Loading…') }: { label?: string }) {
 export function ErrorState({ message, onRetry }: { message: string; onRetry?: () => void }) {
   return (
     <div className="flex flex-col items-center justify-center px-6 py-14 text-center">
-      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+      <div className="mb-3 flex h-11 w-11 items-center justify-center rounded-[8px] bg-destructive/10 text-destructive">
         <AlertTriangle className="h-5 w-5" />
       </div>
       <p className="max-w-md break-words text-sm text-muted-foreground">{message}</p>
@@ -82,14 +74,14 @@ export function ErrorState({ message, onRetry }: { message: string; onRetry?: ()
 }
 
 export function Skeleton({ className }: { className?: string }) {
-  return <div className={cn('animate-pulse rounded-lg bg-muted', className)} />
+  return <div className={cn('animate-pulse rounded-[10px] bg-muted', className)} />
 }
 
 export function StatusBadge({ status }: { status: OrderStatus | string }) {
   const normalized = String(status).toLowerCase()
   if (normalized === 'completed') return <Badge variant="success">{t('Completed')}</Badge>
   if (normalized === 'pending') return <Badge variant="warning">{t('Pending')}</Badge>
-  if (normalized === 'processing') return <Badge variant="default">{t('Processing')}</Badge>
+  if (normalized === 'processing') return <Badge variant="secondary">{t('Processing')}</Badge>
   if (normalized === 'shipped') return <Badge variant="outline">{t('Shipped')}</Badge>
   if (normalized === 'delivered') return <Badge variant="success">{t('Delivered')}</Badge>
   if (normalized === 'returned') return <Badge variant="destructive">{t('Returned')}</Badge>
@@ -98,9 +90,9 @@ export function StatusBadge({ status }: { status: OrderStatus | string }) {
 }
 
 export function StockBadge({ stock, threshold }: { stock: number; threshold: number }) {
-  if (stock <= 0) return <Badge variant="destructive">{t('Out of stock')}</Badge>
-  if (stock <= threshold) return <Badge variant="warning">{t('Low')} · {stock}</Badge>
-  return <Badge variant="success">{t('{stock} in stock', { stock })}</Badge>
+  if (stock <= 0) return <Badge variant="destructive" className="tabular-nums">{t('Out of stock')}</Badge>
+  if (stock <= threshold) return <Badge variant="warning" className="tabular-nums">{t('Low')} · {stock}</Badge>
+  return <Badge variant="success" className="tabular-nums">{t('{stock} in stock', { stock })}</Badge>
 }
 
 export function Field({

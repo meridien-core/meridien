@@ -24,6 +24,7 @@ type OrderRepository interface {
 	GetByID(ctx context.Context, id string) (*Order, error)
 	ListByCustomer(ctx context.Context, customerID string) ([]Order, error)
 	ListReadyToShip(ctx context.Context) ([]Order, error)
+	ListAwaitingSettlement(ctx context.Context) ([]Order, error)
 	PlaceOrder(ctx context.Context, cmd PlaceOrderCommand) (*Order, error)
 	UpdateItems(ctx context.Context, id string, items []OrderItemUpdate) (*Order, error)
 	UpdateStatus(ctx context.Context, id string, status OrderStatus) (*Order, error)
@@ -31,6 +32,10 @@ type OrderRepository interface {
 	SetAddress(ctx context.Context, orderID string, req *OrderAddressRequest) (*Order, error)
 	SetDeliveryFee(ctx context.Context, orderID string, feeCents int64) (*Order, error)
 	SetShipment(ctx context.Context, shipment *OrderShipment) (*Order, error)
+	UpdateShipmentDetails(ctx context.Context, orderID, trackingNumber string, actualCostCents *int64) (*Order, error)
+	RecordShipmentEvent(ctx context.Context, orderID, status, note string) (*Order, error)
+	SetPayment(ctx context.Context, orderID, method, status string) (*Order, error)
+	SettleCOD(ctx context.Context, orderID string) (*Order, error)
 }
 
 type CustomerRepository interface {

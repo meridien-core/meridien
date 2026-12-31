@@ -8,6 +8,7 @@ import type {
   ShippingProvider,
   ShippingZone,
 } from '../../lib/types'
+import { AutoBidi } from '../Bidi'
 import { Field } from '../shared'
 import { Button } from '../ui/button'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
@@ -220,9 +221,11 @@ export function ShippingDestinationResolver({
             <SelectContent>
               {providers.map((provider) => (
                 <SelectItem key={provider.code} value={provider.code}>
-                  {language === 'ar'
-                    ? provider.nameAr || provider.nameEn
-                    : provider.nameEn || provider.nameAr}
+                  <AutoBidi>
+                    {language === 'ar'
+                      ? provider.nameAr || provider.nameEn
+                      : provider.nameEn || provider.nameAr}
+                  </AutoBidi>
                 </SelectItem>
               ))}
             </SelectContent>
@@ -231,7 +234,7 @@ export function ShippingDestinationResolver({
       )}
 
       {!address && (
-        <p className="rounded-[12px] border border-dashed border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
+        <p className="rounded-[8px] border border-dashed border-border bg-muted/20 px-3 py-2 text-xs text-muted-foreground">
           {t('Choose an address to resolve the carrier destination.')}
         </p>
       )}
@@ -244,21 +247,21 @@ export function ShippingDestinationResolver({
       )}
 
       {address && resolutionQuery.isError && (
-        <p className="rounded-[12px] border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
+        <p className="rounded-[8px] border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-foreground">
           {t('Could not match the address automatically. Choose the destination fields manually.')}
         </p>
       )}
 
       {address && resolution && fullyMatched && (
-        <p className="flex items-start gap-1.5 rounded-[12px] border border-success/30 bg-success/10 px-3 py-2 text-xs text-foreground">
-          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-success" />
+        <p className="flex items-start gap-1.5 rounded-[8px] border border-border bg-muted/40 px-3 py-2 text-xs text-foreground">
+          <Check className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
           {t('Address matched automatically. Confirm or change only what differs.')}
         </p>
       )}
 
       {address && resolution && !fullyMatched && (
-        <p className="flex items-start gap-1.5 rounded-[12px] border border-amber-500/30 bg-amber-500/10 px-3 py-2 text-xs text-foreground">
-          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-600 dark:text-amber-400" />
+        <p className="flex items-start gap-1.5 rounded-[8px] border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-foreground">
+          <TriangleAlert className="mt-0.5 h-3.5 w-3.5 shrink-0 text-warning" />
           {missingRegion
             ? t('The region could not be matched. Choose it below.')
             : missingZone
@@ -293,7 +296,7 @@ export function ShippingDestinationResolver({
                 <SelectContent>
                   {regions.map((region) => (
                     <SelectItem key={region.id} value={region.id}>
-                      {displayName(region, language)}
+                      <AutoBidi>{displayName(region, language)}</AutoBidi>
                     </SelectItem>
                   ))}
                 </SelectContent>
@@ -329,9 +332,11 @@ export function ShippingDestinationResolver({
                   <SelectContent>
                     {zones.map((zone) => (
                       <SelectItem key={zone.id} value={zone.id}>
-                        {language === 'ar'
-                          ? zone.nameAr || zone.nameEn
-                          : zone.nameEn || zone.nameAr}
+                        <AutoBidi>
+                          {language === 'ar'
+                            ? zone.nameAr || zone.nameEn
+                            : zone.nameEn || zone.nameAr}
+                        </AutoBidi>
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -375,7 +380,7 @@ export function ShippingDestinationResolver({
                     <SelectItem value={ANY_AREA}>{t('Whole zone')}</SelectItem>
                     {areas.map((area) => (
                       <SelectItem key={area.id} value={area.id}>
-                        {displayName(area, language)}
+                        <AutoBidi>{displayName(area, language)}</AutoBidi>
                       </SelectItem>
                     ))}
                   </SelectContent>
@@ -423,15 +428,15 @@ function MatchedField({
   onChange: () => void
 }) {
   return (
-    <div className="rounded-[12px] border border-success/30 bg-success/5 px-3 py-2.5">
+    <div className="rounded-[8px] border border-border bg-muted/30 px-3 py-2.5">
       <div className="flex items-start justify-between gap-2">
         <div className="min-w-0">
-          <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <p className="mono-label">
             {label}
           </p>
           <p className="mt-0.5 flex items-center gap-1.5 text-sm font-medium text-foreground">
-            <Check className="h-3.5 w-3.5 shrink-0 text-success" />
-            <span className="break-words">{value}</span>
+            <Check className="h-3.5 w-3.5 shrink-0 text-muted-foreground" />
+            <span className="break-words"><AutoBidi>{value}</AutoBidi></span>
           </p>
           <p className="mt-0.5 text-[11px] text-muted-foreground">{meta}</p>
         </div>

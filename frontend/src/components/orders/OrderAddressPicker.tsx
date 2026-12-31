@@ -15,6 +15,7 @@ import {
 } from '../../lib/address'
 import { DynamicAddressField } from '../address/DynamicAddressField'
 import { AddressLocationFields, useCountryData } from '../address/AddressLocationFields'
+import { AutoBidi } from '../Bidi'
 import { Field } from '../shared'
 import { Badge } from '../ui/badge'
 import { Input } from '../ui/input'
@@ -115,31 +116,33 @@ function OrderAddressLocationLine({
   const text = formatLocation(location, language)
   if (!text) return null
   return (
-    <p className={cn('text-xs font-medium text-muted-foreground', className)}>{text}</p>
+    <p className={cn('text-xs font-medium text-muted-foreground', className)}>
+      <AutoBidi>{text}</AutoBidi>
+    </p>
   )
 }
 
 /** Read-only renderer for an order's frozen delivery address snapshot. */
 export function OrderAddressSnapshot({ address }: { address: OrderAddress }) {
   return (
-    <div className="rounded-[14px] border border-border bg-card/70 p-3.5">
+    <div className="rounded-[10px] border border-border bg-card/70 p-3.5">
       <div className="mb-2 flex flex-wrap items-center gap-2">
         {address.label && (
-          <Badge>
+          <Badge variant="secondary">
             <MapPin className="h-3 w-3" />
-            {address.label}
+            <AutoBidi>{address.label}</AutoBidi>
           </Badge>
         )}
       </div>
-      <p className="text-sm font-medium leading-relaxed">{address.line1}</p>
-      {address.line2 && <p className="mt-0.5 text-sm text-muted-foreground">{address.line2}</p>}
+      <p dir="auto" className="text-sm font-medium leading-relaxed">{address.line1}</p>
+      {address.line2 && <p dir="auto" className="mt-0.5 text-sm text-muted-foreground">{address.line2}</p>}
       <OrderAddressLocationLine location={address.location} />
       {address.attributes.length > 0 && (
         <dl className="mt-3 grid gap-x-4 gap-y-1.5 border-t border-border/70 pt-2.5 text-xs sm:grid-cols-2">
           {address.attributes.map((attr) => (
             <div key={`${attr.fieldId}-${attr.name}`} className="min-w-0">
-              <dt className="text-muted-foreground">{attr.name}</dt>
-              <dd className="break-words font-medium text-foreground">{attr.value}</dd>
+              <dt className="text-muted-foreground"><AutoBidi>{attr.name}</AutoBidi></dt>
+              <dd dir="auto" className="break-words font-medium text-foreground">{attr.value}</dd>
             </div>
           ))}
         </dl>
@@ -187,7 +190,7 @@ export function OrderAddressPicker({
 
   return (
     <div className="space-y-3">
-      <div className="inline-flex flex-wrap gap-1 rounded-full border border-border bg-muted/50 p-1">
+      <div className="inline-flex flex-wrap gap-1 rounded-[8px] border border-border bg-muted p-1">
         {modes.map((mode) => {
           const active = value.mode === mode.key
           return (
@@ -205,9 +208,9 @@ export function OrderAddressPicker({
                 }
               }}
               className={cn(
-                'inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors',
+                'inline-flex items-center gap-1.5 rounded-[6px] px-3.5 py-1.5 text-xs font-semibold transition-colors',
                 active
-                  ? 'bg-card text-foreground shadow-sm'
+                  ? 'bg-card text-foreground'
                   : 'text-muted-foreground hover:text-foreground',
               )}
             >
@@ -225,7 +228,7 @@ export function OrderAddressPicker({
       </div>
 
       {value.mode === 'none' && (
-        <p className="rounded-[12px] border border-dashed border-border bg-muted/20 px-3.5 py-3 text-xs text-muted-foreground">
+        <p className="rounded-[10px] border border-dashed border-border bg-muted/20 px-3.5 py-3 text-xs text-muted-foreground">
           {customer
             ? t('No delivery address for this order — useful for pickup.')
             : t('Walk-in / pickup order — no delivery address needed.')}
@@ -252,14 +255,18 @@ export function OrderAddressPicker({
                   onClick={() => onChange({ mode: 'saved', addressId: address.id })}
                   aria-pressed={selected}
                   className={cn(
-                    'rounded-[14px] border p-3.5 text-start transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                    'rounded-[10px] border p-3.5 text-start transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
                     selected
-                      ? 'border-primary/50 bg-primary/5 ring-1 ring-primary/25'
-                      : 'border-border bg-card/70 hover:border-primary/30',
+                      ? 'border-foreground/30 bg-muted/50 ring-1 ring-foreground/15'
+                      : 'border-border bg-card/70 hover:border-foreground/25',
                   )}
                 >
                   <div className="mb-1.5 flex flex-wrap items-center gap-1.5">
-                    {address.label && <Badge>{address.label}</Badge>}
+                    {address.label && (
+                      <Badge variant="secondary">
+                        <AutoBidi>{address.label}</AutoBidi>
+                      </Badge>
+                    )}
                     {address.isDefault && (
                       <Badge variant="secondary">
                         <Star className="h-3 w-3 fill-current" />
@@ -269,20 +276,25 @@ export function OrderAddressPicker({
                     <span
                       className={cn(
                         'ms-auto flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
-                        selected ? 'border-primary bg-primary' : 'border-border',
+                        selected ? 'border-foreground bg-foreground' : 'border-border',
                       )}
                     >
-                      {selected && <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground" />}
+                      {selected && <span className="h-1.5 w-1.5 rounded-full bg-background" />}
                     </span>
                   </div>
-                  <p className="text-sm font-medium leading-relaxed">{address.line1}</p>
+                  <p dir="auto" className="text-sm font-medium leading-relaxed">{address.line1}</p>
                   {address.line2 && (
-                    <p className="mt-0.5 text-xs text-muted-foreground">{address.line2}</p>
+                    <p dir="auto" className="mt-0.5 text-xs text-muted-foreground">{address.line2}</p>
                   )}
                   <OrderAddressLocationLine location={address.location} className="mt-1" />
                   {attrs.length > 0 && (
                     <p className="mt-2 text-[11px] leading-relaxed text-muted-foreground">
-                      {attrs.map((entry) => `${entry.name}: ${entry.value}`).join(' · ')}
+                      {attrs.map((entry, index) => (
+                        <span key={`${entry.name}-${index}`}>
+                          {index > 0 && ' · '}
+                          <AutoBidi>{entry.name}</AutoBidi>: <AutoBidi>{entry.value}</AutoBidi>
+                        </span>
+                      ))}
                     </p>
                   )}
                 </button>
@@ -292,9 +304,9 @@ export function OrderAddressPicker({
       )}
 
       {value.mode === 'new' && (
-        <div className="space-y-3 rounded-[14px] border border-border bg-card/70 p-3.5 sm:p-4">
+        <div className="space-y-3 rounded-[10px] border border-border bg-card/70 p-3.5 sm:p-4">
           <div>
-            <p className="mb-2 text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="mono-label mb-2">
               {t('Location')}
             </p>
             <AddressLocationFields
@@ -313,6 +325,7 @@ export function OrderAddressPicker({
                 onChange={(e) => onChange({ ...value, label: e.target.value })}
                 placeholder={t('Home')}
                 maxLength={100}
+                dir="auto"
               />
             </Field>
             <Field label={t('Address line 1 *')} htmlFor="order-address-line1">
@@ -322,6 +335,7 @@ export function OrderAddressPicker({
                 onChange={(e) => onChange({ ...value, line1: e.target.value })}
                 placeholder={t('Street, building, apartment…')}
                 maxLength={255}
+                dir="auto"
               />
             </Field>
             <Field
@@ -336,6 +350,7 @@ export function OrderAddressPicker({
                 onChange={(e) => onChange({ ...value, line2: e.target.value })}
                 placeholder={t('e.g. Next to the central pharmacy')}
                 maxLength={255}
+                dir="auto"
               />
             </Field>
           </div>

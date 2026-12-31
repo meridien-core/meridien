@@ -22,8 +22,9 @@ import {
   Search,
   ShoppingBag,
 } from 'lucide-react'
-import { useEffect, useMemo, useState } from 'react'
+import { Fragment, useEffect, useMemo, useState } from 'react'
 import { OrderDetailDialog } from '../components/orders/OrderDetailDialog'
+import { AutoBidi, Ltr, Money } from '../components/Bidi'
 import { EmptyState, ErrorState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
 import {
   AlertDialog,
@@ -36,7 +37,6 @@ import {
   AlertDialogTitle,
 } from '../components/ui/alert-dialog'
 import { Button } from '../components/ui/button'
-import { Card } from '../components/ui/card'
 import { Input } from '../components/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../components/ui/select'
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../components/ui/table'
@@ -47,6 +47,7 @@ import { useDebouncedValue } from '../lib/hooks'
 import type { Order, OrderStatus, PageKey, UpdateOrdersStatusResult } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { formatUnknownError, t } from '../lib/i18n'
+import { paymentMethodLabel, paymentStatusLabel } from '../lib/payment'
 import { cn, formatDateTime, formatMoney, shortId } from '../lib/utils'
 
 const PAGE_SIZE = 10
@@ -121,7 +122,7 @@ function SortButton({
       type="button"
       onClick={onClick}
       className={cn(
-        'inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground',
+        'sort-button inline-flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-muted-foreground transition-colors hover:text-foreground',
         align === 'right' && 'justify-end',
       )}
     >
@@ -185,12 +186,19 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
       const actionLabel =
         BULK_ACTIONS.find((action) => action.status === variables.status)?.label ??
         variables.status
-      const skippedDetails = result.skipped
-        .map(
-          (item) =>
-            `#${shortId(item.orderId)}: ${formatUnknownError(new Error(item.reason))}`,
-        )
-        .join(' · ')
+      const skippedDetails =
+        result.skipped.length > 0 ? (
+          <span>
+            {result.skipped.map((item, index) => (
+              <Fragment key={`${item.orderId}-${index}`}>
+                {index > 0 && ' · '}
+                <Ltr>#{shortId(item.orderId)}</Ltr>
+                {': '}
+                {formatUnknownError(new Error(item.reason))}
+              </Fragment>
+            ))}
+          </span>
+        ) : null
       const updatedText =
         updatedCount === 1
           ? t('1 order updated')
@@ -208,7 +216,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
       toast({
         title,
         description:
-          skippedDetails || t('{action} was applied to the selected orders.', { action: t(actionLabel) }),
+          skippedDetails ?? t('{action} was applied to the selected orders.', { action: t(actionLabel) }),
         variant: updatedCount === 0 && skippedCount > 0 ? 'error' : 'success',
       })
       setPendingConfirm(null)
@@ -305,7 +313,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
             aria-label={t('Select all orders on this page')}
             checked={allPageSelected}
             onChange={(event) => togglePageSelection(event.target.checked)}
-            className="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+            className="h-4 w-4 cursor-pointer rounded-[6px] border-border accent-primary"
           />
         ),
         cell: ({ row }) => (
@@ -314,7 +322,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
             aria-label={t('Select order {id}', { id: shortId(row.original.id) })}
             checked={selectedIds.has(row.original.id)}
             onChange={(event) => toggleSelected(row.original.id, event.target.checked)}
-            className="h-4 w-4 cursor-pointer rounded border-border accent-primary"
+            className="h-4 w-4 cursor-pointer rounded-[6px] border-border accent-primary"
           />
         ),
       },
@@ -328,9 +336,9 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
           />
         ),
         cell: ({ row }) => (
-          <span className="font-mono text-xs font-semibold" title={row.original.id}>
-            #{shortId(row.original.id)}
-          </span>
+          <Ltr className="font-mono text-xs font-semibold" title={row.original.id}>
+            {`#${shortId(row.original.id)}`}
+          </Ltr>
         ),
       },
       {
@@ -343,7 +351,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
           />
         ),
         cell: ({ row }) => (
-          <span className="whitespace-nowrap text-sm text-muted-foreground">
+          <span className="whitespace-nowrap text-sm text-muted-foreground tabular-nums">
             {formatDateTime(row.original.createdAt)}
           </span>
         ),
@@ -361,16 +369,26 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
         cell: ({ row }) => (
           <div>
             {row.original.customerName ? (
-              <span className="text-sm font-medium">{row.original.customerName}</span>
+              <AutoBidi className="text-sm font-medium">{row.original.customerName}</AutoBidi>
             ) : (
               <span className="text-sm text-muted-foreground">{t('Walk-in')}</span>
             )}
-            <p className="mt-0.5 flex items-center gap-1 text-[11px] text-muted-foreground">
+            <p className="mt-0.5 flex items-center gap-1 text-[11px] leading-tight text-muted-foreground">
               <MapPin className="h-3 w-3 shrink-0" />
-              <span className="max-w-[190px] truncate">
-                {row.original.deliveryAddress
-                  ? `${row.original.deliveryAddress.label ? `${row.original.deliveryAddress.label} · ` : ''}${row.original.deliveryAddress.line1}`
-                  : t('Pickup')}
+              <span className="block max-w-[190px] truncate">
+                {row.original.deliveryAddress ? (
+                  <>
+                    {row.original.deliveryAddress.label && (
+                      <>
+                        <AutoBidi>{row.original.deliveryAddress.label}</AutoBidi>
+                        {' · '}
+                      </>
+                    )}
+                    <AutoBidi>{row.original.deliveryAddress.line1}</AutoBidi>
+                  </>
+                ) : (
+                  t('Pickup')
+                )}
               </span>
             </p>
           </div>
@@ -388,7 +406,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
             />
           </div>
         ),
-        cell: ({ row }) => <div className="text-end text-sm">{row.original.itemCount}</div>,
+        cell: ({ row }) => <div className="text-end text-sm tabular-nums">{row.original.itemCount}</div>,
       },
       {
         accessorKey: 'totalCents',
@@ -403,16 +421,12 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
           </div>
         ),
         cell: ({ row }) => (
-          <div className="text-end text-sm font-medium">
-            {formatMoney(row.original.totalCents, currency)}
-            {row.original.status === 'completed' && row.original.shipment && (
-              <p className="mt-0.5 text-[11px] font-normal text-muted-foreground">
-                {t('Net {amount}', {
-                  amount: formatMoney(
-                    row.original.totalCents - row.original.shipment.costCents,
-                    currency,
-                  ),
-                })}
+          <div className="text-end text-sm font-medium tabular-nums">
+            <Money cents={row.original.totalCents} currency={currency} />
+            {(row.original.paymentMethod || row.original.paymentStatus) && (
+              <p className="mt-0.5 text-[11px] font-normal leading-tight text-muted-foreground">
+                {paymentMethodLabel(row.original.paymentMethod)} ·{' '}
+                {paymentStatusLabel(row.original.paymentStatus)}
               </p>
             )}
           </div>
@@ -462,14 +476,14 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
                         })
                       }
                     }}
-                    className="inline-flex h-9 cursor-pointer items-center justify-center rounded-full border border-border bg-card px-3 text-sm font-medium transition-colors hover:bg-accent"
+                    className="inline-flex h-8 w-8 cursor-pointer items-center justify-center rounded-[6px] border border-border bg-card text-sm font-medium transition-colors hover:bg-accent"
                   >
                     <MoreHorizontal className="h-4 w-4" />
                   </button>
                   {openMenuId === row.original.id && (
                     <div
                       role="menu"
-                      className="absolute end-0 z-30 mt-1 min-w-[170px] rounded-[12px] border border-border bg-popover p-1 shadow-[var(--shadow)]"
+                      className="absolute end-0 z-30 mt-1 min-w-[170px] rounded-[10px] border border-border bg-popover p-1 shadow-[var(--shadow)]"
                     >
                       {actions.map((action) => (
                         <button
@@ -482,7 +496,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
                             runStatus([row.original.id], action.status)
                           }}
                           className={cn(
-                            'flex w-full items-center rounded-lg px-3 py-2 text-start text-sm transition-colors hover:bg-accent disabled:opacity-40',
+                            'flex w-full items-center rounded-[6px] px-3 py-2 text-start text-sm transition-colors hover:bg-accent disabled:opacity-40',
                             action.destructive && 'text-destructive hover:bg-destructive/10',
                           )}
                         >
@@ -516,7 +530,6 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
     <div>
       <PageHeader
         title={t('Orders')}
-        description={t('Create orders, track fulfilment and review historical order snapshots.')}
         actions={
           <Button onClick={() => onNavigate('new-order')}>
             <Plus className="h-4 w-4" />
@@ -525,9 +538,8 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
         }
       />
 
-      <Card>
-        <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+      <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
             <div className="relative w-full sm:w-72">
               <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -536,8 +548,9 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
                   setSearch(e.target.value)
                   setPage(0)
                 }}
-                placeholder={t('Search order ID or customer…')}
+                placeholder={t('Search order ID, customer or tracking…')}
                 className="ps-9"
+                dir="auto"
               />
             </div>
             <Select
@@ -573,19 +586,20 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
               </Button>
             )}
           </div>
-          <Button
-            variant="outline"
-            size="icon"
-            title={t('Refresh orders')}
-            aria-label={t('Refresh orders')}
-            onClick={() => void ordersQuery.refetch()}
-          >
-            <RefreshCw className={cn('h-4 w-4', ordersQuery.isFetching && 'animate-spin')} />
-          </Button>
-        </div>
+        <Button
+          variant="outline"
+          size="icon"
+          title={t('Refresh orders')}
+          aria-label={t('Refresh orders')}
+          onClick={() => void ordersQuery.refetch()}
+        >
+          <RefreshCw className={cn('h-4 w-4', ordersQuery.isFetching && 'animate-spin')} />
+        </Button>
+      </div>
 
+      <div className="overflow-hidden rounded-[10px] border border-border bg-card">
         {selectedIds.size > 0 && (
-          <div className="flex flex-col gap-3 border-b border-border bg-primary/[0.04] px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
+          <div className="flex flex-col gap-3 border-b border-border bg-muted/50 px-4 py-3 lg:flex-row lg:items-center lg:justify-between">
             <p className="text-sm font-medium">
               {selectedIds.size === 1
                 ? t('1 order selected')
@@ -694,7 +708,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
               </Table>
             </div>
             <div className="flex flex-col items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground sm:flex-row">
-              <span>
+              <span className="tabular-nums">
                 {total === 1
                   ? t('Showing {start}–{end} of {total} order', { start: rangeStart, end: rangeEnd, total })
                   : t('Showing {start}–{end} of {total} orders', { start: rangeStart, end: rangeEnd, total })}
@@ -706,10 +720,10 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
                   disabled={page === 0}
                   onClick={() => setPage((current) => Math.max(0, current - 1))}
                 >
-                  <ChevronLeft className="h-4 w-4 rtl:rotate-180" />
+                  <ChevronLeft className="h-4 w-4" />
                   {t('Previous')}
                 </Button>
-                <span className="px-1 text-xs font-medium">
+                <span className="px-1 text-xs font-medium tabular-nums">
                   {t('Page {page} of {pages}', { page: page + 1, pages: pageCount })}
                 </span>
                 <Button
@@ -719,13 +733,13 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
                   onClick={() => setPage((current) => Math.min(pageCount - 1, current + 1))}
                 >
                   {t('Next')}
-                  <ChevronRight className="h-4 w-4 rtl:rotate-180" />
+                  <ChevronRight className="h-4 w-4" />
                 </Button>
               </div>
             </div>
           </>
         )}
-      </Card>
+      </div>
 
       <AlertDialog
         open={pendingConfirm !== null}

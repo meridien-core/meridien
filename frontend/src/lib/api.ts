@@ -13,12 +13,15 @@ import type {
   OrderAddressInput,
   OrderItemInput,
   OrderPage,
+  OrderPaymentInput,
   Overview,
   PlaceOrderInput,
+  ShipmentDetailsInput,
+  ShipmentEventInput,
+  ShipOrderInput,
   Product,
   RevenuePoint,
   Settings,
-  ShipOrderInput,
   ShippingAddressResolution,
   ShippingArea,
   ShippingDataset,
@@ -102,6 +105,15 @@ export const api = {
   listOrdersByCustomer: (customerId: string) =>
     call<Order[]>('ListOrdersByCustomer', customerId),
   shipOrder: (id: string, input: ShipOrderInput) => call<Order>('ShipOrder', id, input),
+  updateShipmentDetails: (id: string, input: ShipmentDetailsInput) =>
+    call<Order>('UpdateShipmentDetails', id, input),
+  recordShipmentEvent: (id: string, input: ShipmentEventInput) =>
+    call<Order>('RecordShipmentEvent', id, input),
+  updateOrderPayment: (id: string, input: OrderPaymentInput) =>
+    call<Order>('UpdateOrderPayment', id, input),
+  listAwaitingSettlement: () => call<Order[]>('ListAwaitingSettlement'),
+  settleCODOrders: (ids: string[]) =>
+    call<UpdateOrdersStatusResult>('SettleCODOrders', ids),
 
   listShippingProviders: () => call<ShippingProvider[]>('ListShippingProviders'),
   createShippingProvider: (input: ShippingProviderInput) =>

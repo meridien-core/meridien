@@ -20,6 +20,7 @@ import { formatUnknownError, t, useLanguage } from '../lib/i18n'
 import type { Settings } from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { centsToInput, cn, formatBytes, parseMoneyToCents } from '../lib/utils'
+import { RichText } from '../components/Bidi'
 import { ErrorState, Field, LoadingState, PageHeader } from '../components/shared'
 import { AddressFieldsCard } from '../components/settings/AddressFieldsCard'
 import { CountriesCard } from '../components/settings/CountriesCard'
@@ -169,7 +170,7 @@ function BusinessSettingsForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {errorMessage && (
-        <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div className="rounded-[10px] border border-destructive/25 bg-destructive-soft px-3 py-2 text-sm text-destructive">
           {errorMessage}
         </div>
       )}
@@ -186,6 +187,7 @@ function BusinessSettingsForm({
             onChange={(e) => setBusinessName(e.target.value)}
             placeholder={t('e.g. Meridien Goods Co.')}
             maxLength={255}
+            dir="auto"
           />
         </Field>
         <Field
@@ -213,6 +215,7 @@ function BusinessSettingsForm({
             onChange={(e) => setPhone(e.target.value)}
             placeholder={t('e.g. +20 100 000 0000')}
             maxLength={50}
+            dir="ltr"
           />
         </Field>
         <Field label={t('Business email')} htmlFor="settings-email" hint={t('Optional.')}>
@@ -223,6 +226,7 @@ function BusinessSettingsForm({
             onChange={(e) => setEmail(e.target.value)}
             placeholder={t('e.g. hello@business.com')}
             maxLength={255}
+            dir="ltr"
           />
         </Field>
         <Field label={t('Tax registration number')} htmlFor="settings-tax" hint={t('Optional.')}>
@@ -232,6 +236,7 @@ function BusinessSettingsForm({
             onChange={(e) => setTaxNumber(e.target.value)}
             placeholder={t('e.g. VAT / TRN number')}
             maxLength={100}
+            dir="ltr"
           />
         </Field>
         <Field
@@ -247,6 +252,7 @@ function BusinessSettingsForm({
             placeholder={t('e.g. 12 Nile Street, Cairo')}
             maxLength={500}
             rows={2}
+            dir="auto"
           />
         </Field>
       </div>
@@ -315,7 +321,7 @@ function OperationsSettingsForm({
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
       {errorMessage && (
-        <div className="rounded-lg border border-destructive/25 bg-destructive/10 px-3 py-2 text-sm text-destructive">
+        <div className="rounded-[10px] border border-destructive/25 bg-destructive-soft px-3 py-2 text-sm text-destructive">
           {errorMessage}
         </div>
       )}
@@ -331,6 +337,7 @@ function OperationsSettingsForm({
             onChange={(e) => setThreshold(e.target.value)}
             inputMode="numeric"
             placeholder="5"
+            dir="ltr"
           />
         </Field>
         <Field
@@ -344,6 +351,7 @@ function OperationsSettingsForm({
             onChange={(e) => setDeliveryFee(e.target.value)}
             inputMode="decimal"
             placeholder="0.00"
+            dir="ltr"
           />
         </Field>
       </div>
@@ -373,7 +381,7 @@ function LanguageCard() {
               {t('Choose the app language. Arabic uses a right-to-left layout and English uses left-to-right.')}
             </CardDescription>
           </div>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
             <Languages className="h-5 w-5" />
           </div>
         </div>
@@ -419,7 +427,13 @@ function DataCard() {
       if (!dest) return
       toast({
         title: t('Backup created'),
-        description: t('Database backup saved to {dest}', { dest }),
+        description: (
+          <RichText
+            template={t('Database backup saved to {dest}')}
+            params={{ dest }}
+            ltr={['dest']}
+          />
+        ),
         variant: 'success',
       })
     },
@@ -434,7 +448,9 @@ function DataCard() {
       if (!dest) return
       toast({
         title: t('CSV exported'),
-        description: t('Orders exported to {dest}', { dest }),
+        description: (
+          <RichText template={t('Orders exported to {dest}')} params={{ dest }} ltr={['dest']} />
+        ),
         variant: 'success',
       })
     },
@@ -453,7 +469,7 @@ function DataCard() {
               {t('Everything lives in a single SQLite file on this computer. Back it up regularly and export orders whenever you need them in a spreadsheet.')}
             </CardDescription>
           </div>
-          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+          <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
             <Database className="h-5 w-5" />
           </div>
         </div>
@@ -467,23 +483,23 @@ function DataCard() {
             onRetry={() => void dbQuery.refetch()}
           />
         ) : dbQuery.data ? (
-          <div className="rounded-lg border border-border bg-muted/30 p-4">
+          <div className="rounded-[10px] border border-border bg-muted/30 p-4">
             <div className="flex flex-wrap items-center justify-between gap-2">
-              <p className="font-mono text-[0.64rem] font-semibold uppercase tracking-[0.09em] text-muted-foreground">
+              <p className="mono-label">
                 {t('Database file')}
               </p>
-              <span className="rounded-full border border-border bg-card px-2.5 py-0.5 font-mono text-[0.62rem] font-medium text-muted-foreground">
+              <span className="rounded-[6px] border border-border bg-card px-2.5 py-0.5 font-mono text-[0.62rem] font-medium text-muted-foreground tabular-nums">
                 {formatBytes(dbQuery.data.sizeBytes)}
               </span>
             </div>
-            <p className="mt-1.5 break-all font-mono text-xs text-foreground">{dbQuery.data.path}</p>
+            <p dir="ltr" className="mt-1.5 break-all text-start font-mono text-xs text-foreground">{dbQuery.data.path}</p>
           </div>
         ) : null}
 
         <div className="grid gap-3 sm:grid-cols-2">
-          <div className="flex flex-col rounded-lg border border-border p-4">
+          <div className="flex flex-col rounded-[8px] border border-border p-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
-              <HardDriveDownload className="h-4 w-4 text-primary" />
+              <HardDriveDownload className="h-4 w-4 text-muted-foreground" />
               {t('Backup database')}
             </div>
             <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted-foreground">
@@ -503,9 +519,9 @@ function DataCard() {
               {t('Choose backup file…')}
             </Button>
           </div>
-          <div className="flex flex-col rounded-lg border border-border p-4">
+          <div className="flex flex-col rounded-[8px] border border-border p-4">
             <div className="flex items-center gap-2 text-sm font-semibold">
-              <Download className="h-4 w-4 text-primary" />
+              <Download className="h-4 w-4 text-muted-foreground" />
               {t('Export orders to CSV')}
             </div>
             <p className="mt-1.5 flex-1 text-xs leading-relaxed text-muted-foreground">
@@ -533,7 +549,7 @@ function DataCard() {
 
 function InfoRow({ icon: Icon, label, value }: { icon: LucideIcon; label: string; value: string }) {
   return (
-    <div className="flex items-center justify-between gap-4 rounded-lg border border-border px-4 py-3">
+    <div className="flex items-center justify-between gap-4 rounded-[8px] border border-border px-4 py-3">
       <div className="flex items-center gap-2.5 text-sm text-muted-foreground">
         <Icon className="h-4 w-4" />
         {label}
@@ -610,10 +626,7 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <PageHeader
-        title={t('Settings')}
-        description={t('Configure your business profile, currency preference and local data backups.')}
-      />
+      <PageHeader title={t('Settings')} />
 
       <div className="grid gap-6 lg:grid-cols-[230px_minmax(0,1fr)] lg:items-start">
         <div
@@ -636,20 +649,15 @@ export default function SettingsPage() {
                 tabIndex={active ? 0 : -1}
                 onClick={() => requestCategory(category.key)}
                 className={cn(
-                  'flex shrink-0 items-center gap-3 rounded-[14px] border px-3.5 py-2.5 text-start transition-colors lg:w-full',
+                  'flex shrink-0 items-center gap-2.5 rounded-[8px] border px-3 py-2 text-start transition-colors lg:w-full',
                   active
-                    ? 'border-primary/40 bg-primary/10 text-primary'
+                    ? 'border-border bg-card text-foreground'
                     : 'border-transparent text-muted-foreground hover:border-border hover:bg-card hover:text-foreground',
                 )}
               >
-                <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-primary' : 'text-muted-foreground')} />
-                <span className="min-w-0">
-                  <span className="block whitespace-nowrap text-sm font-semibold leading-tight lg:whitespace-normal">
-                    {t(category.label)}
-                  </span>
-                  <span className="mt-0.5 hidden text-[11px] leading-snug opacity-75 lg:block">
-                    {t(category.description)}
-                  </span>
+                <Icon className={cn('h-4 w-4 shrink-0', active ? 'text-foreground' : 'text-muted-foreground')} />
+                <span className="min-w-0 whitespace-nowrap text-sm font-semibold leading-tight">
+                  {t(category.label)}
                 </span>
               </button>
             )
@@ -672,7 +680,7 @@ export default function SettingsPage() {
                       {t('These preferences apply across the app immediately after saving.')}
                     </CardDescription>
                   </div>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
                     <Store className="h-5 w-5" />
                   </div>
                 </div>
@@ -691,7 +699,7 @@ export default function SettingsPage() {
                       {t('Set stock alerts and the delivery fee suggested on new orders.')}
                     </CardDescription>
                   </div>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
                     <ShoppingCart className="h-5 w-5" />
                   </div>
                 </div>
@@ -729,7 +737,7 @@ export default function SettingsPage() {
                     <CardTitle>{t('About Meridien Core')}</CardTitle>
                     <CardDescription>{t('Version and licensing information.')}</CardDescription>
                   </div>
-                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-muted text-muted-foreground">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[8px] bg-muted text-muted-foreground">
                     <Info className="h-5 w-5" />
                   </div>
                 </div>

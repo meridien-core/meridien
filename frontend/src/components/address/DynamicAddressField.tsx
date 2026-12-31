@@ -1,6 +1,7 @@
 import { CheckSquare } from 'lucide-react'
 import { t } from '../../lib/i18n'
 import type { AddressFieldDefinition } from '../../lib/types'
+import { AutoBidi } from '../Bidi'
 import { Field } from '../shared'
 import { Input, Textarea } from '../ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select'
@@ -25,11 +26,11 @@ export function DynamicAddressField({
     return (
       <label
         htmlFor={id}
-        className="flex cursor-pointer items-center justify-between gap-3 self-end rounded-[12px] border border-border bg-card px-3.5 py-2.5"
+        className="flex cursor-pointer items-center justify-between gap-3 self-end rounded-[8px] border border-border bg-card px-3.5 py-2.5"
       >
         <span className="flex items-center gap-2 text-sm font-medium">
           <CheckSquare className="h-3.5 w-3.5 text-muted-foreground" />
-          {label}
+          <AutoBidi>{label}</AutoBidi>
         </span>
         <input
           id={id}
@@ -52,6 +53,7 @@ export function DynamicAddressField({
           rows={2}
           maxLength={2000}
           placeholder={t('Enter {name}', { name: def.name.toLowerCase() })}
+          dir="auto"
         />
       </Field>
     )
@@ -72,7 +74,7 @@ export function DynamicAddressField({
             )}
             {def.options.map((option) => (
               <SelectItem key={option} value={option}>
-                {option}
+                <AutoBidi>{option}</AutoBidi>
               </SelectItem>
             ))}
           </SelectContent>
@@ -90,6 +92,7 @@ export function DynamicAddressField({
         inputMode={def.fieldType === 'number' ? 'decimal' : undefined}
         maxLength={def.fieldType === 'number' ? 50 : 255}
         placeholder={t('Enter {name}', { name: def.name.toLowerCase() })}
+        dir={def.fieldType === 'number' ? 'ltr' : 'auto'}
       />
     </Field>
   )

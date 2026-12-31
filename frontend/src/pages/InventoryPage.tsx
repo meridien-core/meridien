@@ -13,6 +13,7 @@ import { useState } from 'react'
 import { AdjustStockDialog } from '../components/inventory/AdjustStockDialog'
 import { StockMovementList } from '../components/inventory/MovementList'
 import { StockHistoryDialog } from '../components/inventory/StockHistoryDialog'
+import { AutoBidi, Ltr } from '../components/Bidi'
 import { EmptyState, ErrorState, PageHeader, Skeleton, StockBadge } from '../components/shared'
 import { Badge } from '../components/ui/badge'
 import { Button } from '../components/ui/button'
@@ -81,6 +82,7 @@ export default function InventoryPage({
 
   const items = inventoryQuery.data ?? []
   const lowStockItems = items.filter((item) => item.stockQty <= lowStockThreshold)
+  const lowOnlyCount = items.filter((item) => item.stockQty > 0 && item.stockQty <= lowStockThreshold).length
   const outOfStockCount = items.filter((item) => item.stockQty <= 0).length
   const visibleItems = lowOnly ? lowStockItems : items
   const totalUnits = items.reduce((sum, item) => sum + item.stockQty, 0)
@@ -92,28 +94,27 @@ export default function InventoryPage({
     <div>
       <PageHeader
         title={t('Inventory')}
-        description={t('Track live stock by variant, record manual adjustments and review every stock movement in the audit ledger. Catalog names, variants and prices stay in Products.')}
         actions={
           onNavigate ? (
             <Button variant="outline" onClick={() => onNavigate('products')}>
               <Boxes className="h-4 w-4" />
               {t('View catalog')}
-              <ArrowRight className="h-4 w-4 rtl:rotate-180" />
+              <ArrowRight className="h-4 w-4" />
             </Button>
           ) : undefined
         }
       />
 
-      <div className="mb-4 inline-flex rounded-full border border-border bg-card p-1" role="tablist" aria-label={t('Inventory views')}>
+      <div className="mb-5 inline-flex rounded-[8px] border border-border bg-muted p-1" role="tablist" aria-label={t('Inventory views')}>
         <button
           type="button"
           role="tab"
           aria-selected={tab === 'levels'}
           onClick={() => setTab('levels')}
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
+            'inline-flex items-center gap-1.5 rounded-[6px] px-4 py-1.5 text-sm font-medium transition-colors',
             tab === 'levels'
-              ? 'bg-primary text-primary-foreground'
+              ? 'bg-card text-foreground'
               : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -126,9 +127,9 @@ export default function InventoryPage({
           aria-selected={tab === 'history'}
           onClick={() => setTab('history')}
           className={cn(
-            'inline-flex items-center gap-1.5 rounded-full px-4 py-1.5 text-sm font-medium transition-colors',
+            'inline-flex items-center gap-1.5 rounded-[6px] px-4 py-1.5 text-sm font-medium transition-colors',
             tab === 'history'
-              ? 'bg-primary text-primary-foreground'
+              ? 'bg-card text-foreground'
               : 'text-muted-foreground hover:text-foreground',
           )}
         >
@@ -139,42 +140,40 @@ export default function InventoryPage({
 
       {tab === 'levels' && (
         <>
-          <div className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <div className="mb-5 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
             <Card>
               <CardContent className="p-4">
-                <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  {t('Variants tracked')}
-                </p>
-                <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.04em]">{items.length}</p>
+                <p className="mono-label">{t('Variants tracked')}</p>
+                <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.04em] tabular-nums">{items.length}</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  {t('Units on hand')}
-                </p>
-                <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.04em]">{totalUnits}</p>
+                <p className="mono-label">{t('Units on hand')}</p>
+                <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.04em] tabular-nums">{totalUnits}</p>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  {t('Low / out of stock')}
-                </p>
-                <p className="mt-2 font-display text-2xl font-semibold tracking-[-0.04em]">
-                  {lowStockItems.length}
-                  <span className="ms-2 text-sm font-medium text-muted-foreground">
-                    {t('{count} out', { count: outOfStockCount })}
+                <p className="mono-label">{t('Low / out of stock')}</p>
+                <div className="mt-2 flex flex-wrap items-baseline gap-x-4 gap-y-1 font-display text-2xl font-semibold tracking-[-0.04em]">
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <span className="h-1.5 w-1.5 self-center rounded-full bg-warning" aria-hidden="true" />
+                    <span className="tabular-nums">{lowOnlyCount}</span>
+                    <span className="text-xs font-medium text-warning">{t('Low')}</span>
                   </span>
-                </p>
+                  <span className="inline-flex items-baseline gap-1.5">
+                    <span className="h-1.5 w-1.5 self-center rounded-full bg-destructive" aria-hidden="true" />
+                    <span className="tabular-nums">{outOfStockCount}</span>
+                    <span className="text-xs font-medium text-destructive">{t('out')}</span>
+                  </span>
+                </div>
               </CardContent>
             </Card>
             <Card>
               <CardContent className="p-4">
-                <p className="font-mono text-[0.62rem] font-semibold uppercase tracking-[0.08em] text-muted-foreground">
-                  {t('Ledger reconciliation')}
-                </p>
-                <p className="mt-2 flex items-center gap-2 font-display text-2xl font-semibold tracking-[-0.04em]">
+                <p className="mono-label">{t('Ledger reconciliation')}</p>
+                <p className="mt-2 flex items-center gap-2 font-display text-2xl font-semibold tracking-[-0.04em] tabular-nums">
                   {reconciledCount} / {items.length}
                   {items.length > 0 && reconciledCount === items.length && (
                     <CheckCircle2 className="h-4 w-4 text-success" aria-label={t('All variants reconciled')} />
@@ -184,49 +183,50 @@ export default function InventoryPage({
             </Card>
           </div>
 
-          <Card>
-            <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
-              <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
-                <div className="relative w-full sm:w-72">
-                  <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-                  <Input
-                    value={search}
-                    onChange={(e) => setSearch(e.target.value)}
-                    placeholder={t('Search product, variant or SKU…')}
-                    className="ps-9"
-                    aria-label={t('Search stock levels')}
-                  />
-                </div>
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={lowOnly}
-                    onChange={(e) => setLowOnly(e.target.checked)}
-                    className="h-4 w-4 rounded border-input accent-[var(--primary)]"
-                  />
-                  {t('Low stock only')}
-                </label>
-                <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
-                  <input
-                    type="checkbox"
-                    checked={includeInactive}
-                    onChange={(e) => setIncludeInactive(e.target.checked)}
-                    className="h-4 w-4 rounded border-input accent-[var(--primary)]"
-                  />
-                  {t('Show inactive')}
-                </label>
+          <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
+              <div className="relative w-full sm:w-72">
+                <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
+                <Input
+                  value={search}
+                  onChange={(e) => setSearch(e.target.value)}
+                  placeholder={t('Search product, variant or SKU…')}
+                  className="ps-9"
+                  aria-label={t('Search stock levels')}
+                  dir="auto"
+                />
               </div>
-              <Button
-                variant="outline"
-                size="icon"
-                title={t('Refresh inventory')}
-                aria-label={t('Refresh inventory')}
-                onClick={() => void inventoryQuery.refetch()}
-              >
-                <RefreshCw className={cn('h-4 w-4', inventoryQuery.isFetching && 'animate-spin')} />
-              </Button>
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={lowOnly}
+                  onChange={(e) => setLowOnly(e.target.checked)}
+                  className="h-4 w-4 rounded-[6px] border-input accent-[var(--primary)]"
+                />
+                {t('Low stock only')}
+              </label>
+              <label className="flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                <input
+                  type="checkbox"
+                  checked={includeInactive}
+                  onChange={(e) => setIncludeInactive(e.target.checked)}
+                  className="h-4 w-4 rounded-[6px] border-input accent-[var(--primary)]"
+                />
+                {t('Show inactive')}
+              </label>
             </div>
+            <Button
+              variant="outline"
+              size="icon"
+              title={t('Refresh inventory')}
+              aria-label={t('Refresh inventory')}
+              onClick={() => void inventoryQuery.refetch()}
+            >
+              <RefreshCw className={cn('h-4 w-4', inventoryQuery.isFetching && 'animate-spin')} />
+            </Button>
+          </div>
 
+          <div className="overflow-hidden rounded-[10px] border border-border bg-card">
             {inventoryQuery.isLoading ? (
               <div className="space-y-3 p-5">
                 {Array.from({ length: 5 }).map((_, i) => (
@@ -276,9 +276,7 @@ export default function InventoryPage({
                     <TableHead>{t('SKU')}</TableHead>
                     <TableHead>{t('Stock')}</TableHead>
                     <TableHead>{t('Ledger')}</TableHead>
-                    <TableHead>
-                      <div className="text-end">{t('Actions')}</div>
-                    </TableHead>
+                    <TableHead className="text-end">{t('Actions')}</TableHead>
                   </TableRow>
                 </TableHeader>
                 <TableBody>
@@ -289,16 +287,16 @@ export default function InventoryPage({
                         <TableCell>
                           <div className="min-w-[180px]">
                             <div className="flex flex-wrap items-center gap-1.5">
-                              <p className="font-medium text-foreground">{item.productName}</p>
+                              <AutoBidi className="font-medium text-foreground">{item.productName}</AutoBidi>
                               {inactive && <Badge variant="outline">{t('Inactive')}</Badge>}
                             </div>
                             {item.variantLabel && (
-                              <p className="mt-0.5 text-xs text-muted-foreground">{item.variantLabel}</p>
+                              <p dir="auto" className="text-xs leading-tight text-muted-foreground">{item.variantLabel}</p>
                             )}
                           </div>
                         </TableCell>
                         <TableCell>
-                          <span className="font-mono text-xs font-semibold">{item.sku}</span>
+                          <Ltr className="font-mono text-xs font-semibold">{item.sku}</Ltr>
                         </TableCell>
                         <TableCell>
                           <StockBadge stock={item.stockQty} threshold={lowStockThreshold} />
@@ -348,13 +346,13 @@ export default function InventoryPage({
                 </TableBody>
               </Table>
             )}
-          </Card>
+          </div>
         </>
       )}
 
       {tab === 'history' && (
-        <Card>
-          <div className="flex flex-col gap-3 border-b border-border p-4 lg:flex-row lg:items-center lg:justify-between">
+        <>
+          <div className="mb-3 flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <div className="flex flex-1 flex-col gap-3 sm:flex-row sm:items-center">
               <div className="relative w-full sm:w-72">
                 <Search className="pointer-events-none absolute start-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
@@ -364,6 +362,7 @@ export default function InventoryPage({
                   placeholder={t('Search product, SKU, reason or note…')}
                   className="ps-9"
                   aria-label={t('Search movement history')}
+                  dir="auto"
                 />
               </div>
               <Select value={historySource} onValueChange={setHistorySource}>
@@ -401,10 +400,11 @@ export default function InventoryPage({
               <RefreshCw className={cn('h-4 w-4', historyQuery.isFetching && 'animate-spin')} />
             </Button>
           </div>
-          <div className="border-b border-border/70 bg-muted/20 px-4 py-2.5 text-xs text-muted-foreground">
-            {t('Every stock change is appended with product snapshots. Opening balances from before the ledger was introduced are recorded as opening entries and reconcile against live stock.')}
-          </div>
-          {historyQuery.isLoading ? (
+          <div className="overflow-hidden rounded-[10px] border border-border bg-card">
+            <div className="border-b border-border bg-muted/40 px-4 py-2.5 text-xs text-muted-foreground">
+              {t('Every stock change is appended with product snapshots. Opening balances from before the ledger was introduced are recorded as opening entries and reconcile against live stock.')}
+            </div>
+            {historyQuery.isLoading ? (
             <div className="space-y-3 p-5">
               {Array.from({ length: 5 }).map((_, i) => (
                 <Skeleton key={i} className="h-16 w-full" />
@@ -438,12 +438,13 @@ export default function InventoryPage({
                 ) : undefined
               }
             />
-          ) : (
-            <div className="p-4">
-              <StockMovementList movements={movements} />
-            </div>
-          )}
-        </Card>
+            ) : (
+              <div className="p-4">
+                <StockMovementList movements={movements} />
+              </div>
+            )}
+          </div>
+        </>
       )}
 
       {adjusting && (

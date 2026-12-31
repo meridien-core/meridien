@@ -27,7 +27,7 @@ export function DeliveryFeeControl({
   idPrefix?: string
 }) {
   return (
-    <div className="rounded-[14px] border border-border bg-card/70 p-3.5">
+    <div className="rounded-[10px] border border-border bg-card/70 p-3.5">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="flex items-center gap-1.5 text-sm font-medium">
@@ -38,7 +38,7 @@ export function DeliveryFeeControl({
             {t('Choose free delivery or add a fee for this delivery address.')}
           </p>
         </div>
-        <div className="inline-flex flex-wrap gap-1 rounded-full border border-border bg-muted/50 p-1">
+        <div className="inline-flex flex-wrap gap-1 rounded-[8px] border border-border bg-muted p-1">
           {[
             { value: false, label: t('Free') },
             { value: true, label: t('Add fee') },
@@ -52,9 +52,9 @@ export function DeliveryFeeControl({
                 disabled={disabled}
                 onClick={() => onEnabledChange(choice.value)}
                 className={cn(
-                  'rounded-full px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
+                  'rounded-[6px] px-3.5 py-1.5 text-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-40',
                   active
-                    ? 'bg-card text-foreground shadow-sm'
+                    ? 'bg-card text-foreground'
                     : 'text-muted-foreground hover:text-foreground',
                 )}
               >
@@ -79,6 +79,7 @@ export function DeliveryFeeControl({
               placeholder="0.00"
               inputMode="decimal"
               autoFocus
+              dir="ltr"
             />
           </Field>
         </div>

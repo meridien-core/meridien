@@ -17,6 +17,24 @@ export type OrderStatus =
   | 'cancelled'
   | 'returned'
 
+export type PaymentMethod = 'cod' | 'cash' | 'instapay' | 'wallet' | 'card'
+
+export type PaymentStatus =
+  | 'unpaid'
+  | 'paid'
+  | 'cod_collected'
+  | 'settled'
+  | 'refunded'
+
+export type ShipmentEventStatus =
+  | 'prepared'
+  | 'shipped'
+  | 'in_transit'
+  | 'out_for_delivery'
+  | 'delivered'
+  | 'failed_attempt'
+  | 'returned'
+
 export interface ProductOption {
   key: string
   name: string
@@ -138,6 +156,13 @@ export interface OrderAddressInput {
   attributes: Record<string, string>
 }
 
+export interface ShipmentEvent {
+  id: string
+  status: ShipmentEventStatus
+  note: string
+  createdAt: string
+}
+
 export interface OrderShipment {
   id: string
   orderId: string
@@ -153,7 +178,10 @@ export interface OrderShipment {
   areaName: string
   areaNameAr: string
   costCents: number
+  actualCostCents: number | null
+  trackingNumber: string
   address: OrderAddress
+  events: ShipmentEvent[]
   resolvedAt: string
   createdAt: string
   updatedAt: string
@@ -179,6 +207,9 @@ export interface Order {
   shippingAreaName?: string
   shippingAreaNameAr?: string
   status: OrderStatus
+  paymentMethod: PaymentMethod | ''
+  paymentStatus: PaymentStatus | ''
+  paymentUpdatedAt: string
   notes: string
   items: OrderItem[]
   deliveryAddress: OrderAddress | null
@@ -289,6 +320,23 @@ export interface ShipOrderInput {
   zoneId: string
   areaId: string
   address: OrderAddress
+  trackingNumber?: string
+  actualCostCents?: number | null
+}
+
+export interface ShipmentDetailsInput {
+  trackingNumber: string
+  actualCostCents: number | null
+}
+
+export interface ShipmentEventInput {
+  status: ShipmentEventStatus
+  note: string
+}
+
+export interface OrderPaymentInput {
+  paymentMethod: PaymentMethod | ''
+  paymentStatus: PaymentStatus | ''
 }
 
 export interface OrderPage {
@@ -330,6 +378,8 @@ export interface PlaceOrderInput {
   shippingRegionId?: string
   shippingZoneId?: string
   shippingAreaId?: string
+  paymentMethod?: PaymentMethod | ''
+  paymentStatus?: PaymentStatus | ''
 }
 
 export type CustomerType = 'individual' | 'business'
@@ -460,7 +510,9 @@ export interface StockMovement {
 }
 
 export interface Overview {
-  totalRevenueCents: number
+  grossSalesCents: number
+  unsettledCodCents: number
+  carrierCostCents: number
   totalOrders: number
   pendingOrders: number
   processingOrders: number
@@ -477,7 +529,7 @@ export interface Overview {
 
 export interface RevenuePoint {
   date: string
-  revenueCents: number
+  grossSalesCents: number
   orderCount: number
 }
 

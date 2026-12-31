@@ -37,6 +37,10 @@ var shippingHeaders = []string{
 	"Notes",
 	"Item Count",
 	"Items",
+	"Tracking Number",
+	"Actual Carrier Cost",
+	"Payment Method",
+	"Payment Status",
 }
 
 // ShippingCSV renders one ready-to-ship manifest row per order using the
@@ -86,6 +90,7 @@ func shippingRows(orders []domain.Order, currency string) [][]string {
 		}
 		provider, region, zone, area := "", "", "", ""
 		cost := ""
+		actualCost, tracking := "", ""
 		resolvedAt := ""
 		if shipment != nil {
 			provider = shipment.ProviderName
@@ -96,6 +101,10 @@ func shippingRows(orders []domain.Order, currency string) [][]string {
 			zone = shipment.ZoneName
 			area = shipment.AreaName
 			cost = formatCents(shipment.CostCents)
+			tracking = shipment.TrackingNumber
+			if shipment.ActualCostCents != nil {
+				actualCost = formatCents(*shipment.ActualCostCents)
+			}
 			if !shipment.ResolvedAt.IsZero() {
 				resolvedAt = shipment.ResolvedAt.UTC().Format(time.RFC3339)
 			}
@@ -128,6 +137,10 @@ func shippingRows(orders []domain.Order, currency string) [][]string {
 			o.Notes,
 			strconv.Itoa(len(o.Items)),
 			formatItems(o.Items),
+			tracking,
+			actualCost,
+			o.PaymentMethod,
+			o.PaymentStatus,
 		})
 	}
 	return rows

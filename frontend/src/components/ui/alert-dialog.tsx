@@ -29,7 +29,7 @@ const AlertDialogContent = forwardRef<
     <AlertDialogPrimitive.Content
       ref={ref}
       className={cn(
-        'alert-content fixed left-1/2 top-1/2 z-[60] grid max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md gap-4 overflow-y-auto rounded-[18px] border border-border bg-popover p-5 text-popover-foreground shadow-[0_40px_100px_-30px_rgba(0,0,0,0.6)] sm:p-6',
+        'alert-content fixed left-1/2 top-1/2 z-[60] grid max-h-[calc(100dvh-1.5rem)] w-[calc(100vw-1.5rem)] max-w-md gap-4 overflow-y-auto rounded-[10px] border border-border bg-popover p-5 text-popover-foreground shadow-[0_40px_100px_-30px_rgba(0,0,0,0.6)] sm:p-6',
         className,
       )}
       {...props}

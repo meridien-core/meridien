@@ -12,7 +12,8 @@ import type {
   ShippingProvider,
   ShippingZone,
 } from '../../lib/types'
-import { cn, formatMoney } from '../../lib/utils'
+import { centsToInput, cn, parseMoneyToCents } from '../../lib/utils'
+import { AutoBidi, Ltr, Money, RichText } from '../Bidi'
 import { Button } from '../ui/button'
 import {
   Dialog,
@@ -22,6 +23,7 @@ import {
   DialogHeader,
   DialogTitle,
 } from '../ui/dialog'
+import { Input } from '../ui/input'
 import { useToast } from '../ui/toast'
 import { ShippingDestinationResolver } from './ShippingDestinationResolver'
 import type { ShippingDestinationValue } from './ShippingDestinationPicker'
@@ -143,6 +145,12 @@ export function ShipOrderDialog({
     areaId: order.shipment?.areaId || order.shippingAreaId || '',
   })
   const [selectedZone, setSelectedZone] = useState<ShippingZone | null>(null)
+  const [trackingNumber, setTrackingNumber] = useState(order.shipment?.trackingNumber ?? '')
+  const [actualCostInput, setActualCostInput] = useState(
+    order.shipment?.actualCostCents != null
+      ? centsToInput(order.shipment.actualCostCents)
+      : '',
+  )
   const [localError, setLocalError] = useState('')
 
   useEffect(() => {
@@ -179,22 +187,40 @@ export function ShipOrderDialog({
       if (!destination.providerCode || !destination.regionId || !destination.zoneId) {
         throw new Error(t('Select a shipping company, region and zone before shipping.'))
       }
+      let actualCostCents: number | null = null
+      const rawCost = actualCostInput.trim()
+      if (rawCost !== '') {
+        const parsed = parseMoneyToCents(rawCost)
+        if (parsed === null) {
+          throw new Error(t('Enter a valid carrier cost with up to 2 decimal places.'))
+        }
+        actualCostCents = parsed
+      }
       return api.shipOrder(order.id, {
         providerCode: destination.providerCode,
         regionId: destination.regionId,
         zoneId: destination.zoneId,
         areaId: destination.areaId,
         address: selectedChoice.address,
+        trackingNumber: trackingNumber.trim(),
+        actualCostCents,
       })
     },
     onSuccess: (updated) => {
       setLocalError('')
       toast({
         title: t('Shipping resolved'),
-        description: t('Order #{id} is assigned to {provider} and ready to ship.', {
-          id: order.id.slice(0, 8),
-          provider: updated.shipment?.providerName || updated.shippingProviderName || '',
-        }),
+        description: (
+          <RichText
+            template={t('Order #{id} is assigned to {provider} and ready to ship.')}
+            params={{
+              id: order.id.slice(0, 8),
+              provider: updated.shipment?.providerName || updated.shippingProviderName || '',
+            }}
+            ltr={['id']}
+            auto={['provider']}
+          />
+        ),
         variant: 'success',
       })
       onShipped(updated)
@@ -208,7 +234,7 @@ export function ShipOrderDialog({
       <DialogContent className="max-w-2xl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Truck className="h-5 w-5 text-primary" />
+            <Truck className="h-5 w-5 text-muted-foreground" />
             {t('Resolve shipping')}
           </DialogTitle>
           <DialogDescription>
@@ -217,22 +243,22 @@ export function ShipOrderDialog({
         </DialogHeader>
 
         <div className="space-y-4">
-          <div className="grid gap-2 rounded-[14px] border border-border bg-muted/20 p-3.5 text-xs sm:grid-cols-3">
+          <div className="grid gap-2 rounded-[10px] border border-border bg-muted/20 p-3.5 text-xs sm:grid-cols-3">
             <div>
-              <p className="font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="mono-label">
                 {t('Order')}
               </p>
-              <p className="mt-1 font-medium text-foreground">#{order.id.slice(0, 8)}</p>
+              <p className="mt-1 font-medium text-foreground"><Ltr>#{order.id.slice(0, 8)}</Ltr></p>
               <p className="mt-0.5 text-muted-foreground">
-                {order.customerName || t('Walk-in customer')}
+                {order.customerName ? <AutoBidi>{order.customerName}</AutoBidi> : t('Walk-in customer')}
               </p>
             </div>
             <div>
-              <p className="font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="mono-label">
                 {t('Order total')}
               </p>
-              <p className="mt-1 font-medium text-foreground">
-                {formatMoney(order.totalCents, currency)}
+              <p className="mt-1 font-medium text-foreground tabular-nums">
+                <Money cents={order.totalCents} currency={currency} />
               </p>
               <p className="mt-0.5 text-muted-foreground">
                 {order.itemCount === 1
@@ -241,11 +267,11 @@ export function ShipOrderDialog({
               </p>
             </div>
             <div>
-              <p className="font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="mono-label">
                 {t('Customer-facing delivery fee')}
               </p>
-              <p className="mt-1 font-medium text-foreground">
-                {formatMoney(order.deliveryFeeCents, currency)}
+              <p className="mt-1 font-medium text-foreground tabular-nums">
+                <Money cents={order.deliveryFeeCents} currency={currency} />
               </p>
               <p className="mt-0.5 text-muted-foreground">
                 {t('Snapshotted on the order — carrier rates do not change it.')}
@@ -254,11 +280,11 @@ export function ShipOrderDialog({
           </div>
 
           <div>
-            <p className="text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+            <p className="mono-label">
               {t('Address to ship to')}
             </p>
             {choices.length === 0 ? (
-              <p className="mt-2 rounded-[12px] border border-dashed border-border bg-muted/20 px-3.5 py-3 text-xs text-muted-foreground">
+              <p className="mt-2 rounded-[10px] border border-dashed border-border bg-muted/20 px-3.5 py-3 text-xs text-muted-foreground">
                 {t('No address is available. Add a delivery address to the order or the customer first.')}
               </p>
             ) : (
@@ -286,35 +312,35 @@ export function ShipOrderDialog({
                         setLocalError('')
                       }}
                       className={cn(
-                        'rounded-[14px] border p-3 text-start transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
+                        'rounded-[10px] border p-3 text-start transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring/40',
                         selected
-                          ? 'border-primary/50 bg-primary/5 ring-1 ring-primary/25'
-                          : 'border-border bg-card/70 hover:border-primary/30',
+                          ? 'border-foreground/30 bg-muted/50 ring-1 ring-foreground/15'
+                          : 'border-border bg-card/70 hover:border-foreground/25',
                       )}
                     >
                       <div className="mb-1.5 flex items-center gap-2">
                         <span
                           className={cn(
                             'flex h-4 w-4 shrink-0 items-center justify-center rounded-full border',
-                            selected ? 'border-primary bg-primary' : 'border-border',
+                            selected ? 'border-foreground bg-foreground' : 'border-border',
                           )}
                         >
-                          {selected && <span className="h-1.5 w-1.5 rounded-full bg-primary-foreground" />}
+                          {selected && <span className="h-1.5 w-1.5 rounded-full bg-background" />}
                         </span>
-                        <span className="text-xs font-semibold">{choice.title}</span>
+                        <AutoBidi className="text-xs font-semibold">{choice.title}</AutoBidi>
                       </div>
                       <p className="flex items-start gap-1.5 text-sm font-medium leading-relaxed">
                         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-muted-foreground" />
-                        <span>{choice.address.line1}</span>
+                        <span dir="auto">{choice.address.line1}</span>
                       </p>
                       {choice.address.line2 && (
-                        <p className="ms-5 mt-0.5 text-xs text-muted-foreground">{choice.address.line2}</p>
+                        <p dir="auto" className="ms-5 mt-0.5 text-xs text-muted-foreground">{choice.address.line2}</p>
                       )}
                       <p className="ms-5 mt-1 text-xs text-muted-foreground">
-                        {formatLocation(choice.address.location, language)}
+                        <AutoBidi>{formatLocation(choice.address.location, language)}</AutoBidi>
                       </p>
                       {differsFromOrder && (
-                        <p className="mt-2 text-[11px] font-medium text-amber-600 dark:text-amber-400">
+                        <p className="mt-2 text-[11px] font-medium text-warning">
                           {t('Differs from the order delivery address')}
                         </p>
                       )}
@@ -326,14 +352,14 @@ export function ShipOrderDialog({
           </div>
 
           {hasConflict && (
-            <div className="flex items-start gap-2 rounded-[12px] border border-amber-500/30 bg-amber-500/10 px-3.5 py-2.5 text-xs leading-relaxed text-foreground">
-              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-600 dark:text-amber-400" />
+            <div className="flex items-start gap-2 rounded-[10px] border border-warning/30 bg-warning-soft px-3.5 py-2.5 text-xs leading-relaxed text-foreground">
+              <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-warning" />
               {t('This address differs from the order delivery address. Confirm the address the carrier should use before saving the shipment.')}
             </div>
           )}
 
-          <div className="rounded-[14px] border border-border bg-card/70 p-3.5">
-            <p className="mb-3 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+          <div className="rounded-[10px] border border-border bg-card/70 p-3.5">
+            <p className="mono-label mb-3">
               {t('Carrier destination')}
             </p>
             {providers.length === 0 ? (
@@ -354,17 +380,56 @@ export function ShipOrderDialog({
               />
             )}
             {selectedZone && (
-              <div className="mt-3 rounded-[12px] border border-border bg-muted/30 px-3.5 py-2.5">
+              <div className="mt-3 rounded-[8px] border border-border bg-muted/30 px-3.5 py-2.5">
                 <p className="text-xs font-medium text-foreground">
-                  {t('Carrier zone cost (internal): {price}', {
-                    price: formatMoney(selectedZone.priceCents, currency),
-                  })}
+                  {t('Carrier zone cost (internal):')} <Money cents={selectedZone.priceCents} currency={currency} />
                 </p>
                 <p className="mt-1 text-[11px] text-muted-foreground">
                   {t('Saved with the shipment separately from the customer-facing delivery fee.')}
                 </p>
               </div>
             )}
+          </div>
+
+          <div className="grid gap-3 rounded-[10px] border border-border bg-card/70 p-3.5 sm:grid-cols-2">
+            <div>
+              <label
+                htmlFor="ship-order-tracking"
+                className="mono-label mb-1.5 block"
+              >
+                {t('Tracking / AWB')}
+              </label>
+              <Input
+                id="ship-order-tracking"
+                value={trackingNumber}
+                onChange={(event) => {
+                  setTrackingNumber(event.target.value)
+                  setLocalError('')
+                }}
+                maxLength={255}
+                placeholder={t('e.g. AWB-12345')}
+                dir="ltr"
+              />
+            </div>
+            <div>
+              <label
+                htmlFor="ship-order-actual-cost"
+                className="mono-label mb-1.5 block"
+              >
+                {t('Actual carrier cost')} ({currency})
+              </label>
+              <Input
+                id="ship-order-actual-cost"
+                value={actualCostInput}
+                onChange={(event) => {
+                  setActualCostInput(event.target.value)
+                  setLocalError('')
+                }}
+                inputMode="decimal"
+                placeholder={t('Optional — defaults to zone cost')}
+                dir="ltr"
+              />
+            </div>
           </div>
 
           {localError && <p className="text-xs font-medium text-destructive">{localError}</p>}

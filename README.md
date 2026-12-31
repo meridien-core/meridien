@@ -28,17 +28,19 @@ Keep contact details, notes, and multiple delivery addresses for each customer, 
 
 ### Take orders in one guided flow
 
-The full-page checkout lets you find or add a customer, choose a delivery address, and search the catalog without leaving the page. Choose free delivery or enter a fixed delivery fee, review the order, and place it with stock updated in the same step.
+The full-page checkout lets you find or add a customer, choose a delivery address, and search the catalog without leaving the page. Choose free delivery or enter a fixed delivery fee, record the customer's payment method (cash on delivery, cash, InstaPay, wallet, or card), review the order, and place it with stock updated in the same step.
 
-Orders move through a clear lifecycle: pending, processing, shipped, delivered, and completed, with cancellation and return paths where they make sense. Every order keeps its own status history, and cancelling or returning an order restores stock exactly once.
+Orders move through a clear lifecycle: pending, processing, shipped, delivered, and completed, with cancellation and return paths where they make sense. Every order keeps its own status history, and cancelling or returning an order restores stock exactly once. Payment status follows the order: non-COD orders start paid, while cash-on-delivery orders start unpaid and become collected on delivery.
 
 ![Meridien Core orders page showing order statuses, totals, and bulk actions](docs/screenshots/orders.png)
 
 ### Move shipments through one queue
 
-The Shipping workspace gathers processing orders that need attention. Match a delivery address against local carrier zoning data, choose the destination and carrier, and keep the internal carrier cost separate from the delivery fee shown to the customer.
+The Shipping workspace gathers processing orders that need attention. Match a delivery address against local carrier zoning data, choose the destination and carrier, and keep the internal carrier cost separate from the delivery fee shown to the customer. Add a tracking/AWB reference and, when the courier bill arrives, record the actual carrier cost.
 
-Resolved orders can be marked shipped individually or in bulk. Ready-to-ship orders can be exported as a CSV or Excel manifest without changing their status — handy for handing over a batch to a courier.
+Resolved orders can be marked shipped individually or in bulk. Ready-to-ship orders can be exported as a CSV or Excel manifest without changing their status — handy for handing over a batch to a courier. Each shipment keeps an append-only timeline of carrier progress events (prepared, shipped, in transit, out for delivery, delivered, failed attempt, returned) while the order status stays authoritative.
+
+A dedicated **COD awaiting settlement** queue lists delivered or completed cash-on-delivery orders whose cash has not yet been reconciled. Select one or many and mark them settled when the carrier pays out. The dashboard keeps **gross sales**, **unsettled COD**, and **carrier costs** separate so you always know what you sold, what the courier still owes you, and what shipping actually cost.
 
 ![Meridien Core shipping workspace in the light theme showing the shipping queue](docs/screenshots/shipping.png)
 

@@ -50,6 +50,9 @@ func (s *stubOrderRepo) ListByCustomer(_ context.Context, _ string) ([]domain.Or
 func (s *stubOrderRepo) ListReadyToShip(_ context.Context) ([]domain.Order, error) {
 	return nil, nil
 }
+func (s *stubOrderRepo) ListAwaitingSettlement(_ context.Context) ([]domain.Order, error) {
+	return nil, nil
+}
 func (s *stubOrderRepo) PlaceOrder(_ context.Context, cmd domain.PlaceOrderCommand) (*domain.Order, error) {
 	s.placed = &cmd
 	return &domain.Order{ID: "order-1", TotalCents: 100}, nil
@@ -73,6 +76,18 @@ func (s *stubOrderRepo) SetDeliveryFee(_ context.Context, orderID string, feeCen
 }
 func (s *stubOrderRepo) SetShipment(_ context.Context, shipment *domain.OrderShipment) (*domain.Order, error) {
 	return &domain.Order{ID: shipment.OrderID, Shipment: shipment}, nil
+}
+func (s *stubOrderRepo) UpdateShipmentDetails(_ context.Context, orderID, _ string, _ *int64) (*domain.Order, error) {
+	return &domain.Order{ID: orderID}, nil
+}
+func (s *stubOrderRepo) RecordShipmentEvent(_ context.Context, orderID, _, _ string) (*domain.Order, error) {
+	return &domain.Order{ID: orderID}, nil
+}
+func (s *stubOrderRepo) SetPayment(_ context.Context, orderID, method, status string) (*domain.Order, error) {
+	return &domain.Order{ID: orderID, PaymentMethod: method, PaymentStatus: status}, nil
+}
+func (s *stubOrderRepo) SettleCOD(_ context.Context, orderID string) (*domain.Order, error) {
+	return &domain.Order{ID: orderID, PaymentMethod: domain.PaymentMethodCOD, PaymentStatus: domain.PaymentStatusSettled}, nil
 }
 
 func TestPlaceOrderMergesLinesAndValidates(t *testing.T) {

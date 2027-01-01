@@ -8,7 +8,12 @@ publishes:
   (per-user install, no administrator prompt).
 - `Meridien-Core-windows-amd64-portable.exe` — standalone executable.
 - `Meridien-Core-linux-amd64.deb` — Ubuntu package for amd64 systems.
+- `CHANGELOG.md` — release changelog snapshot.
 - `SHA256SUMS.txt` — SHA-256 checksums for all release files.
+
+Release notes are taken from the matching version section in
+[CHANGELOG.md](../CHANGELOG.md). The workflow fails a tag release before building
+if that section is missing.
 
 Asset filenames intentionally do not include the version, so the website and
 other links can use GitHub's stable latest-release redirect:
@@ -40,23 +45,38 @@ sudo apt install ./Meridien-Core-linux-amd64.deb
 
 ## Cutting a release
 
-1. Make sure `main` is green in CI and run the manual smoke pass in
-   [SMOKE_TEST.md](SMOKE_TEST.md).
-2. Optionally update the development version `0.1.0` in `wails.json` and
-   `app.go` (the release workflow overrides both from the tag).
-3. Tag and push:
+1. Update the development version in `wails.json`, `frontend/package.json`
+   (and `frontend/package-lock.json`), and `app.go` to the release version
+   (`X.Y.Z`). The release workflow also overrides the version from the tag.
+2. Add the release entry to [CHANGELOG.md](../CHANGELOG.md) using a
+   `## [X.Y.Z] - YYYY-MM-DD` heading and update the compare links at the bottom.
+   Verify extraction locally:
 
    ```bash
-   git tag -a v0.1.0 -m "Meridien Core v0.1.0"
-   git push origin v0.1.0
+   ./scripts/changelog-section.sh X.Y.Z
    ```
 
-4. The workflow computes the version from the tag, builds the Windows app and
-   NSIS installer, builds the Linux app and `.deb`, then combines their assets
-   and checksums in a published GitHub Release with auto-generated notes.
+3. Run the manual smoke pass in [SMOKE_TEST.md](SMOKE_TEST.md) and update
+   [SMOKE_TEST_REPORT.md](SMOKE_TEST_REPORT.md) with the date, commit/binary,
+   results, and any untested gaps.
+4. Run `./scripts/verify.sh`, commit the release changes, and push `main`.
+   Wait for the `CI` workflow on that commit to finish green.
+5. Tag and push the release:
 
-Pushing the tag is the source of truth: if the tag is `v0.2.0`, the app version,
-Windows file metadata, and Linux package version all become `0.2.0`. Release
+   ```bash
+   git tag -a vX.Y.Z -m "Meridien Core vX.Y.Z"
+   git push origin vX.Y.Z
+   ```
+
+6. The workflow computes the version from the tag, validates and extracts the
+   matching changelog section, builds the Windows app and NSIS installer,
+   builds the Linux app and `.deb`, then publishes a GitHub Release containing
+   the assets, checksums, `CHANGELOG.md`, and the extracted release notes.
+7. Verify the published GitHub Release: notes match the changelog, all assets
+   and checksums are present, and the tag points to the intended commit.
+
+Pushing the tag is the source of truth: if the tag is `v0.3.0`, the app version,
+Windows file metadata, and Linux package version all become `0.3.0`. Release
 asset filenames stay versionless so `/releases/latest/download/...` links
 remain stable across releases.
 
@@ -64,7 +84,8 @@ remain stable across releases.
 
 Running the workflow from **Actions → Release → Run workflow** builds both
 platforms and uploads their artifacts to the workflow run without creating a
-GitHub Release. It uses the `productVersion` in `wails.json` as the version.
+GitHub Release or publishing notes. It uses the `productVersion` in `wails.json`
+as the version.
 
 ## Building the Windows installer locally
 
@@ -79,7 +100,7 @@ go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
 
 wails build -clean -platform windows/amd64 -nsis -installscope user `
   -trimpath -webview2 download `
-  -ldflags "-s -w -X main.appVersion=0.1.0"
+  -ldflags "-s -w -X main.appVersion=0.3.0"
 ```
 
 Outputs land in `build/bin/`:
@@ -100,8 +121,8 @@ cd ..
 go install github.com/wailsapp/wails/v2/cmd/wails@v2.17.4
 
 wails build -clean -platform linux/amd64 -tags webkit2_41 \
-  -trimpath -ldflags "-s -w -X main.appVersion=0.1.0"
-./scripts/package-deb.sh 0.1.0
+  -trimpath -ldflags "-s -w -X main.appVersion=0.3.0"
+./scripts/package-deb.sh 0.3.0
 ```
 
 The local packaging script writes the versioned package to

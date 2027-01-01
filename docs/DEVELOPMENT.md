@@ -101,7 +101,8 @@ The Go suite includes binding-level integration tests (`app_integration_test.go`
 covering a full order flow, persistence across reopen, upgrading a legacy
 workspace to the EGP default, server-side shipping/settlement queue bindings and
 CSV/XLSX reconciliation imports (including stale-preview atomic rollback). For a
-manual desktop release pass, follow [SMOKE_TEST.md](SMOKE_TEST.md).
+manual desktop release pass, follow [SMOKE_TEST.md](SMOKE_TEST.md) and record
+the results in [SMOKE_TEST_REPORT.md](SMOKE_TEST_REPORT.md).
 
 ## Data storage and migrations
 

@@ -1,7 +1,9 @@
 # Meridien Core — release smoke checklist
 
-Run this short pass on the built desktop binary before tagging a release. Use a
-disposable database path so real workspace data is untouched:
+Run this short pass on the built desktop binary before tagging a release, then
+record the date, commit/binary, environment, results, and any skipped items in
+[SMOKE_TEST_REPORT.md](SMOKE_TEST_REPORT.md). Use a disposable database path so
+real workspace data is untouched:
 
 ```bash
 MERIDIEN_DB_PATH=/tmp/meridien-smoke/meridien.sqlite ./build/bin/meridien-core
@@ -101,5 +103,9 @@ MERIDIEN_DB_PATH=/tmp/meridien-smoke/meridien.sqlite ./build/bin/meridien-core
       settlement queue; existing resolved shipments gain a prepared event.
 - [ ] Launch a second time: no migration errors and data is unchanged.
 
-Automated coverage for the binding layer and legacy upgrade lives in
-`app_integration_test.go`; the full automated suite is `./scripts/verify.sh`.
+Automated coverage for the binding layer, shipping/settlement queues, courier
+reconciliation, and legacy upgrade lives in `app_integration_test.go`,
+`app_shipping_queue_reconciliation_test.go`, `internal/reconcile/*_test.go`,
+`internal/store/shipping_queue_test.go`, and `internal/tabular/*_test.go`; the
+full automated suite is `./scripts/verify.sh`. See
+[SMOKE_TEST_REPORT.md](SMOKE_TEST_REPORT.md) for the latest recorded pass.

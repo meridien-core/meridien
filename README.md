@@ -85,8 +85,10 @@ On other Linux distributions or macOS, Meridien Core can be built from source. S
 - [Development & technical reference](docs/DEVELOPMENT.md) — local setup, builds, tests, architecture, data storage, address packs, and shipping internals
 - [Shipping research & design notes](docs/SHIPPING_RESEARCH.md) — carrier datasets, design decisions, and open questions
 - [Courier reconciliation import](docs/SHIPPING_RECONCILIATION.md) — CSV/XLSX report template, status aliases, matching, COD rules and audit trail
-- [Releasing Meridien Core](docs/RELEASING.md) — release builds, installers, and signing
+- [Changelog](CHANGELOG.md) — notable changes in each Meridien Core release
+- [Releasing Meridien Core](docs/RELEASING.md) — release builds, installers, changelog notes, and signing
 - [Release smoke checklist](docs/SMOKE_TEST.md) — manual checks before publishing a release
+- [Latest smoke test report](docs/SMOKE_TEST_REPORT.md) — recorded results for the current release candidate
 
 ## License
 

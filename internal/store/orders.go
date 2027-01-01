@@ -308,7 +308,7 @@ func loadOrderShipment(ctx context.Context, q DBTX, orderID string) (*domain.Ord
 
 func loadShipmentEvents(ctx context.Context, q DBTX, shipmentID string) ([]domain.ShipmentEvent, error) {
 	rows, err := q.QueryContext(ctx, `
-		SELECT id, shipment_id, order_id, status, note, created_at
+		SELECT id, shipment_id, order_id, status, note, source, source_ref, created_at
 		FROM shipment_events
 		WHERE shipment_id = ?
 		ORDER BY created_at ASC, id ASC`, shipmentID)
@@ -324,7 +324,7 @@ func loadShipmentEvents(ctx context.Context, q DBTX, shipmentID string) ([]domai
 		)
 		if err := rows.Scan(
 			&event.ID, &event.ShipmentID, &event.OrderID, &event.Status,
-			&event.Note, &createdRaw,
+			&event.Note, &event.Source, &event.SourceRef, &createdRaw,
 		); err != nil {
 			return nil, fmt.Errorf("scan shipment event: %w", err)
 		}
@@ -945,104 +945,117 @@ func (r *OrderRepository) UpdateStatus(ctx context.Context, id string, status do
 		if err != nil {
 			return err
 		}
-		if order.Status == status {
-			updated = order
-			return nil
-		}
-		if !orderTransitionAllowed(order.Status, status) {
-			return fmt.Errorf("%w: cannot change order from %q to %q", domain.ErrInvalidTransition, order.Status, status)
-		}
-		if status == domain.OrderStatusShipped {
-			var resolved int
-			err := tx.QueryRowContext(ctx, `
-				SELECT COUNT(*) FROM order_shipments
-				WHERE order_id = ? AND resolved_at != ''`, id).Scan(&resolved)
-			if err != nil {
-				return fmt.Errorf("check resolved shipping: %w", err)
-			}
-			if resolved == 0 {
-				return fmt.Errorf("%w: resolve shipping before marking the order as shipped", domain.ErrInvalidTransition)
-			}
-		}
-
-		now := time.Now().UTC()
-		nowRaw := formatTime(now)
-		if status == domain.OrderStatusCancelled || status == domain.OrderStatusReturned {
-			source := domain.StockSourceOrderCancel
-			reason := "Order cancelled — stock restored"
-			if status == domain.OrderStatusReturned {
-				source = domain.StockSourceOrderReturn
-				reason = "Order returned — stock restored"
-			}
-			for _, item := range order.Items {
-				if err := changeOrderItemStockTx(ctx, tx, item, item.Quantity, source, reason, id, now); err != nil {
-					return err
-				}
-			}
-		}
-
-		paymentStatus := order.PaymentStatus
-		paymentUpdatedRaw := ""
-		if !order.PaymentUpdatedAt.IsZero() {
-			paymentUpdatedRaw = formatTime(order.PaymentUpdatedAt)
-		}
-		paymentChanged := false
-		if order.PaymentMethod == domain.PaymentMethodCOD &&
-			(status == domain.OrderStatusDelivered || status == domain.OrderStatusCompleted) &&
-			paymentStatus == domain.PaymentStatusUnpaid {
-			paymentStatus = domain.PaymentStatusCODCollected
-			paymentChanged = true
-		}
-		if (status == domain.OrderStatusCancelled || status == domain.OrderStatusReturned) &&
-			(paymentStatus == domain.PaymentStatusPaid ||
-				paymentStatus == domain.PaymentStatusCODCollected ||
-				paymentStatus == domain.PaymentStatusSettled) {
-			paymentStatus = domain.PaymentStatusRefunded
-			paymentChanged = true
-		}
-		if paymentChanged {
-			paymentUpdatedRaw = nowRaw
-		}
-
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE orders
-			SET status = ?, payment_status = ?, payment_updated_at = ?, updated_at = ?
-			WHERE id = ?`,
-			string(status), paymentStatus, paymentUpdatedRaw, nowRaw, id,
-		); err != nil {
-			return fmt.Errorf("update order status: %w", err)
-		}
-		if _, err := tx.ExecContext(ctx, `
-			INSERT INTO order_status_history (id, order_id, from_status, to_status, created_at)
-			VALUES (?, ?, ?, ?, ?)`,
-			uuid.NewString(), id, string(order.Status), string(status), nowRaw,
-		); err != nil {
-			return fmt.Errorf("record order status change: %w", err)
-		}
-		if order.Shipment != nil {
-			eventStatus := ""
-			switch status {
-			case domain.OrderStatusShipped:
-				eventStatus = domain.ShipmentEventShipped
-			case domain.OrderStatusDelivered:
-				eventStatus = domain.ShipmentEventDelivered
-			case domain.OrderStatusReturned:
-				eventStatus = domain.ShipmentEventReturned
-			}
-			if eventStatus != "" {
-				if err := insertShipmentEventTx(ctx, tx, order.Shipment.ID, id, eventStatus, "", nowRaw); err != nil {
-					return err
-				}
-			}
-		}
-
-		updated, err = getOrderByID(ctx, tx, id, true)
+		updated, err = transitionOrderTx(ctx, tx, order, status, appLifecycleMeta(time.Now().UTC()))
 		return err
 	})
 	if err != nil {
 		return nil, err
 	}
 	return updated, nil
+}
+
+// transitionOrderTx is the transaction-scoped lifecycle transition helper.
+// It is shared by interactive actions and bulk imports so stock restore,
+// payment collection/refund and audit rows always follow the same rules.
+func transitionOrderTx(ctx context.Context, tx *sql.Tx, order *domain.Order, status domain.OrderStatus, meta lifecycleMeta) (*domain.Order, error) {
+	if order.Status == status {
+		return order, nil
+	}
+	id := order.ID
+	if !orderTransitionAllowed(order.Status, status) {
+		return nil, fmt.Errorf("%w: cannot change order from %q to %q", domain.ErrInvalidTransition, order.Status, status)
+	}
+	if status == domain.OrderStatusShipped {
+		var resolved int
+		err := tx.QueryRowContext(ctx, `
+			SELECT COUNT(*) FROM order_shipments
+			WHERE order_id = ? AND resolved_at != ''`, id).Scan(&resolved)
+		if err != nil {
+			return nil, fmt.Errorf("check resolved shipping: %w", err)
+		}
+		if resolved == 0 {
+			return nil, fmt.Errorf("%w: resolve shipping before marking the order as shipped", domain.ErrInvalidTransition)
+		}
+	}
+
+	now := meta.nowTime()
+	eventTime := meta.eventTime()
+	nowRaw := formatTime(now)
+	eventRaw := formatTime(eventTime)
+	source := meta.Source
+	if source == "" {
+		source = "app"
+	}
+	if status == domain.OrderStatusCancelled || status == domain.OrderStatusReturned {
+		stockSource := domain.StockSourceOrderCancel
+		reason := "Order cancelled — stock restored"
+		if status == domain.OrderStatusReturned {
+			stockSource = domain.StockSourceOrderReturn
+			reason = "Order returned — stock restored"
+		}
+		for _, item := range order.Items {
+			if err := changeOrderItemStockTx(ctx, tx, item, item.Quantity, stockSource, reason, id, now); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	paymentStatus := order.PaymentStatus
+	paymentUpdatedRaw := ""
+	if !order.PaymentUpdatedAt.IsZero() {
+		paymentUpdatedRaw = formatTime(order.PaymentUpdatedAt)
+	}
+	paymentChanged := false
+	if order.PaymentMethod == domain.PaymentMethodCOD &&
+		(status == domain.OrderStatusDelivered || status == domain.OrderStatusCompleted) &&
+		paymentStatus == domain.PaymentStatusUnpaid {
+		paymentStatus = domain.PaymentStatusCODCollected
+		paymentChanged = true
+	}
+	if (status == domain.OrderStatusCancelled || status == domain.OrderStatusReturned) &&
+		(paymentStatus == domain.PaymentStatusPaid ||
+			paymentStatus == domain.PaymentStatusCODCollected ||
+			paymentStatus == domain.PaymentStatusSettled) {
+		paymentStatus = domain.PaymentStatusRefunded
+		paymentChanged = true
+	}
+	if paymentChanged {
+		paymentUpdatedRaw = eventRaw
+	}
+
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE orders
+		SET status = ?, payment_status = ?, payment_updated_at = ?, updated_at = ?
+		WHERE id = ?`,
+		string(status), paymentStatus, paymentUpdatedRaw, nowRaw, id,
+	); err != nil {
+		return nil, fmt.Errorf("update order status: %w", err)
+	}
+	if _, err := tx.ExecContext(ctx, `
+		INSERT INTO order_status_history (id, order_id, from_status, to_status, created_at, source, source_ref)
+		VALUES (?, ?, ?, ?, ?, ?, ?)`,
+		uuid.NewString(), id, string(order.Status), string(status), eventRaw, source, meta.SourceRef,
+	); err != nil {
+		return nil, fmt.Errorf("record order status change: %w", err)
+	}
+	if order.Shipment != nil {
+		eventStatus := ""
+		switch status {
+		case domain.OrderStatusShipped:
+			eventStatus = domain.ShipmentEventShipped
+		case domain.OrderStatusDelivered:
+			eventStatus = domain.ShipmentEventDelivered
+		case domain.OrderStatusReturned:
+			eventStatus = domain.ShipmentEventReturned
+		}
+		if eventStatus != "" {
+			if err := insertShipmentEventMetaTx(ctx, tx, order.Shipment.ID, id, eventStatus, meta.EventNote, eventRaw, source, meta.SourceRef); err != nil {
+				return nil, err
+			}
+		}
+	}
+
+	return getOrderByID(ctx, tx, id, true)
 }
 
 // UpdateShipmentDetails records the carrier tracking/AWB reference and the
@@ -1175,23 +1188,8 @@ func (r *OrderRepository) SettleCOD(ctx context.Context, orderID string) (*domai
 		if err != nil {
 			return err
 		}
-		if order.PaymentMethod != domain.PaymentMethodCOD {
-			return fmt.Errorf("%w: order %s is not cash on delivery", domain.ErrInvalidOrder, orderID)
-		}
-		if order.Status != domain.OrderStatusDelivered && order.Status != domain.OrderStatusCompleted {
-			return fmt.Errorf("%w: order %s is not delivered or completed", domain.ErrInvalidOrder, orderID)
-		}
-		if order.PaymentStatus != domain.PaymentStatusUnpaid &&
-			order.PaymentStatus != domain.PaymentStatusCODCollected {
-			return fmt.Errorf("%w: order %s is %s and cannot be settled", domain.ErrInvalidOrder, orderID, order.PaymentStatus)
-		}
-		nowRaw := formatTime(time.Now().UTC())
-		if _, err := tx.ExecContext(ctx, `
-			UPDATE orders
-			SET payment_status = ?, payment_updated_at = ?, updated_at = ?
-			WHERE id = ?`, domain.PaymentStatusSettled, nowRaw, nowRaw, orderID,
-		); err != nil {
-			return fmt.Errorf("settle COD order: %w", err)
+		if err := settleCODTx(ctx, tx, order, appLifecycleMeta(time.Now().UTC())); err != nil {
+			return err
 		}
 		updated, err = getOrderByID(ctx, tx, orderID, true)
 		return err
@@ -1200,6 +1198,31 @@ func (r *OrderRepository) SettleCOD(ctx context.Context, orderID string) (*domai
 		return nil, err
 	}
 	return updated, nil
+}
+
+// settleCODTx is the transaction-scoped COD settlement helper shared by the
+// interactive settlement queue and the reconciliation importer.
+func settleCODTx(ctx context.Context, tx *sql.Tx, order *domain.Order, meta lifecycleMeta) error {
+	if order.PaymentMethod != domain.PaymentMethodCOD {
+		return fmt.Errorf("%w: order %s is not cash on delivery", domain.ErrInvalidOrder, order.ID)
+	}
+	if order.Status != domain.OrderStatusDelivered && order.Status != domain.OrderStatusCompleted {
+		return fmt.Errorf("%w: order %s is not delivered or completed", domain.ErrInvalidOrder, order.ID)
+	}
+	if order.PaymentStatus != domain.PaymentStatusUnpaid &&
+		order.PaymentStatus != domain.PaymentStatusCODCollected {
+		return fmt.Errorf("%w: order %s is %s and cannot be settled", domain.ErrInvalidOrder, order.ID, order.PaymentStatus)
+	}
+	eventRaw := formatTime(meta.eventTime())
+	nowRaw := formatTime(meta.nowTime())
+	if _, err := tx.ExecContext(ctx, `
+		UPDATE orders
+		SET payment_status = ?, payment_updated_at = ?, updated_at = ?
+		WHERE id = ?`, domain.PaymentStatusSettled, eventRaw, nowRaw, order.ID,
+	); err != nil {
+		return fmt.Errorf("settle COD order: %w", err)
+	}
+	return nil
 }
 
 // ListAwaitingSettlement returns delivered/completed COD orders whose cash has
@@ -1236,14 +1259,53 @@ func (r *OrderRepository) ListAwaitingSettlement(ctx context.Context) ([]domain.
 }
 
 func insertShipmentEventTx(ctx context.Context, tx *sql.Tx, shipmentID, orderID, status, note, createdAt string) error {
+	return insertShipmentEventMetaTx(ctx, tx, shipmentID, orderID, status, note, createdAt, "app", "")
+}
+
+func insertShipmentEventMetaTx(ctx context.Context, tx *sql.Tx, shipmentID, orderID, status, note, createdAt, source, sourceRef string) error {
+	if source == "" {
+		source = "app"
+	}
 	if _, err := tx.ExecContext(ctx, `
-		INSERT INTO shipment_events (id, shipment_id, order_id, status, note, created_at)
-		VALUES (?, ?, ?, ?, ?, ?)`,
-		uuid.NewString(), shipmentID, orderID, status, note, createdAt,
+		INSERT INTO shipment_events (id, shipment_id, order_id, status, note, created_at, source, source_ref)
+		VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+		uuid.NewString(), shipmentID, orderID, status, note, createdAt, source, sourceRef,
 	); err != nil {
 		return fmt.Errorf("record shipment event: %w", err)
 	}
 	return nil
+}
+
+// lifecycleMeta attributes lifecycle/event writes to their source (app or
+// courier import) and allows imports to use the carrier's occurred timestamp
+// while still updating the order's own updated_at to the import time.
+type lifecycleMeta struct {
+	Source     string
+	SourceRef  string
+	OccurredAt time.Time
+	EventNote  string
+	Now        time.Time
+}
+
+func appLifecycleMeta(now time.Time) lifecycleMeta {
+	return lifecycleMeta{Source: "app", Now: now}
+}
+
+func (m lifecycleMeta) eventTime() time.Time {
+	if !m.OccurredAt.IsZero() {
+		return m.OccurredAt.UTC()
+	}
+	if !m.Now.IsZero() {
+		return m.Now.UTC()
+	}
+	return time.Now().UTC()
+}
+
+func (m lifecycleMeta) nowTime() time.Time {
+	if !m.Now.IsZero() {
+		return m.Now.UTC()
+	}
+	return m.eventTime()
 }
 
 func nullableInt64Ptr(value *int64) any {

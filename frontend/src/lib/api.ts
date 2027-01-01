@@ -25,11 +25,20 @@ import type {
   ShippingAddressResolution,
   ShippingArea,
   ShippingDataset,
+  ShippingImportApplyInput,
+  ShippingImportInspection,
+  ShippingImportPreview,
+  ShippingImportPreviewInput,
+  ShippingImportResult,
   ShippingProvider,
   ShippingProviderInput,
+  ShippingQueuePage,
+  ShippingQueueQueryInput,
   ShippingRegion,
   ShippingZone,
   ShippingZonePriceInput,
+  SettlementQueuePage,
+  SettlementQueueQueryInput,
   UpdateShippingProviderInput,
   UpdateOrdersStatusResult,
   AddressFieldDefinition,
@@ -114,6 +123,18 @@ export const api = {
   listAwaitingSettlement: () => call<Order[]>('ListAwaitingSettlement'),
   settleCODOrders: (ids: string[]) =>
     call<UpdateOrdersStatusResult>('SettleCODOrders', ids),
+  listShippingQueue: (input: ShippingQueueQueryInput) =>
+    call<ShippingQueuePage>('ListShippingQueue', input),
+  listSettlementQueue: (input: SettlementQueueQueryInput) =>
+    call<SettlementQueuePage>('ListSettlementQueue', input),
+  selectShippingReconciliationFile: (language = getLanguage()) =>
+    call<string>('SelectShippingReconciliationFile', language),
+  inspectShippingReconciliation: (filePath: string) =>
+    call<ShippingImportInspection>('InspectShippingReconciliation', filePath),
+  previewShippingReconciliation: (input: ShippingImportPreviewInput) =>
+    call<ShippingImportPreview>('PreviewShippingReconciliation', input),
+  applyShippingReconciliation: (input: ShippingImportApplyInput) =>
+    call<ShippingImportResult>('ApplyShippingReconciliation', input),
 
   listShippingProviders: () => call<ShippingProvider[]>('ListShippingProviders'),
   createShippingProvider: (input: ShippingProviderInput) =>

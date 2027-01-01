@@ -16,6 +16,8 @@ vi.mock('./lib/api', () => ({
     listCustomers: vi.fn(),
     listAddressFields: vi.fn(),
     listOrders: vi.fn(),
+    listShippingQueue: vi.fn(),
+    listSettlementQueue: vi.fn(),
     listCountries: vi.fn(),
     getCountryPack: vi.fn(),
   },
@@ -45,6 +47,20 @@ beforeEach(() => {
   vi.mocked(mockedApi.listCustomers).mockResolvedValue([])
   vi.mocked(mockedApi.listAddressFields).mockResolvedValue([])
   vi.mocked(mockedApi.listOrders).mockResolvedValue({ orders: [], total: 0 })
+  vi.mocked(mockedApi.listShippingQueue).mockResolvedValue({
+    orders: [],
+    total: 0,
+    page: 1,
+    pageSize: 50,
+    counts: { needs: 0, ready: 0, shipped: 0, all: 0 },
+  })
+  vi.mocked(mockedApi.listSettlementQueue).mockResolvedValue({
+    orders: [],
+    total: 0,
+    page: 1,
+    pageSize: 10,
+    totalCents: 0,
+  })
   vi.mocked(mockedApi.listCountries).mockResolvedValue([])
   vi.mocked(mockedApi.getCountryPack).mockRejectedValue(new Error('no pack'))
 })
@@ -108,7 +124,12 @@ describe('unsaved order navigation guard', () => {
     expect(await screen.findByRole('heading', { name: 'Shipping' })).toBeInTheDocument()
     expect(window.location.hash).toBe('#/shipping')
     await waitFor(() => {
-      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'processing', 200, 0)
+      expect(mockedApi.listShippingQueue).toHaveBeenCalledWith({
+        view: 'needs',
+        query: '',
+        page: 1,
+        pageSize: 50,
+      })
     })
   })
 

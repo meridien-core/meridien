@@ -161,6 +161,21 @@ const AR_PATTERNS: Array<[RegExp, string]> = [
   [/^country code must be two letters \(ISO 3166-1 alpha-2\)$/, 'رمز الدولة يجب أن يكون حرفين (ISO 3166-1 alpha-2)'],
   [/^at least one governorate\/region is required$/, 'مطلوب محافظة/منطقة واحدة على الأقل'],
   [/^country "(.+)" is not installed$/, 'الدولة «{1}» غير مثبتة'],
+  [/^file is too large \(maximum (\d+) MB\)$/, 'الملف كبير جداً (الحد الأقصى {1} ميجابايت)'],
+  [/^unsupported file type "(.+)" \(use \.csv or \.xlsx\)$/, 'نوع الملف «{1}» غير مدعوم (استخدم .csv أو .xlsx)'],
+  [/^file exceeds the (.+) limit$/, 'يتجاوز الملف الحد المسموح ({1})'],
+  [/^file has more than (\d+) columns$/, 'يحتوي الملف على أكثر من {1} عمود'],
+  [/^file has more than (\d+) data rows$/, 'يحتوي الملف على أكثر من {1} صف بيانات'],
+  [/^worksheet has more than (\d+) columns$/, 'تحتوي ورقة العمل على أكثر من {1} عمود'],
+  [/^cell at row (\d+) exceeds (\d+) characters$/, 'الخلية في الصف {1} تتجاوز {2} حرفاً'],
+  [/^malformed CSV: (.+)$/, 'ملف CSV تالف: {1}'],
+  [/^malformed XLSX workbook: (.+)$/, 'مصنف XLSX تالف: {1}'],
+  [/^malformed worksheet: (.+)$/, 'ورقة عمل تالفة: {1}'],
+  [/^malformed shared strings: (.+)$/, 'سلاسل نصية مشتركة تالفة: {1}'],
+  [/^row (\d+): (.+)$/, 'الصف {1}: {2}'],
+  [/^selected row (\d+) is not in the preview$/, 'الصف المحدد {1} غير موجود في المعاينة'],
+  [/^order (.+) changed since the preview$/, 'تغير الطلب {1} بعد المعاينة'],
+  [/^order (.+) no longer exists$/, 'الطلب {1} لم يعد موجوداً'],
   [/^invalid (.+)$/, 'قيمة غير صالحة: {1}'],
 ]
 
@@ -197,6 +212,8 @@ function errorCodeToSentinel(code: string | undefined, message: string): string 
     case 'INVALID_COUNTRY_PACK': return 'invalid country pack'
     case 'INVALID_SHIPPING': return 'invalid shipping'
     case 'INVALID_SHIPPING_DATASET': return 'invalid shipping dataset'
+    case 'INVALID_IMPORT': return 'invalid import'
+    case 'IMPORT_PREVIEW_STALE': return 'import preview is stale'
     default: {
       const prefix = message.split(':')[0]?.trim()
       return prefix || message

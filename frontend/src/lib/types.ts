@@ -589,3 +589,154 @@ export interface CountryPack {
   attribution: string
   regions: CountryRegion[]
 }
+
+export type ShippingQueueView = 'needs' | 'ready' | 'shipped' | 'all'
+
+export interface ShippingQueueCounts {
+  needs: number
+  ready: number
+  shipped: number
+  all: number
+}
+
+export interface ShippingQueueQueryInput {
+  view: ShippingQueueView
+  query: string
+  page: number
+  pageSize: number
+}
+
+export interface ShippingQueuePage {
+  orders: Order[]
+  total: number
+  page: number
+  pageSize: number
+  counts: ShippingQueueCounts
+}
+
+export interface SettlementQueueQueryInput {
+  query: string
+  page: number
+  pageSize: number
+}
+
+export interface SettlementQueuePage {
+  orders: Order[]
+  total: number
+  page: number
+  pageSize: number
+  totalCents: number
+}
+
+export interface ShippingImportMapping {
+  orderIdColumn: number | null
+  trackingColumn: number | null
+  statusColumn: number | null
+  occurredAtColumn: number | null
+  actualCostColumn: number | null
+  codCollectedColumn: number | null
+  codSettledColumn: number | null
+  noteColumn: number | null
+}
+
+export interface ShippingImportOptionsInput {
+  providerCode: string
+}
+
+export interface ShippingImportPreviewInput {
+  filePath: string
+  mapping: ShippingImportMapping
+  options: ShippingImportOptionsInput
+}
+
+export interface ShippingImportApplyInput extends ShippingImportPreviewInput {
+  previewDigest: string
+  selectedRows: number[]
+}
+
+export interface ShippingImportBatchSummary {
+  id: string
+  fileName: string
+  format: string
+  rowCount: number
+  appliedCount: number
+  unchangedCount: number
+  errorCount: number
+  skippedCount: number
+  appliedAt: string
+}
+
+export interface ShippingImportInspection {
+  fileName: string
+  format: string
+  sha256: string
+  columns: string[]
+  sampleRows: string[][]
+  suggestedMapping: ShippingImportMapping
+  rowCount: number
+  previouslyImported?: ShippingImportBatchSummary
+}
+
+export type ShippingImportRowOutcome = 'ready' | 'unchanged' | 'error'
+
+export interface ShippingImportRowState {
+  status: string
+  paymentStatus: string
+  trackingNumber: string
+  actualCostCents: number | null
+  eventStatus?: string
+  occurredAt?: string
+}
+
+export interface ShippingImportRow {
+  rowNumber: number
+  reference: string
+  orderId: string
+  customerName: string
+  outcome: ShippingImportRowOutcome
+  errorCode?: string
+  detail?: string
+  actions: string[]
+  before: ShippingImportRowState
+  after: ShippingImportRowState
+  note?: string
+  occurredAt?: string
+}
+
+export interface ShippingImportSummary {
+  total: number
+  ready: number
+  unchanged: number
+  errors: number
+}
+
+export interface ShippingImportPreview {
+  fileName: string
+  format: string
+  sha256: string
+  rowCount: number
+  summary: ShippingImportSummary
+  rows: ShippingImportRow[]
+  previewDigest: string
+  previouslyImported?: ShippingImportBatchSummary
+}
+
+export type ShippingImportResultOutcome = 'applied' | 'unchanged' | 'skipped' | 'error'
+
+export interface ShippingImportResultRow {
+  rowNumber: number
+  orderId: string
+  outcome: ShippingImportResultOutcome
+  errorCode?: string
+  detail?: string
+  actions: string[]
+}
+
+export interface ShippingImportResult {
+  batchId: string
+  applied: number
+  unchanged: number
+  skipped: number
+  errors: number
+  rows: ShippingImportResultRow[]
+}

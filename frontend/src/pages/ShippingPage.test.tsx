@@ -11,6 +11,9 @@ import type {
   Settings,
   ShippingAddressResolution,
   ShippingProvider,
+  ShippingQueuePage,
+  ShippingQueueQueryInput,
+  ShippingQueueView,
   ShippingZone,
 } from '../lib/types'
 import { renderWithProviders } from '../test/utils'
@@ -20,6 +23,8 @@ vi.mock('../lib/api', () => ({
   api: {
     getSettings: vi.fn(),
     listOrders: vi.fn(),
+    listShippingQueue: vi.fn(),
+    listSettlementQueue: vi.fn(),
     getOrder: vi.fn(),
     listCustomers: vi.fn(),
     listAddressFields: vi.fn(),
@@ -33,6 +38,10 @@ vi.mock('../lib/api', () => ({
     exportShippingOrders: vi.fn(),
     listAwaitingSettlement: vi.fn(),
     settleCODOrders: vi.fn(),
+    selectShippingReconciliationFile: vi.fn(),
+    inspectShippingReconciliation: vi.fn(),
+    previewShippingReconciliation: vi.fn(),
+    applyShippingReconciliation: vi.fn(),
   },
 }))
 
@@ -187,18 +196,63 @@ const zone: ShippingZone = {
   hasOverride: true,
 }
 
+function buildQueuePage(
+  input: ShippingQueueQueryInput,
+  queue: Partial<Record<ShippingQueueView, Order[]>>,
+  counts: ShippingQueuePage['counts'],
+): ShippingQueuePage {
+  const viewOrders = queue[input.view] ?? []
+  const needle = input.query.trim().toLowerCase()
+  const orders = needle
+    ? viewOrders.filter((order) =>
+        [order.id, order.customerName, order.shipment?.trackingNumber ?? ''].some((value) =>
+          value.toLowerCase().includes(needle),
+        ),
+      )
+    : viewOrders
+  const total = orders.length
+  const pageSize = input.pageSize
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const page = Math.min(Math.max(1, input.page), pageCount)
+  const start = (page - 1) * pageSize
+  return {
+    orders: orders.slice(start, start + pageSize),
+    total,
+    page,
+    pageSize,
+    counts,
+  }
+}
+
+function mockShippingQueue(
+  queue: Partial<Record<ShippingQueueView, Order[]>> = {
+    needs: [needsOrder],
+    ready: [readyOrder],
+    shipped: [shippedOrder],
+    all: [needsOrder, readyOrder, shippedOrder],
+  },
+) {
+  mockedApi.listShippingQueue.mockImplementation(async (input) =>
+    buildQueuePage(input, queue, {
+      needs: (queue.needs ?? []).length,
+      ready: (queue.ready ?? []).length,
+      shipped: (queue.shipped ?? []).length,
+      all: (queue.all ?? []).length,
+    }),
+  )
+}
+
 beforeEach(() => {
   window.localStorage.clear()
   setLanguage('en')
   vi.mocked(mockedApi.getSettings).mockResolvedValue(settings)
-  vi.mocked(mockedApi.listOrders).mockImplementation(async (_query, status) => {
-    if (status === 'processing') {
-      return { orders: [needsOrder, readyOrder], total: 2 }
-    }
-    if (status === 'shipped') {
-      return { orders: [shippedOrder], total: 1 }
-    }
-    return { orders: [], total: 0 }
+  mockShippingQueue()
+  mockedApi.listSettlementQueue.mockResolvedValue({
+    orders: [],
+    total: 0,
+    page: 1,
+    pageSize: 10,
+    totalCents: 0,
   })
   vi.mocked(mockedApi.getOrder).mockResolvedValue(needsOrder)
   vi.mocked(mockedApi.listCustomers).mockResolvedValue([customer])
@@ -233,8 +287,17 @@ describe('ShippingPage', () => {
 
     expect(await screen.findByRole('heading', { name: 'Shipping' })).toBeInTheDocument()
     await waitFor(() => {
-      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'processing', 200, 0)
-      expect(mockedApi.listOrders).toHaveBeenCalledWith('', 'shipped', 200, 0)
+      expect(mockedApi.listShippingQueue).toHaveBeenCalledWith({
+        view: 'needs',
+        query: '',
+        page: 1,
+        pageSize: 50,
+      })
+      expect(mockedApi.listSettlementQueue).toHaveBeenCalledWith({
+        query: '',
+        page: 1,
+        pageSize: 10,
+      })
     })
 
     expect(await screen.findByText('5 Nile Street')).toBeInTheDocument()
@@ -346,18 +409,28 @@ describe('ShippingPage', () => {
   it('moves a resolved order from Needs resolution to Ready to ship', async () => {
     const user = userEvent.setup()
     let processingOrders: Order[] = [needsOrder]
-    mockedApi.listOrders.mockImplementation(async (_query, status) => {
-      if (status === 'processing') {
-        return { orders: [...processingOrders], total: processingOrders.length }
-      }
-      return { orders: [], total: 0 }
-    })
+    const applyQueue = () => {
+      const resolvedOrders = processingOrders.filter(
+        (order) => order.shipment && order.shipment.resolvedAt !== '',
+      )
+      const unresolvedOrders = processingOrders.filter(
+        (order) => !order.shipment || order.shipment.resolvedAt === '',
+      )
+      mockShippingQueue({
+        needs: unresolvedOrders,
+        ready: resolvedOrders,
+        shipped: [],
+        all: processingOrders,
+      })
+    }
+    applyQueue()
     mockedApi.shipOrder.mockImplementation(async (id) => {
       const updated = makeOrder({
         id,
         shipment: { ...shipment, orderId: id, costCents: 4200 },
       })
       processingOrders = [updated]
+      applyQueue()
       return updated
     })
 
@@ -394,17 +467,11 @@ describe('ShippingPage', () => {
         actualCostCents: 4500,
       },
     })
-    mockedApi.listOrders.mockImplementation(async (query, status) => {
-      if (status === 'shipped' && query === 'AWB-555') {
-        return { orders: [tracked], total: 1 }
-      }
-      if (status === 'processing') {
-        return { orders: [], total: 0 }
-      }
-      if (status === 'shipped') {
-        return { orders: [], total: 0 }
-      }
-      return { orders: [], total: 0 }
+    mockShippingQueue({
+      needs: [],
+      ready: [],
+      shipped: [tracked],
+      all: [tracked],
     })
 
     renderWithProviders(<ShippingPage />)
@@ -412,9 +479,22 @@ describe('ShippingPage', () => {
     await user.type(screen.getByLabelText('Search shipping queue'), 'AWB-555')
 
     await waitFor(() => {
-      expect(mockedApi.listOrders).toHaveBeenCalledWith('AWB-555', 'shipped', 200, 0)
+      expect(mockedApi.listShippingQueue).toHaveBeenCalledWith({
+        view: 'needs',
+        query: 'AWB-555',
+        page: 1,
+        pageSize: 50,
+      })
     })
     await user.click(screen.getByRole('button', { name: 'Shipped · 1' }))
+    await waitFor(() => {
+      expect(mockedApi.listShippingQueue).toHaveBeenCalledWith({
+        view: 'shipped',
+        query: 'AWB-555',
+        page: 1,
+        pageSize: 50,
+      })
+    })
     expect(await screen.findByText('Salma')).toBeInTheDocument()
     expect(screen.getByText('Tracking / AWB:').closest('p')).toHaveTextContent(/AWB-555/)
     expect(screen.getByText('Actual carrier cost:').closest('p')).toHaveTextContent(/45\.00/)
@@ -438,7 +518,13 @@ describe('ShippingPage', () => {
       paymentStatus: 'cod_collected',
       totalCents: 6000,
     })
-    mockedApi.listAwaitingSettlement.mockResolvedValue([awaiting, secondAwaiting])
+    mockedApi.listSettlementQueue.mockResolvedValue({
+      orders: [awaiting, secondAwaiting],
+      total: 2,
+      page: 1,
+      pageSize: 10,
+      totalCents: 14000,
+    })
     mockedApi.settleCODOrders.mockResolvedValue({
       updated: [
         { ...awaiting, paymentStatus: 'settled' },

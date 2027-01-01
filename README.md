@@ -38,9 +38,11 @@ Orders move through a clear lifecycle: pending, processing, shipped, delivered, 
 
 The Shipping workspace gathers processing orders that need attention. Match a delivery address against local carrier zoning data, choose the destination and carrier, and keep the internal carrier cost separate from the delivery fee shown to the customer. Add a tracking/AWB reference and, when the courier bill arrives, record the actual carrier cost.
 
-Resolved orders can be marked shipped individually or in bulk. Ready-to-ship orders can be exported as a CSV or Excel manifest without changing their status — handy for handing over a batch to a courier. Each shipment keeps an append-only timeline of carrier progress events (prepared, shipped, in transit, out for delivery, delivered, failed attempt, returned) while the order status stays authoritative.
+Resolved orders can be marked shipped individually or in bulk. Ready-to-ship orders can be exported as a CSV or Excel manifest without changing their status — handy for handing over a batch to a courier. The shipping queue is paginated and searched on the local backend, so tab counts and pages stay fast even with a large order history. Each shipment keeps an append-only timeline of carrier progress events (prepared, shipped, in transit, out for delivery, delivered, failed attempt, returned) while the order status stays authoritative.
 
-A dedicated **COD awaiting settlement** queue lists delivered or completed cash-on-delivery orders whose cash has not yet been reconciled. Select one or many and mark them settled when the carrier pays out. The dashboard keeps **gross sales**, **unsettled COD**, and **carrier costs** separate so you always know what you sold, what the courier still owes you, and what shipping actually cost.
+When the courier's report arrives, **Import courier report** reads a local CSV or Excel file, lets you map its columns, previews every row without writing anything, and applies selected valid updates in one atomic transaction. Tracking, carrier status, occurred date, actual carrier cost, COD collection/settlement and notes are reconciled idempotently with a local audit trail, so re-importing the same report is safe. See [Courier reconciliation import](docs/SHIPPING_RECONCILIATION.md) for the template, status aliases and rules.
+
+A dedicated **COD awaiting settlement** queue lists delivered or completed cash-on-delivery orders whose cash has not yet been reconciled, with its own search, paging and filtered total. Select one or many and mark them settled when the carrier pays out. The dashboard keeps **gross sales**, **unsettled COD**, and **carrier costs** separate so you always know what you sold, what the courier still owes you, and what shipping actually cost.
 
 ![Meridien Core shipping workspace in the light theme showing the shipping queue and COD awaiting-settlement queue](docs/screenshots/shipping.png)
 
@@ -82,6 +84,7 @@ On other Linux distributions or macOS, Meridien Core can be built from source. S
 
 - [Development & technical reference](docs/DEVELOPMENT.md) — local setup, builds, tests, architecture, data storage, address packs, and shipping internals
 - [Shipping research & design notes](docs/SHIPPING_RESEARCH.md) — carrier datasets, design decisions, and open questions
+- [Courier reconciliation import](docs/SHIPPING_RECONCILIATION.md) — CSV/XLSX report template, status aliases, matching, COD rules and audit trail
 - [Releasing Meridien Core](docs/RELEASING.md) — release builds, installers, and signing
 - [Release smoke checklist](docs/SMOKE_TEST.md) — manual checks before publishing a release
 

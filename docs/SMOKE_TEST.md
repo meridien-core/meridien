@@ -55,7 +55,35 @@ MERIDIEN_DB_PATH=/tmp/meridien-smoke/meridien.sqlite ./build/bin/meridien-core
 - [ ] Complete then cancel a second test order; stock is restored exactly once.
 - [ ] Restart the app and confirm products, customers, orders and stock persist.
 
-## 5. Data tools
+## 5. Shipping queue scaling and courier reconciliation
+
+- [ ] With more than 50 processing/shipped orders, switch between the
+      **Needs resolution**, **Ready to ship**, **Shipped** and **All** tabs and
+      confirm server counts, deterministic paging, search by order ID, customer
+      and tracking, and selection reset on filter/search/page changes.
+- [ ] With more than 10 delivered/completed COD orders, search the **COD
+      awaiting settlement** card by order ID, customer, phone and tracking;
+      confirm the awaiting total follows the search and selection resets on
+      page/search changes.
+- [ ] Open **Import courier report** and cancel the picker; the dialog stays in
+      the choose-file step. Choose a CSV report and an XLSX report; confirm
+      mapping suggestions, validation messages before preview, and sample rows.
+- [ ] Preview a report with delivered + COD collected + COD settled columns;
+      confirm preview changes nothing until Apply, then apply and verify the
+      order becomes delivered/settled, the shipment event has the note/source,
+      and the shipping/settlement queues refresh.
+- [ ] Re-inspect/re-import the same file; confirm the previously-imported
+      notice and all rows preview as unchanged without duplicate events or
+      stock changes.
+- [ ] Preview again, change a matched order before applying, and confirm the
+      apply aborts as stale without partial writes and refreshes the preview.
+- [ ] Import a row that returns a delivered order; confirm stock restores once
+      and re-importing the report does not restore stock again.
+- [ ] Check the import dialog in English LTR and Arabic RTL, light and dark
+      themes, including bidi-isolated order IDs/tracking references and long
+      tables on a narrow window.
+
+## 6. Data tools
 
 - [ ] Create a backup; the saved `meridien-core-*.sqlite` opens and contains the
       same data.
@@ -63,7 +91,7 @@ MERIDIEN_DB_PATH=/tmp/meridien-smoke/meridien.sqlite ./build/bin/meridien-core
 - [ ] Import a country pack from Addresses; it appears in the picker and can
       be replaced by re-importing.
 
-## 6. Upgrade path
+## 7. Upgrade path
 
 - [ ] Point `MERIDIEN_DB_PATH` (or a config dir with `MeridienERP/`) at a copy
       of an older Meridien ERP database.

@@ -16,13 +16,14 @@ import (
 	"github.com/meridien-engine/meridien-desktop/internal/erp"
 	"github.com/meridien-engine/meridien-desktop/internal/export"
 	"github.com/meridien-engine/meridien-desktop/internal/inventory"
+	reconcilepkg "github.com/meridien-engine/meridien-desktop/internal/reconcile"
 	shippingpkg "github.com/meridien-engine/meridien-desktop/internal/shipping"
 	"github.com/meridien-engine/meridien-desktop/internal/store"
 	wailsruntime "github.com/wailsapp/wails/v2/pkg/runtime"
 )
 
 // appVersion is overridden at release time via -ldflags "-X main.appVersion=...".
-var appVersion = "0.2.0"
+var appVersion = "0.3.0"
 
 // App is the Wails-bound facade. Every exported method is callable from the
 // frontend via window.go.main.App.<Method>.
@@ -36,6 +37,7 @@ type App struct {
 	settings  domain.SettingsRepository
 	countries *store.CountryPackRepository
 	shipping  *shippingpkg.Service
+	reconcile *reconcilepkg.Service
 }
 
 // NewApp opens the local SQLite database and wires the service layer.
@@ -74,6 +76,7 @@ func NewApp() (*App, error) {
 		settings:  settingsRepo,
 		countries: countryRepo,
 		shipping:  shippingSvc,
+		reconcile: reconcilepkg.NewService(orderRepo),
 	}, nil
 }
 
@@ -892,6 +895,127 @@ func (a *App) ExportShippingOrders(orderIDs []string, format, language string) (
 
 func (a *App) GetAppVersion() string {
 	return appVersion
+}
+
+// ─── Shipping queue ──────────────────────────────────────────────────────────
+
+// ListShippingQueue returns one server-side page of the Shipping workspace and
+// authoritative counts for every tab.
+func (a *App) ListShippingQueue(input dto.ShippingQueueQueryInput) (dto.ShippingQueueDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingQueueDTO{}, domain.Encode(err)
+	}
+	page, err := a.erp.ListShippingQueue(ctx, domain.ShippingQueueFilter{
+		View:     domain.ShippingQueueView(input.View),
+		Query:    input.Query,
+		Page:     input.Page,
+		PageSize: input.PageSize,
+	})
+	if err != nil {
+		return dto.ShippingQueueDTO{}, domain.Encode(err)
+	}
+	return dto.ShippingQueueFromDomain(*page), nil
+}
+
+// ListSettlementQueue returns one server-side page of COD orders awaiting
+// carrier settlement plus the matching total amount.
+func (a *App) ListSettlementQueue(input dto.SettlementQueueQueryInput) (dto.SettlementQueueDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.SettlementQueueDTO{}, domain.Encode(err)
+	}
+	page, err := a.erp.ListSettlementQueue(ctx, domain.SettlementQueueFilter{
+		Query:    input.Query,
+		Page:     input.Page,
+		PageSize: input.PageSize,
+	})
+	if err != nil {
+		return dto.SettlementQueueDTO{}, domain.Encode(err)
+	}
+	return dto.SettlementQueueFromDomain(*page), nil
+}
+
+// ─── Courier reconciliation import ───────────────────────────────────────────
+
+func localizedReconciliationLabels(language string) (title, csvFilter, xlsxFilter string) {
+	if language == "ar" {
+		return "اختيار تقرير تسوية الشحن", "ملف CSV (*.csv)", "مصنف Excel (*.xlsx)"
+	}
+	return "Select courier reconciliation report", "CSV file (*.csv)", "Excel workbook (*.xlsx)"
+}
+
+// SelectShippingReconciliationFile opens a native picker and returns the
+// selected path, or an empty string when the user cancels.
+func (a *App) SelectShippingReconciliationFile(language string) (string, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return "", domain.Encode(err)
+	}
+	title, csvFilter, xlsxFilter := localizedReconciliationLabels(language)
+	path, err := wailsruntime.OpenFileDialog(ctx, wailsruntime.OpenDialogOptions{
+		Title: title,
+		Filters: []wailsruntime.FileFilter{
+			{DisplayName: csvFilter, Pattern: "*.csv"},
+			{DisplayName: xlsxFilter, Pattern: "*.xlsx"},
+		},
+	})
+	if err != nil {
+		return "", domain.Encode(err)
+	}
+	return path, nil
+}
+
+// InspectShippingReconciliation parses headers/sample rows and suggests a
+// column mapping without writing any data.
+func (a *App) InspectShippingReconciliation(filePath string) (dto.ShippingImportInspectionDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingImportInspectionDTO{}, domain.Encode(err)
+	}
+	inspection, err := a.reconcile.InspectFile(ctx, filePath)
+	if err != nil {
+		return dto.ShippingImportInspectionDTO{}, domain.Encode(err)
+	}
+	return dto.ShippingImportInspectionFromDomain(inspection), nil
+}
+
+// PreviewShippingReconciliation validates every row and returns a dry-run
+// plan/digest without changing data.
+func (a *App) PreviewShippingReconciliation(input dto.ShippingImportPreviewInput) (dto.ShippingImportPreviewDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingImportPreviewDTO{}, domain.Encode(err)
+	}
+	preview, err := a.reconcile.Preview(ctx, domain.ShippingImportPreviewCommand{
+		FilePath: input.FilePath,
+		Mapping:  input.Mapping.ToDomain(),
+		Options:  input.Options.ToDomain(),
+	})
+	if err != nil {
+		return dto.ShippingImportPreviewDTO{}, domain.Encode(err)
+	}
+	return dto.ShippingImportPreviewFromDomain(preview), nil
+}
+
+// ApplyShippingReconciliation commits the selected ready rows in one
+// transaction after revalidating the preview digest.
+func (a *App) ApplyShippingReconciliation(input dto.ShippingImportApplyInput) (dto.ShippingImportResultDTO, error) {
+	ctx, err := a.requireCtx()
+	if err != nil {
+		return dto.ShippingImportResultDTO{}, domain.Encode(err)
+	}
+	result, err := a.reconcile.Apply(ctx, domain.ShippingImportApplyRequest{
+		FilePath:      input.FilePath,
+		Mapping:       input.Mapping.ToDomain(),
+		Options:       input.Options.ToDomain(),
+		PreviewDigest: input.PreviewDigest,
+		SelectedRows:  input.SelectedRows,
+	})
+	if err != nil {
+		return dto.ShippingImportResultDTO{}, domain.Encode(err)
+	}
+	return dto.ShippingImportResultFromDomain(result), nil
 }
 
 // ─── Shipping ────────────────────────────────────────────────────────────────

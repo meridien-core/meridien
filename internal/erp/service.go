@@ -424,6 +424,57 @@ func (s *Service) ListReadyToShip(ctx context.Context) ([]domain.Order, error) {
 	return s.orders.ListReadyToShip(ctx)
 }
 
+// ListShippingQueue returns one server-side page of the Shipping workspace and
+// authoritative counts for every virtual tab.
+func (s *Service) ListShippingQueue(ctx context.Context, filter domain.ShippingQueueFilter) (*domain.ShippingQueuePage, error) {
+	view := domain.ShippingQueueView(strings.ToLower(strings.TrimSpace(string(filter.View))))
+	if view == "" {
+		view = domain.ShippingViewNeeds
+	}
+	switch view {
+	case domain.ShippingViewNeeds, domain.ShippingViewReady,
+		domain.ShippingViewShipped, domain.ShippingViewAll:
+	default:
+		return nil, fmt.Errorf("%w: unknown shipping view %q", domain.ErrInvalidOrder, filter.View)
+	}
+	if filter.Page <= 0 {
+		filter.Page = 1
+	}
+	if filter.PageSize <= 0 {
+		filter.PageSize = 50
+	}
+	if filter.PageSize > 200 {
+		filter.PageSize = 200
+	}
+	filter.View = view
+	filter.Query = strings.TrimSpace(filter.Query)
+	page, err := s.orders.ListShippingQueue(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	return &page, nil
+}
+
+// ListSettlementQueue returns one server-side page of COD orders awaiting
+// carrier settlement plus the matching total amount.
+func (s *Service) ListSettlementQueue(ctx context.Context, filter domain.SettlementQueueFilter) (*domain.SettlementQueuePage, error) {
+	if filter.Page <= 0 {
+		filter.Page = 1
+	}
+	if filter.PageSize <= 0 {
+		filter.PageSize = 50
+	}
+	if filter.PageSize > 200 {
+		filter.PageSize = 200
+	}
+	filter.Query = strings.TrimSpace(filter.Query)
+	page, err := s.orders.ListSettlementQueue(ctx, filter)
+	if err != nil {
+		return nil, err
+	}
+	return &page, nil
+}
+
 func validStatus(status domain.OrderStatus) bool {
 	switch status {
 	case domain.OrderStatusPending, domain.OrderStatusProcessing,

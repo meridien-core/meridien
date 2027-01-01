@@ -25,6 +25,8 @@ type OrderRepository interface {
 	ListByCustomer(ctx context.Context, customerID string) ([]Order, error)
 	ListReadyToShip(ctx context.Context) ([]Order, error)
 	ListAwaitingSettlement(ctx context.Context) ([]Order, error)
+	ListShippingQueue(ctx context.Context, filter ShippingQueueFilter) (ShippingQueuePage, error)
+	ListSettlementQueue(ctx context.Context, filter SettlementQueueFilter) (SettlementQueuePage, error)
 	PlaceOrder(ctx context.Context, cmd PlaceOrderCommand) (*Order, error)
 	UpdateItems(ctx context.Context, id string, items []OrderItemUpdate) (*Order, error)
 	UpdateStatus(ctx context.Context, id string, status OrderStatus) (*Order, error)
@@ -36,6 +38,16 @@ type OrderRepository interface {
 	RecordShipmentEvent(ctx context.Context, orderID, status, note string) (*Order, error)
 	SetPayment(ctx context.Context, orderID, method, status string) (*Order, error)
 	SettleCOD(ctx context.Context, orderID string) (*Order, error)
+}
+
+// ReconciliationRepository is the persistence boundary for bulk courier
+// reconciliation imports. It is independent of Wails so a future CLI can call
+// the same service methods.
+type ReconciliationRepository interface {
+	GetByID(ctx context.Context, id string) (*Order, error)
+	FindOrdersByTracking(ctx context.Context, tracking string) ([]Order, error)
+	LatestImportByHash(ctx context.Context, sha256 string) (*ShippingImportBatchSummary, error)
+	ApplyShippingImport(ctx context.Context, cmd ShippingImportApplyBatch) (*ShippingImportApplyResult, error)
 }
 
 type CustomerRepository interface {

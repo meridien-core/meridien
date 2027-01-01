@@ -151,6 +151,8 @@ type ShipmentEvent struct {
 	OrderID    string
 	Status     string
 	Note       string
+	Source     string
+	SourceRef  string
 	CreatedAt  time.Time
 }
 

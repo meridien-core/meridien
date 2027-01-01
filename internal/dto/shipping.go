@@ -340,3 +340,66 @@ type UpdateOrdersStatusResultDTO struct {
 	Updated []OrderDTO              `json:"updated"`
 	Skipped []SkippedOrderStatusDTO `json:"skipped"`
 }
+
+// ─── Shipping queue ──────────────────────────────────────────────────────────
+
+type ShippingQueueQueryInput struct {
+	View     string `json:"view"`
+	Query    string `json:"query"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+}
+
+type ShippingQueueCountsDTO struct {
+	Needs   int `json:"needs"`
+	Ready   int `json:"ready"`
+	Shipped int `json:"shipped"`
+	All     int `json:"all"`
+}
+
+type ShippingQueueDTO struct {
+	Orders   []OrderDTO             `json:"orders"`
+	Total    int                    `json:"total"`
+	Page     int                    `json:"page"`
+	PageSize int                    `json:"pageSize"`
+	Counts   ShippingQueueCountsDTO `json:"counts"`
+}
+
+func ShippingQueueFromDomain(page domain.ShippingQueuePage) ShippingQueueDTO {
+	return ShippingQueueDTO{
+		Orders:   OrdersFromDomain(page.Orders),
+		Total:    page.Total,
+		Page:     page.Page,
+		PageSize: page.PageSize,
+		Counts: ShippingQueueCountsDTO{
+			Needs:   page.Counts.Needs,
+			Ready:   page.Counts.Ready,
+			Shipped: page.Counts.Shipped,
+			All:     page.Counts.All,
+		},
+	}
+}
+
+type SettlementQueueQueryInput struct {
+	Query    string `json:"query"`
+	Page     int    `json:"page"`
+	PageSize int    `json:"pageSize"`
+}
+
+type SettlementQueueDTO struct {
+	Orders     []OrderDTO `json:"orders"`
+	Total      int        `json:"total"`
+	Page       int        `json:"page"`
+	PageSize   int        `json:"pageSize"`
+	TotalCents int64      `json:"totalCents"`
+}
+
+func SettlementQueueFromDomain(page domain.SettlementQueuePage) SettlementQueueDTO {
+	return SettlementQueueDTO{
+		Orders:     OrdersFromDomain(page.Orders),
+		Total:      page.Total,
+		Page:       page.Page,
+		PageSize:   page.PageSize,
+		TotalCents: page.TotalCents,
+	}
+}

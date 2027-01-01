@@ -53,6 +53,14 @@ var (
 
 	// ErrInvalidShippingDataset is returned for malformed carrier zoning data.
 	ErrInvalidShippingDataset = errors.New("invalid shipping dataset")
+
+	// ErrInvalidImport is returned for malformed or unsupported reconciliation
+	// import files or mappings.
+	ErrInvalidImport = errors.New("invalid import")
+
+	// ErrImportPreviewStale is returned when the database or source file changed
+	// after the dry-run preview that the user approved.
+	ErrImportPreviewStale = errors.New("import preview is stale")
 )
 
 // UserError is a wire-encoded error carrying a stable code and English message.
@@ -87,6 +95,8 @@ var errorCodes = []struct {
 	{ErrInvalidCountryPack, "INVALID_COUNTRY_PACK"},
 	{ErrInvalidShipping, "INVALID_SHIPPING"},
 	{ErrInvalidShippingDataset, "INVALID_SHIPPING_DATASET"},
+	{ErrInvalidImport, "INVALID_IMPORT"},
+	{ErrImportPreviewStale, "IMPORT_PREVIEW_STALE"},
 }
 
 func codeForError(err error) string {

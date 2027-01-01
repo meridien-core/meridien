@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import {
   Banknote,
   CheckCircle2,
@@ -6,6 +6,7 @@ import {
   ChevronRight,
   Download,
   FileSpreadsheet,
+  FileUp,
   Filter,
   Loader2,
   MapPin,
@@ -16,6 +17,7 @@ import {
 import { Fragment, useEffect, useMemo, useState } from 'react'
 import { AutoBidi, Ltr, Money } from '../components/Bidi'
 import { ShipOrderDialog } from '../components/orders/ShipOrderDialog'
+import { ShippingImportDialog } from '../components/shipping/ShippingImportDialog'
 import { EmptyState, ErrorState, LoadingState, PageHeader, Skeleton, StatusBadge } from '../components/shared'
 import { Button } from '../components/ui/button'
 import { Card } from '../components/ui/card'
@@ -33,26 +35,20 @@ import { useDebouncedValue } from '../lib/hooks'
 import { invalidateOrderData } from '../lib/invalidate'
 import { formatUnknownError, t, useLanguage } from '../lib/i18n'
 import { paymentMethodLabel, paymentStatusLabel } from '../lib/payment'
-import type { AddressFieldDefinition, Customer, Order } from '../lib/types'
+import type {
+  AddressFieldDefinition,
+  Customer,
+  Order,
+  ShippingQueueView,
+} from '../lib/types'
 import { useSettingsQuery } from '../lib/use-settings'
 import { cn, formatDateTime, shortId } from '../lib/utils'
 
-type ShippingFilter = 'needs' | 'ready' | 'shipped' | 'all'
 type ExportFormat = 'csv' | 'xlsx'
 
+// Main queue page size; the compact settlement card uses a shorter page.
 const PAGE_SIZE = 50
-
-async function loadAllOrders(status: string, query = ''): Promise<Order[]> {
-  const all: Order[] = []
-  let offset = 0
-  for (;;) {
-    const page = await api.listOrders(query, status, 200, offset)
-    all.push(...page.orders)
-    if (page.orders.length === 0 || all.length >= page.total) break
-    offset += page.orders.length
-  }
-  return all
-}
+const SETTLEMENT_PAGE_SIZE = 10
 
 function ShippingOrderDialog({
   orderId,
@@ -132,90 +128,108 @@ export default function ShippingPage() {
   const { language } = useLanguage()
   const { data: settings } = useSettingsQuery()
   const currency = settings?.currency ?? 'EGP'
-  const [filter, setFilter] = useState<ShippingFilter>('needs')
+  const [filter, setFilter] = useState<ShippingQueueView>('needs')
   const [search, setSearch] = useState('')
   const debouncedSearch = useDebouncedValue(search, 200)
   const [page, setPage] = useState(0)
+  const [settlementSearch, setSettlementSearch] = useState('')
+  const debouncedSettlementSearch = useDebouncedValue(settlementSearch, 200)
+  const [settlementPage, setSettlementPage] = useState(0)
   const [shipOrderId, setShipOrderId] = useState<string | null>(null)
+  const [importOpen, setImportOpen] = useState(false)
   const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set())
   const [settlementSelectedIds, setSettlementSelectedIds] = useState<Set<string>>(
     () => new Set(),
   )
 
-  const processingQuery = useQuery({
-    queryKey: ['shipping-orders', 'processing', debouncedSearch],
-    queryFn: () => loadAllOrders('processing', debouncedSearch),
-  })
-  const shippedQuery = useQuery({
-    queryKey: ['shipping-orders', 'shipped', debouncedSearch],
-    queryFn: () => loadAllOrders('shipped', debouncedSearch),
+  const shippingQuery = useQuery({
+    queryKey: ['shipping-queue', filter, debouncedSearch, page],
+    queryFn: () =>
+      api.listShippingQueue({
+        view: filter,
+        query: debouncedSearch,
+        page: page + 1,
+        pageSize: PAGE_SIZE,
+      }),
+    placeholderData: keepPreviousData,
   })
   const settlementQuery = useQuery({
-    queryKey: ['awaiting-settlement'],
-    queryFn: () => api.listAwaitingSettlement(),
+    queryKey: ['settlement-queue', debouncedSettlementSearch, settlementPage],
+    queryFn: () =>
+      api.listSettlementQueue({
+        query: debouncedSettlementSearch,
+        page: settlementPage + 1,
+        pageSize: SETTLEMENT_PAGE_SIZE,
+      }),
+    placeholderData: keepPreviousData,
   })
 
-  const processingOrders = useMemo(
-    () => processingQuery.data ?? [],
-    [processingQuery.data],
+  const queuePage = shippingQuery.data
+  const orders = useMemo(() => queuePage?.orders ?? [], [queuePage?.orders])
+  const total = queuePage?.total ?? 0
+  const counts = queuePage?.counts ?? { needs: 0, ready: 0, shipped: 0, all: 0 }
+  const serverPage = queuePage?.page ?? page + 1
+  const pageSize = queuePage?.pageSize ?? PAGE_SIZE
+  const pageCount = Math.max(1, Math.ceil(total / pageSize))
+  const rangeStart = total === 0 ? 0 : (serverPage - 1) * pageSize + 1
+  const rangeEnd = Math.min(total, serverPage * pageSize)
+
+  const settlementOrders = useMemo(
+    () => settlementQuery.data?.orders ?? [],
+    [settlementQuery.data?.orders],
   )
-  const shippedOrders = useMemo(() => shippedQuery.data ?? [], [shippedQuery.data])
-  const settlementOrders = useMemo(() => settlementQuery.data ?? [], [settlementQuery.data])
+  const settlementTotal = settlementQuery.data?.total ?? 0
+  const settlementTotalCents = settlementQuery.data?.totalCents ?? 0
+  const settlementServerPage = settlementQuery.data?.page ?? settlementPage + 1
+  const settlementPageSize = settlementQuery.data?.pageSize ?? SETTLEMENT_PAGE_SIZE
+  const settlementPageCount = Math.max(1, Math.ceil(settlementTotal / settlementPageSize))
+  const settlementRangeStart =
+    settlementTotal === 0 ? 0 : (settlementServerPage - 1) * settlementPageSize + 1
+  const settlementRangeEnd = Math.min(
+    settlementTotal,
+    settlementServerPage * settlementPageSize,
+  )
   const settlementIds = useMemo(
     () => settlementOrders.map((order) => order.id),
     [settlementOrders],
   )
   const isResolved = (order: Order) =>
     Boolean(order.shipment && order.shipment.resolvedAt !== '')
-  const needs = useMemo(
-    () => processingOrders.filter((order) => !isResolved(order)),
-    [processingOrders],
-  )
-  const ready = useMemo(
-    () => processingOrders.filter((order) => isResolved(order)),
-    [processingOrders],
-  )
-  const counts = useMemo(
-    () => ({
-      needs: needs.length,
-      ready: ready.length,
-      shipped: shippedOrders.length,
-      all: processingOrders.length + shippedOrders.length,
-    }),
-    [needs.length, ready.length, shippedOrders.length, processingOrders.length],
-  )
-  const orders = useMemo(() => {
-    if (filter === 'needs') return needs
-    if (filter === 'ready') return ready
-    if (filter === 'shipped') return shippedOrders
-    return [...processingOrders, ...shippedOrders]
-  }, [filter, needs, ready, shippedOrders, processingOrders])
-  const pageCount = Math.max(1, Math.ceil(orders.length / PAGE_SIZE))
-  const currentPage = Math.min(page, pageCount - 1)
-  const pageOrders = useMemo(
-    () => orders.slice(currentPage * PAGE_SIZE, (currentPage + 1) * PAGE_SIZE),
-    [orders, currentPage],
-  )
-  const rangeStart = orders.length === 0 ? 0 : currentPage * PAGE_SIZE + 1
-  const rangeEnd = Math.min(orders.length, (currentPage + 1) * PAGE_SIZE)
+
+  // Keep local page state aligned when the backend clamps an out-of-range page.
+  useEffect(() => {
+    if (!shippingQuery.isPlaceholderData && queuePage && queuePage.page - 1 !== page) {
+      setPage(queuePage.page - 1)
+    }
+  }, [shippingQuery.isPlaceholderData, queuePage, page])
+
+  useEffect(() => {
+    if (
+      !settlementQuery.isPlaceholderData &&
+      settlementQuery.data &&
+      settlementQuery.data.page - 1 !== settlementPage
+    ) {
+      setSettlementPage(settlementQuery.data.page - 1)
+    }
+  }, [settlementQuery.isPlaceholderData, settlementQuery.data, settlementPage])
 
   const selectableIds = useMemo(
     () =>
-      pageOrders
+      orders
         .filter((order) => order.status === 'processing' && isResolved(order))
         .map((order) => order.id),
-    [pageOrders],
+    [orders],
   )
   const allSelectableSelected =
     selectableIds.length > 0 && selectableIds.every((id) => selectedIds.has(id))
-  const isLoading = processingQuery.isLoading || shippedQuery.isLoading
-  const isError = processingQuery.isError || shippedQuery.isError
-  const error = processingQuery.error ?? shippedQuery.error
-  const isFetching = processingQuery.isFetching || shippedQuery.isFetching
+  const isLoading = shippingQuery.isLoading
+  const isError = shippingQuery.isError
+  const error = shippingQuery.error
+  const isFetching = shippingQuery.isFetching || settlementQuery.isFetching
 
   useEffect(() => {
     setSelectedIds(new Set())
-  }, [filter, currentPage])
+  }, [filter, debouncedSearch, page])
 
   useEffect(() => {
     const valid = new Set(selectableIds)
@@ -229,6 +243,10 @@ export default function ShippingPage() {
   }, [selectableIds])
 
   useEffect(() => {
+    setSettlementSelectedIds(new Set())
+  }, [debouncedSettlementSearch, settlementPage])
+
+  useEffect(() => {
     const valid = new Set(settlementIds)
     setSettlementSelectedIds((current) => {
       const next = new Set<string>()
@@ -239,7 +257,7 @@ export default function ShippingPage() {
     })
   }, [settlementIds])
 
-  const filters: Array<{ key: ShippingFilter; label: string; count: number }> = [
+  const filters: Array<{ key: ShippingQueueView; label: string; count: number }> = [
     { key: 'needs', label: t('Needs resolution'), count: counts.needs },
     { key: 'ready', label: t('Ready to ship'), count: counts.ready },
     { key: 'shipped', label: t('Shipped'), count: counts.shipped },
@@ -250,7 +268,7 @@ export default function ShippingPage() {
     mutationFn: (ids: string[]) => api.updateOrdersStatus(ids, 'shipped'),
     onSuccess: (result) => {
       invalidateOrderData(queryClient)
-      void queryClient.invalidateQueries({ queryKey: ['shipping-orders'] })
+      void queryClient.invalidateQueries({ queryKey: ['shipping-queue'] })
       setSelectedIds((current) => {
         const next = new Set(current)
         for (const order of result.updated) next.delete(order.id)
@@ -328,7 +346,8 @@ export default function ShippingPage() {
     mutationFn: (ids: string[]) => api.settleCODOrders(ids),
     onSuccess: (result) => {
       invalidateOrderData(queryClient)
-      void queryClient.invalidateQueries({ queryKey: ['awaiting-settlement'] })
+      void queryClient.invalidateQueries({ queryKey: ['settlement-queue'] })
+      void queryClient.invalidateQueries({ queryKey: ['shipping-queue'] })
       setSettlementSelectedIds((current) => {
         const next = new Set(current)
         for (const order of result.updated) next.delete(order.id)
@@ -383,15 +402,14 @@ export default function ShippingPage() {
   }
 
   function refresh() {
-    void processingQuery.refetch()
-    void shippedQuery.refetch()
+    void shippingQuery.refetch()
     void settlementQuery.refetch()
   }
 
   function closeDialog() {
     setShipOrderId(null)
     invalidateOrderData(queryClient)
-    void queryClient.invalidateQueries({ queryKey: ['shipping-orders'] })
+    void queryClient.invalidateQueries({ queryKey: ['shipping-queue'] })
   }
 
   function toggleSelected(id: string, checked: boolean) {
@@ -449,15 +467,24 @@ export default function ShippingPage() {
       <PageHeader
         title={t('Shipping')}
         actions={
-          <Button
-            variant="outline"
-            size="icon"
-            title={t('Refresh shipping queue')}
-            aria-label={t('Refresh shipping queue')}
-            onClick={refresh}
-          >
-            <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
-          </Button>
+          <>
+            <Button
+              variant="outline"
+              onClick={() => setImportOpen(true)}
+            >
+              <FileUp className="h-4 w-4" />
+              {t('Import courier report')}
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              title={t('Refresh shipping queue')}
+              aria-label={t('Refresh shipping queue')}
+              onClick={refresh}
+            >
+              <RefreshCw className={cn('h-4 w-4', isFetching && 'animate-spin')} />
+            </Button>
+          </>
         }
       />
 
@@ -506,16 +533,16 @@ export default function ShippingPage() {
       </div>
 
       <div className="overflow-hidden rounded-[10px] border border-border bg-card">
-        {((filter === 'ready' && ready.length > 0) || selectedIds.size > 0) && (
+        {((filter === 'ready' && counts.ready > 0) || selectedIds.size > 0) && (
           <div className="flex flex-col gap-3 border-b border-border bg-muted/50 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
             <p className="text-sm font-medium">
               {selectedIds.size > 0
                 ? selectedIds.size === 1
                   ? t('1 resolved order selected')
                   : t('{count} resolved orders selected', { count: selectedIds.size })
-                : ready.length === 1
+                : counts.ready === 1
                   ? t('1 order ready to ship')
-                  : t('{count} orders ready to ship', { count: ready.length })}
+                  : t('{count} orders ready to ship', { count: counts.ready })}
             </p>
             <div className="flex flex-wrap items-center gap-2">
               {(filter === 'ready' || selectedIds.size > 0) && (
@@ -596,76 +623,76 @@ export default function ShippingPage() {
           />
         ) : (
           <>
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>
-                    {selectableIds.length > 0 && (
-                      <input
-                        type="checkbox"
-                        aria-label={t('Select all resolved orders')}
-                        checked={allSelectableSelected}
-                        onChange={(event) => toggleAllVisible(event.target.checked)}
-                        className="h-4 w-4 cursor-pointer rounded-[6px] border-border accent-primary"
-                      />
-                    )}
-                  </TableHead>
-                  <TableHead>{t('Order')}</TableHead>
-                  <TableHead>{t('Customer')}</TableHead>
-                  <TableHead>{t('Delivery address')}</TableHead>
-                  <TableHead className="text-end">{t('Customer delivery fee')}</TableHead>
-                  <TableHead>{t('Carrier shipment')}</TableHead>
-                  <TableHead className="text-end">{t('Actions')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {pageOrders.map((order) => (
-                  <ShippingRow
-                    key={order.id}
-                    order={order}
-                    currency={currency}
-                    language={language}
-                    selected={selectedIds.has(order.id)}
-                    onSelectedChange={(checked) => toggleSelected(order.id, checked)}
-                    onResolve={() => setShipOrderId(order.id)}
-                    onMarkShipped={() => mutation.mutate([order.id])}
-                    markingShipped={mutation.isPending && mutation.variables?.includes(order.id)}
-                  />
-                ))}
-              </TableBody>
-            </Table>
-          </div>
-          <div className="flex flex-col items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground sm:flex-row">
-            <span className="tabular-nums">
-              {orders.length === 1
-                ? t('Showing {start}–{end} of {total} order', { start: rangeStart, end: rangeEnd, total: orders.length })
-                : t('Showing {start}–{end} of {total} orders', { start: rangeStart, end: rangeEnd, total: orders.length })}
-            </span>
-            <div className="flex items-center gap-2">
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={currentPage === 0}
-                onClick={() => setPage((value) => Math.max(0, value - 1))}
-              >
-                <ChevronLeft className="h-4 w-4" />
-                {t('Previous')}
-              </Button>
-              <span className="px-1 text-xs font-medium tabular-nums">
-                {t('Page {page} of {pages}', { page: currentPage + 1, pages: pageCount })}
-              </span>
-              <Button
-                variant="outline"
-                size="sm"
-                disabled={currentPage >= pageCount - 1}
-                onClick={() => setPage((value) => Math.min(pageCount - 1, value + 1))}
-              >
-                {t('Next')}
-                <ChevronRight className="h-4 w-4" />
-              </Button>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>
+                      {selectableIds.length > 0 && (
+                        <input
+                          type="checkbox"
+                          aria-label={t('Select all resolved orders')}
+                          checked={allSelectableSelected}
+                          onChange={(event) => toggleAllVisible(event.target.checked)}
+                          className="h-4 w-4 cursor-pointer rounded-[6px] border-border accent-primary"
+                        />
+                      )}
+                    </TableHead>
+                    <TableHead>{t('Order')}</TableHead>
+                    <TableHead>{t('Customer')}</TableHead>
+                    <TableHead>{t('Delivery address')}</TableHead>
+                    <TableHead className="text-end">{t('Customer delivery fee')}</TableHead>
+                    <TableHead>{t('Carrier shipment')}</TableHead>
+                    <TableHead className="text-end">{t('Actions')}</TableHead>
+                  </TableRow>
+                </TableHeader>
+                <TableBody>
+                  {orders.map((order) => (
+                    <ShippingRow
+                      key={order.id}
+                      order={order}
+                      currency={currency}
+                      language={language}
+                      selected={selectedIds.has(order.id)}
+                      onSelectedChange={(checked) => toggleSelected(order.id, checked)}
+                      onResolve={() => setShipOrderId(order.id)}
+                      onMarkShipped={() => mutation.mutate([order.id])}
+                      markingShipped={mutation.isPending && mutation.variables?.includes(order.id)}
+                    />
+                  ))}
+                </TableBody>
+              </Table>
             </div>
-          </div>
+            <div className="flex flex-col items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground sm:flex-row">
+              <span className="tabular-nums">
+                {total === 1
+                  ? t('Showing {start}–{end} of {total} order', { start: rangeStart, end: rangeEnd, total })
+                  : t('Showing {start}–{end} of {total} orders', { start: rangeStart, end: rangeEnd, total })}
+              </span>
+              <div className="flex items-center gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={serverPage <= 1}
+                  onClick={() => setPage(Math.max(0, serverPage - 2))}
+                >
+                  <ChevronLeft className="h-4 w-4" />
+                  {t('Previous')}
+                </Button>
+                <span className="px-1 text-xs font-medium tabular-nums">
+                  {t('Page {page} of {pages}', { page: serverPage, pages: pageCount })}
+                </span>
+                <Button
+                  variant="outline"
+                  size="sm"
+                  disabled={serverPage >= pageCount}
+                  onClick={() => setPage(serverPage)}
+                >
+                  {t('Next')}
+                  <ChevronRight className="h-4 w-4" />
+                </Button>
+              </div>
+            </div>
           </>
         )}
       </div>
@@ -680,35 +707,57 @@ export default function ShippingPage() {
             <p className="mt-1 text-xs text-muted-foreground">
               {t('Delivered or completed COD orders whose cash has not yet been settled by the carrier.')}
             </p>
+            {settlementTotal > 0 && (
+              <p className="mt-1 text-xs font-medium text-foreground">
+                {t('Awaiting total')}:{' '}
+                <Money cents={settlementTotalCents} currency={currency} />
+              </p>
+            )}
           </div>
-          {settlementOrders.length > 0 && (
-            <div className="flex flex-wrap items-center gap-2">
-              {settlementSelectedIds.size > 0 && (
+          <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+            <div className="relative">
+              <Search className="pointer-events-none absolute start-3 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={settlementSearch}
+                onChange={(event) => {
+                  setSettlementSearch(event.target.value)
+                  setSettlementPage(0)
+                }}
+                placeholder={t('Search order, customer, phone or tracking…')}
+                aria-label={t('Search settlement queue')}
+                className="h-9 ps-8 sm:w-64"
+                dir="auto"
+              />
+            </div>
+            {settlementOrders.length > 0 && (
+              <div className="flex flex-wrap items-center gap-2">
+                {settlementSelectedIds.size > 0 && (
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    disabled={settlementMutation.isPending}
+                    onClick={() => setSettlementSelectedIds(new Set())}
+                  >
+                    {t('Clear selection')}
+                  </Button>
+                )}
                 <Button
                   type="button"
-                  variant="ghost"
                   size="sm"
-                  disabled={settlementMutation.isPending}
-                  onClick={() => setSettlementSelectedIds(new Set())}
+                  disabled={settlementSelectedIds.size === 0 || settlementMutation.isPending}
+                  onClick={() => settlementMutation.mutate(Array.from(settlementSelectedIds))}
                 >
-                  {t('Clear selection')}
+                  {settlementMutation.isPending && (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  )}
+                  {settlementSelectedIds.size > 1
+                    ? t('Mark {count} settled', { count: settlementSelectedIds.size })
+                    : t('Mark settled')}
                 </Button>
-              )}
-              <Button
-                type="button"
-                size="sm"
-                disabled={settlementSelectedIds.size === 0 || settlementMutation.isPending}
-                onClick={() => settlementMutation.mutate(Array.from(settlementSelectedIds))}
-              >
-                {settlementMutation.isPending && (
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                )}
-                {settlementSelectedIds.size > 1
-                  ? t('Mark {count} settled', { count: settlementSelectedIds.size })
-                  : t('Mark settled')}
-              </Button>
-            </div>
-          )}
+              </div>
+            )}
+          </div>
         </div>
         {settlementQuery.isLoading ? (
           <div className="space-y-3 p-5">
@@ -728,88 +777,133 @@ export default function ShippingPage() {
             description={t('Delivered and completed cash-on-delivery orders appear here until their cash is marked settled.')}
           />
         ) : (
-          <div className="overflow-x-auto">
-            <Table>
-              <TableHeader>
-                <TableRow className="hover:bg-transparent">
-                  <TableHead>
-                    <input
-                      type="checkbox"
-                      aria-label={t('Select all COD orders')}
-                      checked={allSettlementSelected}
-                      onChange={(event) => toggleAllSettlement(event.target.checked)}
-                      className="h-4 w-4 cursor-pointer rounded-[6px] border-border accent-primary"
-                    />
-                  </TableHead>
-                  <TableHead>{t('Order')}</TableHead>
-                  <TableHead>{t('Customer')}</TableHead>
-                  <TableHead>{t('Status')}</TableHead>
-                  <TableHead>{t('Payment')}</TableHead>
-                  <TableHead className="text-end">{t('Total')}</TableHead>
-                  <TableHead className="text-end">{t('Actions')}</TableHead>
-                </TableRow>
-              </TableHeader>
-              <TableBody>
-                {settlementOrders.map((order) => (
-                  <TableRow key={order.id}>
-                    <TableCell>
+          <>
+            <div className="overflow-x-auto">
+              <Table>
+                <TableHeader>
+                  <TableRow className="hover:bg-transparent">
+                    <TableHead>
                       <input
                         type="checkbox"
-                        aria-label={t('Select COD order {id}', { id: shortId(order.id) })}
-                        checked={settlementSelectedIds.has(order.id)}
-                        onChange={(event) =>
-                          toggleSettlementSelected(order.id, event.target.checked)
-                        }
+                        aria-label={t('Select all COD orders')}
+                        checked={allSettlementSelected}
+                        onChange={(event) => toggleAllSettlement(event.target.checked)}
                         className="h-4 w-4 cursor-pointer rounded-[6px] border-border accent-primary"
                       />
-                    </TableCell>
-                    <TableCell>
-                      <Ltr className="font-mono text-xs font-semibold">{`#${shortId(order.id)}`}</Ltr>
-                      <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
-                        {formatDateTime(order.createdAt)}
-                      </p>
-                    </TableCell>
-                    <TableCell>
-                      {order.customerName ? (
-                        <AutoBidi className="text-sm">{order.customerName}</AutoBidi>
-                      ) : (
-                        <span className="text-sm">{t('Walk-in')}</span>
-                      )}
-                    </TableCell>
-                    <TableCell>
-                      <StatusBadge status={order.status} />
-                    </TableCell>
-                    <TableCell className="text-xs">
-                      <p className="font-medium">{paymentMethodLabel(order.paymentMethod)}</p>
-                      <p className="mt-0.5 text-muted-foreground">
-                        {paymentStatusLabel(order.paymentStatus)}
-                      </p>
-                    </TableCell>
-                    <TableCell className="text-end text-sm font-medium tabular-nums">
-                      <Money cents={order.totalCents} currency={currency} />
-                    </TableCell>
-                    <TableCell className="text-end">
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        disabled={settlementMutation.isPending}
-                        onClick={() => settlementMutation.mutate([order.id])}
-                      >
-                        {settlementMutation.isPending &&
-                        settlementMutation.variables?.includes(order.id) ? (
-                          <Loader2 className="h-3.5 w-3.5 animate-spin" />
-                        ) : (
-                          <CheckCircle2 className="h-3.5 w-3.5" />
-                        )}
-                        {t('Mark settled')}
-                      </Button>
-                    </TableCell>
+                    </TableHead>
+                    <TableHead>{t('Order')}</TableHead>
+                    <TableHead>{t('Customer')}</TableHead>
+                    <TableHead>{t('Status')}</TableHead>
+                    <TableHead>{t('Payment')}</TableHead>
+                    <TableHead className="text-end">{t('Total')}</TableHead>
+                    <TableHead className="text-end">{t('Actions')}</TableHead>
                   </TableRow>
-                ))}
-              </TableBody>
-            </Table>
-          </div>
+                </TableHeader>
+                <TableBody>
+                  {settlementOrders.map((order) => (
+                    <TableRow key={order.id}>
+                      <TableCell>
+                        <input
+                          type="checkbox"
+                          aria-label={t('Select COD order {id}', { id: shortId(order.id) })}
+                          checked={settlementSelectedIds.has(order.id)}
+                          onChange={(event) =>
+                            toggleSettlementSelected(order.id, event.target.checked)
+                          }
+                          className="h-4 w-4 cursor-pointer rounded-[6px] border-border accent-primary"
+                        />
+                      </TableCell>
+                      <TableCell>
+                        <Ltr className="font-mono text-xs font-semibold">{`#${shortId(order.id)}`}</Ltr>
+                        <p className="mt-0.5 text-[11px] text-muted-foreground tabular-nums">
+                          {formatDateTime(order.createdAt)}
+                        </p>
+                      </TableCell>
+                      <TableCell>
+                        {order.customerName ? (
+                          <AutoBidi className="text-sm">{order.customerName}</AutoBidi>
+                        ) : (
+                          <span className="text-sm">{t('Walk-in')}</span>
+                        )}
+                      </TableCell>
+                      <TableCell>
+                        <StatusBadge status={order.status} />
+                      </TableCell>
+                      <TableCell className="text-xs">
+                        <p className="font-medium">{paymentMethodLabel(order.paymentMethod)}</p>
+                        <p className="mt-0.5 text-muted-foreground">
+                          {paymentStatusLabel(order.paymentStatus)}
+                        </p>
+                      </TableCell>
+                      <TableCell className="text-end text-sm font-medium tabular-nums">
+                        <Money cents={order.totalCents} currency={currency} />
+                      </TableCell>
+                      <TableCell className="text-end">
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          disabled={settlementMutation.isPending}
+                          onClick={() => settlementMutation.mutate([order.id])}
+                        >
+                          {settlementMutation.isPending &&
+                          settlementMutation.variables?.includes(order.id) ? (
+                            <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                          ) : (
+                            <CheckCircle2 className="h-3.5 w-3.5" />
+                          )}
+                          {t('Mark settled')}
+                        </Button>
+                      </TableCell>
+                    </TableRow>
+                  ))}
+                </TableBody>
+              </Table>
+            </div>
+            {settlementTotal > settlementPageSize && (
+              <div className="flex flex-col items-center justify-between gap-3 border-t border-border px-4 py-3 text-sm text-muted-foreground sm:flex-row">
+                <span className="tabular-nums">
+                  {settlementTotal === 1
+                    ? t('Showing {start}–{end} of {total} order', {
+                        start: settlementRangeStart,
+                        end: settlementRangeEnd,
+                        total: settlementTotal,
+                      })
+                    : t('Showing {start}–{end} of {total} orders', {
+                        start: settlementRangeStart,
+                        end: settlementRangeEnd,
+                        total: settlementTotal,
+                      })}
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={settlementServerPage <= 1}
+                    onClick={() => setSettlementPage(Math.max(0, settlementServerPage - 2))}
+                  >
+                    <ChevronLeft className="h-4 w-4" />
+                    {t('Previous')}
+                  </Button>
+                  <span className="px-1 text-xs font-medium tabular-nums">
+                    {t('Page {page} of {pages}', {
+                      page: settlementServerPage,
+                      pages: settlementPageCount,
+                    })}
+                  </span>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={settlementServerPage >= settlementPageCount}
+                    onClick={() => setSettlementPage(settlementServerPage)}
+                  >
+                    {t('Next')}
+                    <ChevronRight className="h-4 w-4" />
+                  </Button>
+                </div>
+              </div>
+            )}
+          </>
         )}
       </Card>
 
@@ -820,6 +914,13 @@ export default function ShippingPage() {
           onClose={closeDialog}
         />
       )}
+
+      <ShippingImportDialog
+        open={importOpen}
+        onOpenChange={setImportOpen}
+        currency={currency}
+        onApplied={() => invalidateOrderData(queryClient)}
+      />
     </div>
   )
 }

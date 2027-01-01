@@ -175,7 +175,7 @@ export default function OrdersPage({ onNavigate }: { onNavigate: (page: PageKey)
     onSuccess: (result: UpdateOrdersStatusResult, variables) => {
       invalidateOrderData(queryClient)
       void queryClient.invalidateQueries({ queryKey: ['orders'] })
-      void queryClient.invalidateQueries({ queryKey: ['shipping-orders'] })
+      void queryClient.invalidateQueries({ queryKey: ['shipping-queue'] })
       setSelectedIds((current) => {
         const next = new Set(current)
         for (const updated of result.updated) next.delete(updated.id)

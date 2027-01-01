@@ -33,9 +33,13 @@ func (s *stubProductRepo) Update(_ context.Context, p *domain.Product) (*domain.
 func (s *stubProductRepo) Archive(_ context.Context, _ string) error { return nil }
 
 type stubOrderRepo struct {
-	placed *domain.PlaceOrderCommand
-	status *domain.OrderStatus
-	items  []domain.OrderItemUpdate
+	placed           *domain.PlaceOrderCommand
+	status           *domain.OrderStatus
+	items            []domain.OrderItemUpdate
+	queueFilter      domain.ShippingQueueFilter
+	settlementFilter domain.SettlementQueueFilter
+	queuePage        domain.ShippingQueuePage
+	settlementPage   domain.SettlementQueuePage
 }
 
 func (s *stubOrderRepo) List(_ context.Context, _, _ string, _, _ int) ([]domain.Order, int, error) {
@@ -52,6 +56,14 @@ func (s *stubOrderRepo) ListReadyToShip(_ context.Context) ([]domain.Order, erro
 }
 func (s *stubOrderRepo) ListAwaitingSettlement(_ context.Context) ([]domain.Order, error) {
 	return nil, nil
+}
+func (s *stubOrderRepo) ListShippingQueue(_ context.Context, filter domain.ShippingQueueFilter) (domain.ShippingQueuePage, error) {
+	s.queueFilter = filter
+	return s.queuePage, nil
+}
+func (s *stubOrderRepo) ListSettlementQueue(_ context.Context, filter domain.SettlementQueueFilter) (domain.SettlementQueuePage, error) {
+	s.settlementFilter = filter
+	return s.settlementPage, nil
 }
 func (s *stubOrderRepo) PlaceOrder(_ context.Context, cmd domain.PlaceOrderCommand) (*domain.Order, error) {
 	s.placed = &cmd
@@ -382,5 +394,49 @@ func TestStructuredVariantGenerationAndValidation(t *testing.T) {
 	}
 	if updated.Options[0].Key != "color" || updated.Variants[0].Label != "Red" || updated.Variants[0].ID != "v1" {
 		t.Fatalf("updated product not normalized: %+v", updated)
+	}
+}
+
+func TestShippingQueueServiceValidationAndNormalization(t *testing.T) {
+	ctx := context.Background()
+	products := &stubProductRepo{}
+	orders := &stubOrderRepo{queuePage: domain.ShippingQueuePage{Total: 2, Page: 1, PageSize: 50}}
+	svc := erp.NewService(products, orders)
+
+	page, err := svc.ListShippingQueue(ctx, domain.ShippingQueueFilter{
+		View: " READY ", Query: "  trk-1  ", Page: 0, PageSize: 0,
+	})
+	if err != nil {
+		t.Fatalf("ListShippingQueue: %v", err)
+	}
+	if page.Total != 2 || page.Page != 1 || page.PageSize != 50 {
+		t.Fatalf("unexpected page passthrough: %+v", page)
+	}
+	if orders.queueFilter.View != domain.ShippingViewReady || orders.queueFilter.Query != "trk-1" ||
+		orders.queueFilter.Page != 1 || orders.queueFilter.PageSize != 50 {
+		t.Fatalf("normalized filter = %+v", orders.queueFilter)
+	}
+
+	emptyView, err := svc.ListShippingQueue(ctx, domain.ShippingQueueFilter{PageSize: 500})
+	if err != nil {
+		t.Fatalf("empty view: %v", err)
+	}
+	if orders.queueFilter.View != domain.ShippingViewNeeds || orders.queueFilter.PageSize != 200 || emptyView.PageSize != 50 {
+		t.Fatalf("default/cap filter = %+v", orders.queueFilter)
+	}
+	// Stub returns a fixed page; service returns it unchanged.
+	if _, err := svc.ListShippingQueue(ctx, domain.ShippingQueueFilter{View: "bogus"}); !errors.Is(err, domain.ErrInvalidOrder) {
+		t.Fatalf("expected ErrInvalidOrder, got %v", err)
+	}
+
+	settlement, err := svc.ListSettlementQueue(ctx, domain.SettlementQueueFilter{Query: "  phone  ", Page: -1, PageSize: 999})
+	if err != nil {
+		t.Fatalf("ListSettlementQueue: %v", err)
+	}
+	if settlement.Page != 0 {
+		t.Fatalf("stub page should pass through: %+v", settlement)
+	}
+	if orders.settlementFilter.Query != "phone" || orders.settlementFilter.Page != 1 || orders.settlementFilter.PageSize != 200 {
+		t.Fatalf("normalized settlement filter = %+v", orders.settlementFilter)
 	}
 }

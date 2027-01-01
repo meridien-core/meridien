@@ -96,10 +96,12 @@ go vet ./...
 cd frontend && npm run typecheck && npm test && npm run build
 ```
 
-The Go suite includes binding-level integration tests (`app_integration_test.go`)
-covering a full order flow, persistence across reopen and upgrading a legacy
-workspace to the EGP default. For a manual desktop release pass, follow
-[SMOKE_TEST.md](SMOKE_TEST.md).
+The Go suite includes binding-level integration tests (`app_integration_test.go`,
+`app_shipping_integration_test.go`, `app_shipping_queue_reconciliation_test.go`)
+covering a full order flow, persistence across reopen, upgrading a legacy
+workspace to the EGP default, server-side shipping/settlement queue bindings and
+CSV/XLSX reconciliation imports (including stale-preview atomic rollback). For a
+manual desktop release pass, follow [SMOKE_TEST.md](SMOKE_TEST.md).
 
 ## Data storage and migrations
 
@@ -240,13 +242,19 @@ carrier destination, address and carrier zone cost are snapshotted on shipment
 confirmation. See **Settings → Shipping** to choose the default carrier, manage
 company availability or import custom normalized zoning JSON.
 
-The dedicated Shipping queue loads processing orders, supports resolving carrier
-destinations, marking ready orders shipped individually or in bulk, searching by
-tracking/AWB or order/customer, marking COD orders settled, and exporting
-selected or all resolved orders as CSV or offline-generated Excel manifests.
-Resolved shipments store an optional tracking/AWB reference and actual carrier
-cost override (`actual_cost_cents`); the dashboard carrier-cost metric uses that
-actual cost when present and otherwise falls back to the frozen zone cost.
+The dedicated Shipping workspace supports resolving carrier destinations,
+marking ready orders shipped individually or in bulk, marking COD orders settled,
+and exporting selected or all resolved orders as CSV or offline-generated Excel
+manifests. Queue data is served by SQLite queries rather than loading all orders:
+`erp.Service.ListShippingQueue` returns one deterministic page plus authoritative
+`needs`/`ready`/`shipped`/`all` counts filtered by search, and
+`erp.Service.ListSettlementQueue` paginates and searches the COD awaiting-
+settlement card by order ID, customer name/phone or tracking with a matching
+`totalCents`. Searches treat `%` and `_` literally, pages clamp to the last valid
+page, and page size defaults to 50 with a maximum of 200. Resolved shipments
+store an optional tracking/AWB reference and actual carrier cost override
+(`actual_cost_cents`); the dashboard carrier-cost metric uses that actual cost
+when present and otherwise falls back to the frozen zone cost.
 
 Shipment progress is an append-only `shipment_events` timeline (`prepared`,
 `shipped`, `in_transit`, `out_for_delivery`, `delivered`, `failed_attempt`,
@@ -263,6 +271,17 @@ collected, or settled orders become `refunded`. Legacy orders keep empty payment
 fields and are never treated as COD. See
 [SHIPPING_RESEARCH.md](SHIPPING_RESEARCH.md) for the research notes, design
 decisions, dataset details and licensing caveats.
+
+Courier reconciliation imports are handled by `internal/reconcile` (inspect,
+dry-run preview, deterministic digest and atomic apply) and `internal/tabular`
+(pure-stdlib CSV and first-sheet XLSX parsing with file/row/column/cell limits).
+The service reuses transaction-scoped lifecycle and COD helpers so imports follow
+the same stock-restore and payment invariants as interactive actions, stamps
+shipment events/status history with `source = 'courier_import'` and
+`source_ref = <batch-id>:<row-number>`, and records immutable batch/row audit
+tables. See [SHIPPING_RECONCILIATION.md](SHIPPING_RECONCILIATION.md) for the
+template, aliases, error codes and apply safety rules. The services are
+independent of Wails with JSON-ready DTOs so a future CLI can reuse them.
 
 ## Correctness properties
 
@@ -282,6 +301,10 @@ The ERP core is intentionally stricter than the original prototype:
   item exactly once via guarded status transitions.
 - **Snapshots preserve history.** Editing or archiving a product never changes
   existing order items or totals.
+- **Previewed imports are atomic.** Courier reconciliation imports validate every
+  row without writing in preview, reject stale preview digests, re-check each
+  order's before-state inside one transaction, and roll back the whole batch on
+  any mismatch; re-importing the same report is idempotent.
 - **Duplicate lines merge.** Repeated SKUs in one order are case-insensitively
   merged before stock validation.
 - **Single local business.** Settings hold one profile; there is no auth,
@@ -300,10 +323,12 @@ The ERP core is intentionally stricter than the original prototype:
 │   ├── customer/             # Customer service
 │   ├── analytics/            # Dashboard service
 │   ├── shipping/             # Local carriers, frozen zoning datasets, resolution & pricing
+│   ├── reconcile/            # Courier CSV/XLSX reconciliation preview/apply service
+│   ├── tabular/              # Pure-Go CSV/XLSX parser with import limits
 │   ├── geo/                  # Offline country packs
 │   ├── store/                # SQLite repositories, migrations, backup
 │   ├── dto/                  # JSON DTOs shared with the frontend
-│   └── export/               # CSV export
+│   └── export/               # CSV/XLSX export
 ├── frontend/                 # React 19 + TypeScript + Vite app
 │   └── src/
 │       ├── components/       # UI primitives, order/inventory dialogs, shared states
